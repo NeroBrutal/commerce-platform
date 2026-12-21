@@ -23,6 +23,8 @@ export const activity: Record<string, Text> = {
   'app.switched_on': { en: 'switched on the app', ar: 'شغّل التطبيق' },
   'app.switched_off': { en: 'switched off the app', ar: 'أوقف التطبيق' },
   'connector.added': { en: 'added the service', ar: 'أضاف الخدمة' },
+  'connector.connected': { en: 'connected the service on its own server', ar: 'ربط الخدمة على خادمها الخاص' },
+  'connector.key_changed': { en: 'made a new signing key for the service', ar: 'أنشأ مفتاح توقيع جديداً للخدمة' },
   'connector.removed': { en: 'removed the service', ar: 'أزال الخدمة' },
   'connector.renamed': { en: 'renamed the service', ar: 'أعاد تسمية الخدمة' },
   'connector.reordered': { en: 'changed the order of the services', ar: 'غيّر ترتيب الخدمات' },

@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { Controller, Delete, Get, Inject, Injectable, Param, Post, Put } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { and, asc, eq } from 'drizzle-orm';
@@ -8,8 +9,10 @@ import { Database, type StoreTx } from '../db/database.js';
 import { ownConnectors, storeConnectors } from '../db/schema.js';
 import { AppError, conflict, invalid, notFound } from '../errors.js';
 import { CurrentStaff, Endpoint, Input } from '../http/endpoint.js';
+import { OutsideCalls } from '../http/outside-calls.js';
 import { ModuleCatalog } from '../modules/catalog.js';
 import type { ModuleDefinition } from '../modules/module.js';
+import { SecretBox } from '../secrets.js';
 import { fieldView, missing, readChange, settingsView, type SettingsView } from '../settings/fields.js';
 import { SettingsStore } from '../settings/settings.js';
 import { StoresService } from '../stores/stores.service.js';
@@ -22,23 +25,36 @@ import {
   type Ready,
   type Where,
 } from './contracts.js';
+import {
+  newSigningKey,
+  plainAddress,
+  readManifest,
+  remoteConnector,
+  sayHello,
+  type RemoteManifest,
+  type RemoteService,
+} from './remote.js';
 
 /** A service's settings live in the `settings` table beside the modules', under this owner. */
 const owner = (id: string) => `connector:${id}`;
 /** A store's own services are called own-<their row's id>. */
 const OWN = 'own-';
+/** Where a service's signing key is locked: copied to another row or store, it does not open. */
+const keyPlace = (storeId: string, rowId: string) => `remote:${storeId}:${rowId}`;
 
 const text = z.object({ en: z.string(), ar: z.string() });
 export const connectorView = z.object({
   id: z.string(),
   kind: z.enum(CONNECTOR_KINDS),
-  /** The app that brings it. */
-  app: z.string(),
+  /** The app that brings it. Null for a service on a developer's own server. */
+  app: z.string().nullable(),
   name: text,
   summary: text,
   test: z.boolean(),
   /** Made by the store from a template: it can be renamed and removed. */
   own: z.boolean(),
+  /** A developer's service on its own server, called at this address. */
+  remote: z.object({ url: z.string() }).nullable(),
   countries: z.array(z.string()).nullable(),
   currencies: z.array(z.string()).nullable(),
   enabled: z.boolean(),
@@ -66,10 +82,22 @@ export const newOwnConnector = z.object({
   settings: z.record(z.string(), z.unknown()).default({}),
 });
 
+export const newRemoteConnector = z.object({
+  kind: z.enum(CONNECTOR_KINDS),
+  url: z.string().trim().min(1, 'Fill this in').max(500, 'Use at most 500 characters'),
+});
+export const signingKeyView = z.object({
+  /** Shown once: only the developer keeps it. */
+  signingKey: z.string(),
+});
+const KIND_WORDS: Record<ConnectorKind, string> = { payment: 'payment', courier: 'delivery', messaging: 'message' };
+
 interface Found {
   connector: Connector;
-  module: ModuleDefinition;
+  /** Null for a service on a developer's own server: no app brings it. */
+  module: ModuleDefinition | null;
   own: boolean;
+  remote?: RemoteService;
 }
 
 const isReady = (connector: Connector, view: SettingsView) => {
@@ -92,6 +120,8 @@ export class Connectors {
     @Inject(ModuleCatalog) private readonly modules: ModuleCatalog,
     @Inject(StoresService) private readonly stores: StoresService,
     @Inject(SettingsStore) private readonly settings: SettingsStore,
+    @Inject(SecretBox) private readonly box: SecretBox,
+    @Inject(OutsideCalls) private readonly outside: OutsideCalls,
   ) {}
 
   /**
@@ -110,7 +140,7 @@ export class Connectors {
       const usable: Ready<ConnectorOf[K]>[] = [];
       for (const row of rows) {
         const found = this.modules.connector(row.connector) ?? own.find((each) => each.connector.id === row.connector);
-        if (!found || found.connector.kind !== kind || !on.includes(found.module.id)) continue;
+        if (!found || found.connector.kind !== kind || (found.module && !on.includes(found.module.id))) continue;
         const { connector } = found;
         if (where.country && connector.countries && !connector.countries.includes(where.country)) continue;
         if (where.currency && connector.currencies && !connector.currencies.includes(where.currency)) continue;
@@ -171,6 +201,76 @@ export class Connectors {
       return made;
     });
     return this.one(by.storeId, id);
+  }
+
+  /**
+   * Connects a developer's service on its own server: reads what it is from its address, and makes the key its calls
+   * are signed with. The key is in this answer only. It starts switched off.
+   */
+  async connect(
+    by: Staff,
+    input: z.output<typeof newRemoteConnector>,
+  ): Promise<{ service: ConnectorView; signingKey: string }> {
+    const url = plainAddress(input.url);
+    const manifest = await readManifest(this.outside, url);
+    if (manifest.kind !== input.kind) {
+      throw invalid({
+        url: `This is a ${KIND_WORDS[manifest.kind]} service, not a ${KIND_WORDS[input.kind]} service`,
+      });
+    }
+    const signingKey = newSigningKey();
+    const rowId = randomUUID();
+    const made = `${OWN}${rowId}`;
+    await this.db.inStore(by.storeId, async (tx) => {
+      await tx.insert(ownConnectors).values({
+        id: rowId,
+        storeId: by.storeId,
+        kind: manifest.kind,
+        name: manifest.name,
+        url,
+        manifest,
+        signingKey: this.box.lock(signingKey, keyPlace(by.storeId, rowId)),
+      });
+      const details = { url };
+      await audit(tx, by, { storeId: by.storeId, action: 'connector.connected', subject: manifest.name.en, details });
+    });
+    return { service: await this.one(by.storeId, made), signingKey };
+  }
+
+  /**
+   * Reads what a service on its own server is again, as its developer may have changed it, and says hello with the
+   * signing key: an error says what is wrong.
+   */
+  async checkConnection(by: Staff, id: string): Promise<ConnectorView> {
+    const { remote } = await this.db.inStore(by.storeId, (tx) => this.remoteIn(tx, id));
+    const manifest = await readManifest(this.outside, remote.url);
+    if (manifest.kind !== remote.manifest.kind) {
+      throw conflict('SERVICE_CHANGED_KIND', `${remote.name.en} is now a different kind of service. Connect it again.`);
+    }
+    await this.db.inStore(by.storeId, async (tx) => {
+      await this.remoteIn(tx, id);
+      await tx
+        .update(ownConnectors)
+        .set({ manifest })
+        .where(eq(ownConnectors.id, id.slice(OWN.length)));
+    });
+    await sayHello({ ...remote, manifest }, this.outside);
+    return this.one(by.storeId, id);
+  }
+
+  /** A new signing key for a service on its own server. The old one stops working at once. */
+  async newKey(by: Staff, id: string): Promise<{ signingKey: string }> {
+    const signingKey = newSigningKey();
+    await this.db.inStore(by.storeId, async (tx) => {
+      const { remote } = await this.remoteIn(tx, id);
+      const rowId = id.slice(OWN.length);
+      await tx
+        .update(ownConnectors)
+        .set({ signingKey: this.box.lock(signingKey, keyPlace(by.storeId, rowId)) })
+        .where(eq(ownConnectors.id, rowId));
+      await audit(tx, by, { storeId: by.storeId, action: 'connector.key_changed', subject: remote.name.en });
+    });
+    return { signingKey };
   }
 
   /** A new name, a switch on or off, or both. */
@@ -294,18 +394,19 @@ export class Connectors {
       ...(await this.ownOf(tx, kind)),
     ];
     const views: (ConnectorView & { position: number })[] = [];
-    for (const { connector, module, own } of all) {
-      if (!on.includes(module.id)) continue;
+    for (const { connector, module, own, remote } of all) {
+      if (module && !on.includes(module.id)) continue;
       const row = rows.find((each) => each.connector === connector.id);
       const settings = await this.settings.view(tx, owner(connector.id), connector.settings ?? []);
       views.push({
         id: connector.id,
         kind: connector.kind,
-        app: module.id,
+        app: module?.id ?? null,
         name: connector.name,
         summary: connector.summary,
         test: connector.test ?? false,
         own,
+        remote: remote ? { url: remote.url } : null,
         countries: connector.countries ?? null,
         currencies: connector.currencies ?? null,
         enabled: row?.enabled ?? false,
@@ -318,19 +419,40 @@ export class Connectors {
     return views.sort((a, b) => a.position - b.position).map(({ position: _, ...view }) => view);
   }
 
-  /** The store's own services of a kind, each made from its template. One whose template is gone is left out. */
+  /**
+   * The store's own services of a kind: made from a template, or on a developer's own server. One whose template is
+   * gone is left out.
+   */
   private async ownOf(tx: StoreTx, kind: ConnectorKind): Promise<Found[]> {
     const rows = await tx
       .select()
       .from(ownConnectors)
       .where(eq(ownConnectors.kind, kind))
       .orderBy(asc(ownConnectors.id));
-    return rows.flatMap((row) => {
-      const found = this.modules.template(row.template);
+    return rows.flatMap((row): Found[] => {
+      const id = `${OWN}${row.id}`;
+      if (row.url && row.manifest && row.signingKey) {
+        const remote: RemoteService = {
+          id,
+          url: row.url,
+          name: row.name,
+          manifest: row.manifest as RemoteManifest,
+          signingKey: this.box.open(row.signingKey, keyPlace(tx.storeId, row.id)),
+        };
+        return [{ connector: remoteConnector(remote, this.outside), module: null, own: true, remote }];
+      }
+      const found = row.template ? this.modules.template(row.template) : undefined;
       if (!found) return [];
-      const connector = { ...found.template, id: `${OWN}${row.id}`, name: row.name } as Connector;
+      const connector = { ...found.template, id, name: row.name } as Connector;
       return [{ connector, module: found.module, own: true }];
     });
+  }
+
+  /** A service of this store on a developer's own server. */
+  private async remoteIn(tx: StoreTx, id: string): Promise<Found & { remote: RemoteService }> {
+    const found = await this.foundIn(tx, id);
+    if (!found.remote) throw conflict('NOT_REMOTE_SERVICE', `${found.connector.name.en} is not on its own server.`);
+    return found as Found & { remote: RemoteService };
   }
 
   /** A service of this store whose app is on. */
@@ -345,7 +467,7 @@ export class Connectors {
       if (row) found = (await this.ownOf(tx, row.kind as ConnectorKind)).find((each) => each.connector.id === id);
     }
     if (!found) throw notFound('service');
-    await this.appMustBeOn(tx, found.module);
+    if (found.module) await this.appMustBeOn(tx, found.module);
     return found;
   }
 
@@ -403,6 +525,39 @@ export class ConnectorsController {
   })
   create(@CurrentStaff() staff: Staff, @Input('body') input: z.output<typeof newOwnConnector>) {
     return this.connectors.create(staff, input);
+  }
+
+  @Post('remote')
+  @Endpoint({
+    summary:
+      'Connect a developer’s service on its own server by its address. The answer has the key its calls are signed with, once',
+    access: EDIT,
+    body: newRemoteConnector,
+    returns: z.object({ service: connectorView, signingKey: z.string() }),
+    status: 201,
+  })
+  connect(@CurrentStaff() staff: Staff, @Input('body') input: z.output<typeof newRemoteConnector>) {
+    return this.connectors.connect(staff, input);
+  }
+
+  @Post(':id/check')
+  @Endpoint({
+    summary: 'Read again what a service on its own server is, and check that it answers calls signed with its key',
+    access: EDIT,
+    returns: connectorView,
+  })
+  checkConnection(@CurrentStaff() staff: Staff, @Param('id') id: string) {
+    return this.connectors.checkConnection(staff, id);
+  }
+
+  @Post(':id/key')
+  @Endpoint({
+    summary: 'Make a new signing key for a service on its own server. The old one stops working at once',
+    access: EDIT,
+    returns: signingKeyView,
+  })
+  newKey(@CurrentStaff() staff: Staff, @Param('id') id: string) {
+    return this.connectors.newKey(staff, id);
   }
 
   @Put()

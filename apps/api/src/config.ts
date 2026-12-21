@@ -20,6 +20,8 @@ export const apiConfig = z.object({
   AUTH_ACCOUNTS_SECRET: secret(20),
   ENCRYPTION_KEY: z.string().min(1),
   API_DOCS: z.stringbool().default(false),
+  /** Only for trying services on this machine: lets the platform call local and private addresses. */
+  OUTSIDE_CALLS_ALLOW_LOCAL: z.stringbool().default(false),
 });
 
 /** What preparing the database needs. */

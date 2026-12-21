@@ -9,6 +9,7 @@ import {
   databaseUrl,
   loadModules,
   makeWebsiteKey,
+  OutsideCalls,
   prepareDatabase,
   PublicAddress,
   SecretBox,
@@ -86,6 +87,8 @@ export async function startPlatform() {
     tokens: new TokenVerifier({ issuer: ISSUER, audience: 'commerce-api', keys }),
     secrets: new SecretBox(randomBytes(32).toString('base64')),
     address: new PublicAddress('https://api.test'),
+    // The tests' pretend services listen on this machine.
+    outside: new OutsideCalls({ allowLocal: true, timeoutMs: 2000 }),
   };
   const app = await createApp(parts, { quiet: true });
   await app.listen(0, '127.0.0.1');

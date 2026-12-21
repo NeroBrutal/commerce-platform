@@ -1,0 +1,11 @@
+{
+  "name": "sample-remote-courier",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "start": "node server.ts"
+  }
+}

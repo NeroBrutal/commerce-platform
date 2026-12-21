@@ -129,6 +129,11 @@ a service does. `modules/own-services` has two: `delivery-prices` and `pay-offli
 Settings can be a `list` of rows, each with `columns` of the simple kinds (text, number, money, yes-no, choice and
 `country`), such as prices by country, city and weight.
 
+### A service on its own server
+
+A developer can also offer a service without writing a module: their server answers the platform's signed calls, and a
+store connects it by its address. See [remote-services.md](remote-services.md).
+
 ## Working with other modules
 
 - List a module in `requires`, then import from its `public.ts`. Nothing else in its folder is yours.

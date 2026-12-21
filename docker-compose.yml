@@ -22,6 +22,7 @@ x-api-settings: &api-settings
   AUTH_INTERNAL_URL: http://identity:8080/realms/commerce
   AUTH_ACCOUNTS_SECRET: ${AUTH_ACCOUNTS_SECRET}
   ENCRYPTION_KEY: ${ENCRYPTION_KEY}
+  OUTSIDE_CALLS_ALLOW_LOCAL: ${OUTSIDE_CALLS_ALLOW_LOCAL:-false}
 
 services:
   database:

@@ -8,6 +8,7 @@ import { Connectors, ConnectorsController } from './connectors/connectors.js';
 import { Database } from './db/database.js';
 import { ErrorFilter } from './http/error.filter.js';
 import { InputInterceptor } from './http/input.interceptor.js';
+import { OutsideCalls } from './http/outside-calls.js';
 import { PublicAddress } from './http/public-address.js';
 import { Accounts } from './identity/accounts.js';
 import { TokenVerifier } from './identity/token-verifier.js';
@@ -25,6 +26,8 @@ export interface CoreParts {
   modules: ModuleCatalog;
   secrets: SecretBox;
   address: PublicAddress;
+  /** Calls to the addresses stores and developers give, such as their own services. */
+  outside: OutsideCalls;
 }
 
 /** The platform with its installed modules. Every endpoint passes the same gate, checks and error answers. */
@@ -48,6 +51,7 @@ export class PlatformModule implements NestModule {
         { provide: ModuleCatalog, useValue: parts.modules },
         { provide: SecretBox, useValue: parts.secrets },
         { provide: PublicAddress, useValue: parts.address },
+        { provide: OutsideCalls, useValue: parts.outside },
         { provide: APP_GUARD, useClass: AccessGuard },
         { provide: APP_INTERCEPTOR, useClass: InputInterceptor },
         { provide: APP_FILTER, useClass: ErrorFilter },

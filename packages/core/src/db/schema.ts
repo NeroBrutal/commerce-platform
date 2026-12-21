@@ -202,11 +202,22 @@ export const ownConnectors = pgTable(
   {
     id: id(),
     storeId: storeId(),
-    /** The template's id. */
-    template: text().notNull(),
+    /** The template's id, for one made from a template. */
+    template: text(),
     kind: text().notNull(),
     name: jsonb().$type<Record<'en' | 'ar', string>>().notNull(),
+    /** A developer's service on its own server: its address, what it said it is, and the key calls are signed with. */
+    url: text(),
+    manifest: jsonb().$type<Record<string, unknown>>(),
+    /** Locked with SecretBox. */
+    signingKey: text(),
     createdAt: createdAt(),
   },
-  (t) => [index().on(t.storeId, t.kind)],
+  (t) => [
+    index().on(t.storeId, t.kind),
+    check(
+      'own_connectors_template_or_address',
+      sql`(${t.template} is null) = (${t.url} is not null) and (${t.url} is null) = (${t.manifest} is null) and (${t.url} is null) = (${t.signingKey} is null)`,
+    ),
+  ],
 );

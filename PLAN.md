@@ -208,7 +208,7 @@ folded, in English and Arabic.
 - [ ] 3.9 A store connects any service that has an API without code: its address and key, and for each step the request
       to send and where the answer is, tried with a Test button. Later an agent fills it in from the service's API
       documentation (Phase 4). Calls to private network addresses are refused, with limits on time and size (S.6)
-- [ ] 3.10 A developer's service on their own server: it answers the platform's signed calls in the fixed shape of its
+- [x] 3.10 A developer's service on their own server: it answers the platform's signed calls in the fixed shape of its
       kind, and is registered with its address and secret, so it shows under Services like any other
 
 **Done when** a sample module is added by creating one folder, and no existing file changes.

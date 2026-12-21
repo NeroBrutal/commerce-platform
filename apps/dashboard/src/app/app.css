@@ -608,3 +608,31 @@ main.narrow .page {
   color: var(--bad);
   font-size: 0.75rem;
 }
+
+/* A service on its own server: its address and connection buttons in Set up, and its signing key, shown once. */
+.connection {
+  display: grid;
+  gap: 0.375rem;
+  padding-block-start: 1rem;
+  border-block-start: 1px solid var(--line);
+}
+.connection-address {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  overflow-wrap: anywhere;
+}
+.connection-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.key-field {
+  display: flex;
+  gap: 0.5rem;
+}
+.key-field input {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+}

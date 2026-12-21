@@ -1,8 +1,11 @@
+import { createServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { Connectors, type StoreTx } from '@commerce/core';
 import type { Type } from '@nestjs/common';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { sampleCourier } from '../../examples/remote-courier/server.js';
 import type * as Customers from '../../modules/dist/customers/public.js';
 import type * as Orders from '../../modules/dist/sales/server/orders.service.js';
 import type * as TestPayments from '../../modules/dist/test-services/server/payments.js';
@@ -262,5 +265,155 @@ describe("a store's own services", () => {
     expect(
       (await admin('GET', `/stores/${other}/connectors?kind=payment`)).body.map((each: { id: string }) => each.id),
     ).not.toContain(mine.id);
+  });
+});
+
+describe("services on a developer's own server", () => {
+  /** The example from examples/remote-courier, with the keys its developer was given. */
+  const keys = new Map<string, string>();
+  let courier: Server;
+  let address: string;
+  /** Answers /manifest with something that is not a service. */
+  let wrong: Server;
+  let wrongAddress: string;
+  const listening = async (server: Server) => {
+    await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+    return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  };
+
+  beforeAll(async () => {
+    courier = sampleCourier((service) => keys.get(service));
+    address = await listening(courier);
+    wrong = createServer((_request, response) => response.end(JSON.stringify({ kind: 'courier' })));
+    wrongAddress = await listening(wrong);
+  });
+  afterAll(() => {
+    courier?.close();
+    wrong?.close();
+  });
+
+  it('are connected by their address, which must answer with what they are', async () => {
+    const asPayment = await admin('POST', `/stores/${demo}/connectors/remote`, { kind: 'payment', url: address });
+    expect(asPayment.status).toBe(422);
+    expect(asPayment.body.error.fields.url).toBe('This is a delivery service, not a payment service');
+    const notAService = await admin('POST', `/stores/${demo}/connectors/remote`, {
+      kind: 'courier',
+      url: wrongAddress,
+    });
+    expect(notAService.body.error.fields.url).toMatch(/^Its \/manifest is not in the expected shape \(name\)/);
+    courier.close();
+    const closed = await admin('POST', `/stores/${demo}/connectors/remote`, { kind: 'courier', url: address });
+    expect(closed.body.error.fields.url).toBe('This address could not be reached');
+    courier = sampleCourier((service) => keys.get(service));
+    await new Promise<void>((done) => courier.listen(Number(new URL(address).port), '127.0.0.1', done));
+  });
+
+  it('get a signing key once, and work only when their developer has it', async () => {
+    const made = await admin('POST', `/stores/${demo}/connectors/remote`, { kind: 'courier', url: `${address}/` });
+    expect(made.status).toBe(201);
+    const { service, signingKey } = made.body;
+    expect(signingKey).toMatch(/^sk_/);
+    expect(service).toMatchObject({
+      own: true,
+      app: null,
+      remote: { url: address },
+      enabled: false,
+      ready: false,
+      name: { en: 'Sample couriers', ar: 'شركة الشحن النموذجية' },
+    });
+    expect(service.settings.fields.map((field: { key: string }) => field.key)).toEqual(['account', 'nextDay']);
+    const listed = (await admin('GET', `/stores/${demo}/connectors?kind=courier`)).body;
+    expect(JSON.stringify(listed)).not.toContain(signingKey);
+    const stored = await platform.adminQuery(`select signing_key from own_connectors where url = '${address}'`);
+    expect(stored[0]!['signing_key']).not.toContain(signingKey);
+
+    const unknown = await admin('POST', `/stores/${demo}/connectors/${service.id}/check`);
+    expect(unknown.status).toBe(502);
+    expect(unknown.body.error.message).toBe(
+      'Sample couriers did not answer as expected: it refused our signature, so give its developer the newest signing key.',
+    );
+    keys.set(service.id, signingKey);
+    expect((await admin('POST', `/stores/${demo}/connectors/${service.id}/check`)).status).toBe(200);
+
+    const refused = await admin('PUT', `/stores/${demo}/connectors/${service.id}/settings`, { account: '1234' });
+    expect(refused.status).toBe(422);
+    expect(refused.body.error.fields).toEqual({ account: 'Use your account number with us, such as ACC-1234' });
+    const saved = await admin('PUT', `/stores/${demo}/connectors/${service.id}/settings`, {
+      account: 'ACC-1',
+      nextDay: true,
+    });
+    expect(saved.body.ready).toBe(true);
+    expect((await admin('PUT', `/stores/${demo}/connectors/${service.id}`, { enabled: true })).body.enabled).toBe(true);
+
+    const connectors = platform.app.get(Connectors);
+    const ready = (await connectors.use(demo, 'courier', { country: 'AE' })).find(
+      (each) => (each as { id: string }).id === service.id,
+    )!;
+    const shipment = {
+      from: { country: 'AE', city: 'Dubai', lines: ['Warehouse 1'] },
+      to: { country: 'AE', city: 'Abu Dhabi', lines: ['Villa 2'] },
+      parcels: [{ weightGrams: 2500 }],
+      value: { amount: 20000, currency: 'AED' },
+    };
+    expect(await ready.rates(shipment)).toEqual([
+      {
+        service: 'standard',
+        name: { en: 'Standard', ar: 'عادي' },
+        price: { amount: 1900, currency: 'AED' },
+        days: { min: 2, max: 3 },
+      },
+      {
+        service: 'next-day',
+        name: { en: 'Next day', ar: 'اليوم التالي' },
+        price: { amount: 3800, currency: 'AED' },
+        days: { min: 1, max: 1 },
+      },
+    ]);
+    const tracked = await ready.track!('AB 12');
+    expect(tracked.state).toBe('in_transit');
+    expect(tracked.events[0]!.at).toBeInstanceOf(Date);
+    expect(ready.trackingLink!('AB 12')).toBe('https://track.example.com/AB%2012');
+    expect(
+      (await connectors.use(demo, 'courier', { country: 'GB' })).map((each) => (each as { id: string }).id),
+    ).not.toContain(service.id);
+
+    const renewed = await admin('POST', `/stores/${demo}/connectors/${service.id}/key`);
+    expect(renewed.body.signingKey).not.toBe(signingKey);
+    // Its developer still has the old key, so calls signed with the new one are refused.
+    const renewedReady = (await connectors.use(demo, 'courier', { country: 'AE' })).find(
+      (each) => (each as { id: string }).id === service.id,
+    )!;
+    await expect(renewedReady.rates(shipment)).rejects.toMatchObject({ status: 502 });
+    keys.set(service.id, renewed.body.signingKey);
+    expect((await admin('POST', `/stores/${demo}/connectors/${service.id}/check`)).status).toBe(200);
+
+    const actions = (await admin('GET', `/stores/${demo}/activity`)).body.items.map(
+      (each: { action: string }) => each.action,
+    );
+    expect(actions).toEqual(expect.arrayContaining(['connector.connected', 'connector.key_changed']));
+  });
+
+  it('belong to their store only', async () => {
+    const mine = (await admin('POST', `/stores/${demo}/connectors/remote`, { kind: 'courier', url: address })).body
+      .service;
+    for (const [method, path] of [
+      ['POST', `/connectors/${mine.id}/check`],
+      ['POST', `/connectors/${mine.id}/key`],
+      ['PUT', `/connectors/${mine.id}/settings`],
+      ['DELETE', `/connectors/${mine.id}`],
+    ] as const) {
+      expect(
+        (await admin(method, `/stores/${other}${path}`, method === 'PUT' ? { account: 'ACC-1' } : undefined)).status,
+      ).toBe(404);
+    }
+    expect(
+      (await admin('GET', `/stores/${other}/connectors?kind=courier`)).body.map((each: { id: string }) => each.id),
+    ).not.toContain(mine.id);
+    expect((await admin('DELETE', `/stores/${demo}/connectors/${mine.id}`)).status).toBe(204);
+  });
+
+  it('cannot be checked or given a key when they are not on their own server', async () => {
+    expect((await admin('POST', `/stores/${demo}/connectors/test-courier/check`)).status).toBe(409);
+    expect((await admin('POST', `/stores/${demo}/connectors/test-courier/key`)).status).toBe(409);
   });
 });

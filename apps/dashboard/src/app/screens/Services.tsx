@@ -18,7 +18,7 @@ import {
   type ApiError,
   type Text,
 } from '@commerce/ui';
-import { ArrowDown, ArrowUp, Plus } from 'lucide-react';
+import { ArrowDown, ArrowUp, Copy, Plus } from 'lucide-react';
 import { useState } from 'react';
 import { SettingsForm, type SettingField, type SettingsView } from './SettingsForm.js';
 
@@ -28,11 +28,13 @@ type Kind = (typeof KINDS)[number];
 interface Service {
   id: string;
   kind: Kind;
-  app: string;
+  app: string | null;
   name: Text;
   summary: Text;
   test: boolean;
   own: boolean;
+  /** A developer's service on its own server. */
+  remote: { url: string } | null;
   enabled: boolean;
   ready: boolean;
   settings: SettingsView;
@@ -47,6 +49,8 @@ interface Template {
 }
 
 type Name = { en: string; ar: string };
+/** In the add form, beside the templates: a service on its own server, connected by its address. */
+const ADDRESS = 'address';
 
 const text = {
   title: { en: 'Services', ar: 'الخدمات' },
@@ -81,23 +85,56 @@ const text = {
   addAndOn: { en: 'Add and switch on', ar: 'إضافة وتشغيل' },
   added: { en: 'added and switched on', ar: 'أُضيفت وتعمل الآن' },
   noneOwn: {
-    en: 'Add your own, such as your delivery prices or cash on delivery, or switch on an app that brings one.',
-    ar: 'أضف خدمتك، مثل أسعار التوصيل أو الدفع عند الاستلام، أو شغّل تطبيقاً يوفّر خدمة.',
+    en: 'Add your own, such as your delivery prices or cash on delivery, or connect a service on its own server.',
+    ar: 'أضف خدمتك، مثل أسعار التوصيل أو الدفع عند الاستلام، أو اربط خدمة على خادمها الخاص.',
   },
   yours: { en: 'Yours', ar: 'خاصة بك' },
   startFrom: { en: 'Kind', ar: 'النوع' },
   nameEn: { en: 'Name (English)', ar: 'الاسم (بالإنجليزية)' },
   nameAr: { en: 'Name (Arabic)', ar: 'الاسم (بالعربية)' },
   nameHint: {
-    en: 'What staff and customers see, such as Cash on delivery.',
-    ar: 'ما يراه الفريق والعملاء، مثل الدفع عند الاستلام.',
+    en: 'What staff and customers see.',
+    ar: 'ما يراه الفريق والعملاء.',
   },
+
   remove: { en: 'Remove', ar: 'إزالة' },
   removeNote: {
     en: 'It stops being offered at once, and its settings are deleted.',
     ar: 'يتوقف عرضها فوراً وتُحذف إعداداتها.',
   },
   removed: { en: 'Service removed', ar: 'تمت إزالة الخدمة' },
+  byAddress: { en: 'A service on its own server', ar: 'خدمة على خادمها الخاص' },
+  addressSummary: {
+    en: 'A developer’s service, connected by its address. It says what it is and what to fill in.',
+    ar: 'خدمة من مطوّر تُربط بعنوانها، وتُعرّف بنفسها وبما يلزم تعبئته.',
+  },
+  address: { en: 'Address', ar: 'العنوان' },
+  addressHint: {
+    en: 'From the service’s developer, starting with https://',
+    // The address is kept left to right inside the Arabic.
+    ar: 'من مطوّر الخدمة، ويبدأ بـ \u2066https://\u2069',
+  },
+  connect: { en: 'Connect', ar: 'ربط' },
+  keyTitle: { en: 'Signing key', ar: 'مفتاح التوقيع' },
+  keyNote: {
+    en: 'Give this key to the service’s developer. Every call the platform makes is signed with it, so the service knows it comes from this store. Then use Check connection under Set up.',
+    ar: 'أعطِ هذا المفتاح لمطوّر الخدمة. يُوقَّع به كل طلب ترسله المنصة، فتعرف الخدمة أنه من هذا المتجر. ثم استخدم «فحص الاتصال» في الإعداد.',
+  },
+  keyOnce: {
+    en: 'Shown only now. If it is lost, make a new one.',
+    ar: 'يظهر الآن فقط. إن فُقد، أنشئ مفتاحاً جديداً.',
+  },
+  copy: { en: 'Copy', ar: 'نسخ' },
+  copied: { en: 'Key copied', ar: 'تم نسخ المفتاح' },
+  done: { en: 'Done', ar: 'تم' },
+  connection: { en: 'Connection', ar: 'الاتصال' },
+  check: { en: 'Check connection', ar: 'فحص الاتصال' },
+  works: { en: 'The connection works', ar: 'الاتصال يعمل' },
+  newKey: { en: 'Make a new key', ar: 'إنشاء مفتاح جديد' },
+  newKeyNote: {
+    en: 'The old key stops working at once: the service refuses calls until its developer has the new one.',
+    ar: 'يتوقف المفتاح القديم فوراً، فترفض الخدمة الطلبات حتى يحصل مطوّرها على المفتاح الجديد.',
+  },
 } satisfies Record<string, Text>;
 
 export function Services() {
@@ -108,16 +145,72 @@ export function Services() {
   const templates = useApi<Template[]>(at(`/connectors/templates?kind=${kind}`));
   const [busy, setBusy] = useState(false);
   const [setting, setSetting] = useState<{ service: Service; thenOn: boolean; name: Name }>();
-  const [adding, setAdding] = useState<{ template: Template; name: Name }>();
+  /** `from` is a template's id, or ADDRESS. */
+  const [adding, setAdding] = useState<{ from: string; name: Name; url: string }>();
   const [removing, setRemoving] = useState<Service>();
+  const [renewing, setRenewing] = useState<Service>();
+  /** A signing key just made: shown once. */
+  const [shown, setShown] = useState<{ service: Service; signingKey: string }>();
   const offered = templates.data ?? [];
+  const template = offered.find((each) => each.id === adding?.from);
   const setUp = (service: Service, thenOn: boolean) => setSetting({ service, thenOn, name: { ...service.name } });
-  const addOwn = offered[0] ? (
-    <Button look="main" onClick={() => setAdding({ template: offered[0]!, name: { en: '', ar: '' } })}>
+  const addOwn = (
+    <Button
+      look="main"
+      onClick={() => setAdding({ from: offered[0]?.id ?? ADDRESS, name: { en: '', ar: '' }, url: '' })}
+    >
       <Plus aria-hidden size={16} />
       {say(text.addOwn)}
     </Button>
-  ) : null;
+  );
+
+  /** What to add: one of the templates, or a service on its own server. */
+  const fromField = (current: { from: string; name: Name; url: string }) => {
+    const summary = say(offered.find((each) => each.id === current.from)?.summary ?? text.addressSummary);
+    if (offered.length === 0) return <p className="soft">{summary}</p>;
+    return (
+      <Field label={say(text.startFrom)} hint={summary}>
+        {(props) => (
+          <Select
+            {...props}
+            value={current.from}
+            onChange={(event) => setAdding({ ...current, from: event.target.value })}
+          >
+            {offered.map((each) => (
+              <option key={each.id} value={each.id}>
+                {say(each.name)}
+              </option>
+            ))}
+            <option value={ADDRESS}>{say(text.byAddress)}</option>
+          </Select>
+        )}
+      </Field>
+    );
+  };
+
+  /** Where a service on its own server is, and what can be done about its connection. */
+  const connection = (service: Service) => (
+    <div className="connection">
+      <p className="legend">{say(text.connection)}</p>
+      <p className="soft connection-address">
+        <span dir="ltr">{service.remote?.url}</span>
+      </p>
+      <div className="connection-actions">
+        <Button disabled={busy} onClick={() => void check(service)}>
+          {say(text.check)}
+        </Button>
+        <Button
+          look="quiet"
+          onClick={() => {
+            setSetting(undefined);
+            setRenewing(service);
+          }}
+        >
+          {say(text.newKey)}
+        </Button>
+      </div>
+    </div>
+  );
 
   /** The name of a service the store makes, in both languages. */
   const nameFields = (name: Name, onChange: (name: Name) => void, errors: Record<string, string>) => (
@@ -164,6 +257,17 @@ export function Services() {
       notify(`${say(service.name)} ${say(on ? text.on : text.off)}`);
       services.reload();
     });
+  const check = (service: Service) =>
+    run(async () => {
+      await api('POST', at(`/connectors/${service.id}/check`));
+      notify(say(text.works));
+      services.reload();
+    });
+  const copy = (key: string) =>
+    void navigator.clipboard.writeText(key).then(
+      () => notify(say(text.copied)),
+      () => undefined,
+    );
   const move = (list: Service[], from: number, to: number) =>
     run(async () => {
       const ids = list.map((service) => service.id);
@@ -179,6 +283,7 @@ export function Services() {
         {service.test || service.own || !service.ready ? (
           <p className="badges">
             {service.own ? <Badge>{say(text.yours)}</Badge> : null}
+            {service.remote ? <Badge>{new URL(service.remote.url).host}</Badge> : null}
             {service.test ? <Badge>{say(text.test)}</Badge> : null}
             {service.ready ? null : <Badge tone="waiting">{say(text.needsSetup)}</Badge>}
           </p>
@@ -207,7 +312,7 @@ export function Services() {
             </Button>
           </>
         ) : null}
-        {service.settings.fields.length > 0 ? (
+        {service.settings.fields.length > 0 || service.remote ? (
           <Button look="quiet" onClick={() => setUp(service, false)}>
             {say(text.setUp)}
           </Button>
@@ -246,14 +351,15 @@ export function Services() {
                   <Empty
                     title={say(text.none)}
                     action={
-                      addOwn ?? (
+                      <>
+                        {addOwn}
                         <Link to="/apps" className="button button-plain">
                           {say(text.apps)}
                         </Link>
-                      )
+                      </>
                     }
                   >
-                    {say(addOwn ? text.noneOwn : text.noneNote)}
+                    {say(text.noneOwn)}
                   </Empty>
                 </Panel>
               );
@@ -289,7 +395,14 @@ export function Services() {
             saveLabel={say(setting.thenOn ? text.saveAndOn : text.save)}
             onCancel={() => setSetting(undefined)}
             {...(setting.service.own
-              ? { extra: (errors) => nameFields(setting.name, (name) => setSetting({ ...setting, name }), errors) }
+              ? {
+                  extra: (errors) => (
+                    <>
+                      {nameFields(setting.name, (name) => setSetting({ ...setting, name }), errors)}
+                      {setting.service.remote ? connection(setting.service) : null}
+                    </>
+                  ),
+                }
               : {})}
             save={async (change) => {
               const { service, thenOn, name } = setting;
@@ -305,43 +418,23 @@ export function Services() {
           />
         </Dialog>
       ) : null}
-      {adding ? (
+      {adding && template ? (
         <Dialog title={say(text.addOwn)} onClose={() => setAdding(undefined)}>
           <SettingsForm
             // A new form for each template: what was typed for another does not carry over.
-            key={adding.template.id}
-            view={{ fields: adding.template.fields, values: {}, secrets: {} }}
+            key={template.id}
+            view={{ fields: template.fields, values: {}, secrets: {} }}
             saveLabel={say(text.addAndOn)}
             onCancel={() => setAdding(undefined)}
             extra={(errors) => (
               <>
-                {offered.length > 1 ? (
-                  <Field label={say(text.startFrom)} hint={say(adding.template.summary)}>
-                    {(props) => (
-                      <Select
-                        {...props}
-                        value={adding.template.id}
-                        onChange={(event) =>
-                          setAdding({ ...adding, template: offered.find((each) => each.id === event.target.value)! })
-                        }
-                      >
-                        {offered.map((template) => (
-                          <option key={template.id} value={template.id}>
-                            {say(template.name)}
-                          </option>
-                        ))}
-                      </Select>
-                    )}
-                  </Field>
-                ) : (
-                  <p className="soft">{say(adding.template.summary)}</p>
-                )}
+                {fromField(adding)}
                 {nameFields(adding.name, (name) => setAdding({ ...adding, name }), errors)}
               </>
             )}
             save={async (change) => {
               const made = await api<Service>('POST', at('/connectors'), {
-                template: adding.template.id,
+                template: template.id,
                 name: adding.name,
                 settings: change,
               });
@@ -351,6 +444,91 @@ export function Services() {
               services.reload();
             }}
           />
+        </Dialog>
+      ) : null}
+      {adding && !template ? (
+        <Dialog title={say(text.addOwn)} onClose={() => setAdding(undefined)}>
+          <Form
+            key={ADDRESS}
+            saveLabel={say(text.connect)}
+            onCancel={() => setAdding(undefined)}
+            save={async () => {
+              const made = await api<{ service: Service; signingKey: string }>('POST', at('/connectors/remote'), {
+                kind,
+                url: adding.url,
+              });
+              setAdding(undefined);
+              setShown(made);
+              services.reload();
+            }}
+          >
+            {(errors) => (
+              <>
+                {fromField(adding)}
+                <Field label={say(text.address)} hint={say(text.addressHint)} error={errors['url']}>
+                  {(props) => (
+                    <input
+                      {...props}
+                      type="url"
+                      inputMode="url"
+                      dir="ltr"
+                      autoComplete="off"
+                      spellCheck={false}
+                      placeholder="https://"
+                      maxLength={500}
+                      value={adding.url}
+                      onChange={(event) => setAdding({ ...adding, url: event.target.value })}
+                    />
+                  )}
+                </Field>
+              </>
+            )}
+          </Form>
+        </Dialog>
+      ) : null}
+      {shown ? (
+        <Dialog title={`${say(text.keyTitle)}: ${say(shown.service.name)}`} onClose={() => setShown(undefined)}>
+          <div className="form">
+            <p>{say(text.keyNote)}</p>
+            <Field label={say(text.keyTitle)} hint={say(text.keyOnce)}>
+              {(props) => (
+                <div className="key-field">
+                  <input
+                    {...props}
+                    readOnly
+                    dir="ltr"
+                    value={shown.signingKey}
+                    onFocus={(event) => event.target.select()}
+                  />
+                  <Button onClick={() => copy(shown.signingKey)}>
+                    <Copy aria-hidden size={16} />
+                    {say(text.copy)}
+                  </Button>
+                </div>
+              )}
+            </Field>
+            <footer className="form-foot">
+              <Button look="main" onClick={() => setShown(undefined)}>
+                {say(text.done)}
+              </Button>
+            </footer>
+          </div>
+        </Dialog>
+      ) : null}
+      {renewing ? (
+        <Dialog title={`${say(text.newKey)}: ${say(renewing.name)}`} onClose={() => setRenewing(undefined)}>
+          <Form
+            look="danger"
+            saveLabel={say(text.newKey)}
+            onCancel={() => setRenewing(undefined)}
+            save={async () => {
+              const { signingKey } = await api<{ signingKey: string }>('POST', at(`/connectors/${renewing.id}/key`));
+              setRenewing(undefined);
+              setShown({ service: renewing, signingKey });
+            }}
+          >
+            {() => <p>{say(text.newKeyNote)}</p>}
+          </Form>
         </Dialog>
       ) : null}
       {removing ? (

@@ -3,6 +3,7 @@ import {
   Database,
   KeycloakAccounts,
   loadModules,
+  OutsideCalls,
   PublicAddress,
   SecretBox,
   TokenVerifier,
@@ -28,5 +29,6 @@ export async function connect(config: z.output<typeof apiConfig>): Promise<CoreP
     modules: await loadModules(join(MODULES_FOLDER, 'dist')),
     secrets: new SecretBox(config.ENCRYPTION_KEY),
     address: new PublicAddress(config.API_URL),
+    outside: new OutsideCalls({ allowLocal: config.OUTSIDE_CALLS_ALLOW_LOCAL }),
   };
 }
