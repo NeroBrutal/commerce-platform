@@ -29,10 +29,11 @@ a time, each one finished and easy before the next starts.
 - [x] **0.1 Where the code comes from.** Settled: everything here is written new. No code, data, documents or designs from an employer or client enter this
       repository without their written permission, covering both keeping a copy and building a product from it.
       With permission: import it, and record the permission. Without it: write everything new.
-- [ ] **0.2 Name, domain and licence.** Private and all rights reserved until decided. An open-source core with paid
-      hosting is one option.
+- [ ] **0.2 Name, domain and licence.** Licence settled: the core is closed and all rights reserved; the module kit
+      (3.6) has an open licence, such as MIT, so anyone may write modules with it. The name and domain are still open.
 - [ ] **0.3 First customer.** One real business to build for, and the ten things it must be able to do on day one.
-- [ ] **0.4 How it is offered.** Hosted by us, installed by the customer, or both. The plan below allows both.
+- [x] **0.4 How it is offered.** Settled: hosted by us first. Later, for large businesses that must run it on their
+      own servers, a closed Docker image with a licence key (11.6). The core's source code is never handed out.
 
 ## Proposed stack
 
@@ -60,6 +61,7 @@ commerce-platform/
 ├── packages/
 │   ├── core/           stores, users, permissions, events, database access
 │   ├── sdk/            the typed client for storefronts and apps, generated from the API (Phase 5)
+│   ├── module-kit/     what a module is written against, published on npm with an open licence (3.6)
 │   └── ui/             the dashboard's building blocks, used by every module's screens
 ├── infra/              the Docker image and the sign-in service's settings
 ├── docs/
@@ -83,7 +85,7 @@ An app runs on its developer's own server, never inside ours. One bad app inside
 - It receives signed webhooks, and can show its own screen inside the dashboard in a sandboxed frame.
 - Removing the app ends its access at once.
 
-### 3. Modules (our own code, or a trusted installer's)
+### 3. Modules (our own code, a reviewed developer's, or a business's on its own servers)
 
 A module is one folder with its tables, endpoints, permissions **and screens**, like an Odoo addon. Adding the folder
 adds the feature: no other file changes. `npm run new:module -- loyalty` makes a working one to start from, and
@@ -111,6 +113,25 @@ Rules for modules:
 - A module uses another only through its public entry point or its events. The build fails on any other import.
 - No two modules depend on each other. Shared needs go into `core` or become an event.
 - Payment gateways, couriers and message providers register themselves the same way.
+- A module is written against the module kit only (3.6), never against the core's source.
+
+### The core stays closed
+
+Anything that runs on someone else's computer can be read and changed in the end, so the core is protected by where it
+runs, with the licence on top:
+
+- **Hosted by us (first).** The core runs only on our servers. Outside developers build apps (way 2) and never get the
+  core. Modules on our servers are our own, or a developer's that we have reviewed.
+- **A closed Docker image (later, 11.6).** For a business that must run it on its own servers: the core ships already
+  built, with no source, and runs with a licence key. The business's own modules go in a plugins folder that the core
+  loads at start.
+- **The module kit is the only part on npm** (3.6): `defineModule`, the types, the screen building blocks and a test
+  helper. Developers build anything with it, but never hold the engine.
+
+So that a developer never needs to change the core, every module gets proper places to plug in: settings (3.3), actions
+(4.1), events such as "an order is paid", extra fields on products, customers and orders (12.4), and its own screens
+and menu items. When a module needs a place that does not exist yet, we add the place to the core, not a change for
+that one module.
 
 ## Security rules, from the first day
 
@@ -176,9 +197,10 @@ folded, in English and Arabic.
 - [ ] 3.3 Settings screens made from what a module declares
 - [x] 3.4 The check on imports between modules (done in Phase 1)
 - [ ] 3.5 Provider registration for payments, couriers and messaging
-- [ ] 3.6 `core` and `ui` as npm packages, and `npm create`, so a business starts its own project with our modules
-      installed from npm and its own beside them. Needs the product's name (0.2) first
-- [ ] 3.7 Modules installed from npm as well as from the folder
+- [ ] 3.6 The module kit on npm, open licence: `defineModule`, the types, the screen building blocks and a test
+      helper, plus `npm create` to start a new module with it. Never the core. Needs the product's name (0.2) first
+- [ ] 3.7 Modules loaded into the closed core: from a plugins folder at start, or from npm, each one checked
+      against the kit's version before it loads
 
 **Done when** a sample module is added by creating one folder, and no existing file changes.
 
@@ -275,6 +297,8 @@ Free at first. Every account has a plan from the start (Free), so paid plans are
 - [ ] 11.3 Paid plans, trial, billing, and what happens when a payment fails (when we start charging)
 - [ ] 11.4 Import from Odoo, Zoho, Shopify, WooCommerce and CSV, and export of all of a business's data
 - [ ] 11.5 Help pages, a status page and support access that is recorded
+- [ ] 11.6 The closed Docker image for businesses on their own servers: built core with no source, a licence key
+      checked at start, and their own modules loaded from a plugins folder (3.7)
 
 **Done when** a business starts without speaking to us.
 
