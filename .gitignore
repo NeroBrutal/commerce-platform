@@ -1,0 +1,17 @@
+node_modules/
+dist/
+.astro/
+coverage/
+.venv/
+__pycache__/
+*.log
+.DS_Store
+
+# Secrets never go into Git
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+credentials*.json

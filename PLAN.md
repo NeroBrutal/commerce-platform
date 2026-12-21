@@ -1,0 +1,231 @@
+# Commerce platform: the plan
+
+One platform where a business runs its shop and its back office: the online store of Shopify and the business tools of
+Odoo, ready to run and open for others to build on.
+
+"Commerce platform" is a working name.
+
+## What we are building
+
+- **For a business:** sign up, add products, connect payments, open a website, and run orders, stock, customers and
+  invoices from one dashboard.
+- **For a developer:** build any storefront, app or integration through the API, without changing our code.
+- **For us:** one codebase with modules that switch on and off per store, started with one command.
+
+**Where we start:** the Gulf and India. Cash on delivery, Tabby, Tamara and Razorpay, Arabic and English, WhatsApp
+orders, and AI calls that confirm cash-on-delivery orders. We do this better than anyone before we widen; we do not try
+to match every Shopify and Odoo feature.
+
+## Decide before any code
+
+- [ ] **0.1 Where the code comes from.** No code, data, documents or designs from an employer or client enter this
+      repository without their written permission, covering both keeping a copy and building a product from it.
+      With permission: import it, and record the permission. Without it: write everything new.
+- [ ] **0.2 Name, domain and licence.** Private and all rights reserved until decided. An open-source core with paid
+      hosting is one option.
+- [ ] **0.3 First customer.** One real business to build for, and the ten things it must be able to do on day one.
+- [ ] **0.4 How it is offered.** Hosted by us, installed by the customer, or both. The plan below allows both.
+
+## Proposed stack
+
+| Part             | Choice                                                                                  |
+| ---------------- | --------------------------------------------------------------------------------------- |
+| API and worker   | NestJS, TypeScript (strict), Zod                                                        |
+| Database         | PostgreSQL with Row-Level Security, Drizzle ORM                                         |
+| Cache and queues | Redis, BullMQ                                                                           |
+| Staff sign-in    | An OIDC provider such as Keycloak                                                       |
+| Dashboard        | Astro server (keeps tokens out of the browser) with a React app                         |
+| Starter store    | Astro                                                                                   |
+| AI voice service | Python, as a separate app that uses the public API like any other app                   |
+| Files            | Any S3-compatible storage                                                               |
+
+## One repository
+
+```
+commerce-platform/
+├── apps/
+│   ├── api/            the backend API
+│   ├── worker/         background jobs
+│   ├── dashboard/      the staff dashboard
+│   └── storefront/     the starter store theme
+├── packages/
+│   ├── core/           stores, users, permissions, events, database access
+│   ├── modules/        catalog, orders, payments, inventory...
+│   ├── integrations/   payment gateways, couriers, messaging
+│   ├── sdk/            the typed client for storefronts and apps, generated from the API
+│   └── ui/             shared dashboard components
+├── infra/              Docker Compose and deployment
+├── docs/
+└── PLAN.md
+```
+
+## How others build without touching our code
+
+There are three ways, and each has a clear limit.
+
+### 1. Storefronts
+
+Any design, in any framework, using the store API. We supply the typed SDK, a starter theme and a key for each website.
+
+### 2. Apps (outside developers)
+
+An app runs on its developer's own server, never inside ours. One bad app inside the backend could read every store.
+
+- A store installs an app and approves the permissions it asks for (OAuth).
+- The app gets a token for that store only, with those permissions only.
+- It receives signed webhooks, and can show its own screen inside the dashboard in a sandboxed frame.
+- Removing the app ends its access at once.
+
+### 3. Modules (our own code, or a trusted installer's)
+
+A module is one folder with a manifest. The platform reads the manifest, so adding a module changes no other file.
+
+```ts
+export default defineModule({
+  id: 'loyalty',
+  name: 'Loyalty points',
+  requires: ['customers', 'orders'],
+  permissions: ['loyalty.points.view', 'loyalty.points.adjust'],
+  settings: loyaltySettingsSchema,
+  menu: [{ label: 'Loyalty', path: '/loyalty', permission: 'loyalty.points.view' }],
+  events: { 'order.paid': awardPoints },
+});
+```
+
+Rules for modules:
+
+- Each one switches on or off per store. Off means no routes, no menu, no jobs, and its data is kept.
+- A module uses another only through its public entry point or its events. The build fails on any other import.
+- No two modules depend on each other. Shared needs go into `core` or become an event.
+- Payment gateways, couriers and message providers register themselves the same way.
+
+## Security rules, from the first day
+
+- [ ] **S.1 One key per website.** Never a secret shared between stores. Each key can be changed or cancelled alone.
+- [ ] **S.2 Store separation in the database.** Every table with store data has a forced Row-Level Security policy, and
+      a test proves store A cannot read or change store B's data. The build fails if a new table has no policy.
+- [ ] **S.3 Staff sign-in.** Lockout after repeated wrong passwords, password rules, two-step sign-in required for
+      owners and admins, and "sign out everywhere".
+- [ ] **S.4 Each store's own payment account.** A store's money goes to its own gateway account, for every gateway, or
+      through a marketplace product such as Stripe Connect. Get legal advice before ever holding customers' money.
+- [ ] **S.5 No card data on our servers.** Hosted fields or redirects only.
+- [ ] **S.6 Webhooks.** Signed both ways, safe to receive twice, and never sent to private network addresses.
+- [ ] **S.7 Secrets.** Store credentials encrypted in the database, with a way to change the encryption key. Never in
+      logs, answers or Git.
+- [ ] **S.8 Privacy.** A customer's data can be exported and truly erased, except what the law requires us to keep.
+- [ ] **S.9 Audit log.** Who changed what and when, for money, settings, permissions and support access.
+- [ ] **S.10 Limits.** Rate limits per IP, user, store, key and app, so one store cannot slow the others.
+- [ ] **S.11 Every pull request** is scanned for vulnerable packages, leaked secrets and unsafe code.
+- [ ] **S.12 Backups.** Automatic, encrypted, stored elsewhere, and restored as a test on a schedule.
+- [ ] **S.13 An independent security test** before the first outside store goes live.
+
+## Build order
+
+Each phase ends with something that works. Do not start the next until "Done when" is true.
+
+### Phase 1: a base anyone can run
+
+- [ ] 1.1 The repository layout above, with type check, lint, tests and build on every pull request
+- [ ] 1.2 `docker compose up` starts everything: database, Redis, sign-in, API, worker, dashboard and store
+- [ ] 1.3 A setup command that makes the secrets, runs migrations and creates the first admin
+- [ ] 1.4 A demo store with products, customers and orders
+- [ ] 1.5 Core: stores, users, roles, permissions, events, audit log
+- [ ] 1.6 The brand name, logo, colours and addresses are settings, never written in code
+
+**Done when** a new developer goes from cloning to a working demo store with one command, and no manual editing.
+
+### Phase 2: security
+
+- [ ] 2.1 S.1 to S.3, S.7, S.9 to S.12
+
+**Done when** the store-separation tests and scans run on every pull request, and a backup has been restored.
+
+### Phase 3: the module system
+
+- [ ] 3.1 `defineModule`, the registry, and the on/off switch per store
+- [ ] 3.2 The dashboard builds its menu and settings screens from the manifests
+- [ ] 3.3 The build check on imports between modules
+- [ ] 3.4 Provider registration for payments, couriers and messaging
+
+**Done when** a sample module is added by creating one folder, and no existing file changes.
+
+### Phase 4: selling
+
+- [ ] 4.1 Catalog: products, options, prices per country and currency, pictures, languages including right to left
+- [ ] 4.2 Stock per warehouse
+- [ ] 4.3 Cart, checkout, delivery, tax and discounts
+- [ ] 4.4 Payments: cash on delivery first, then gateways for the Gulf and India (S.4, S.5)
+- [ ] 4.5 Orders, shipments, returns and refunds
+- [ ] 4.6 Customers and privacy tools (S.8)
+- [ ] 4.7 Invoices and receipts
+
+**Done when** the first customer takes real orders on it.
+
+### Phase 5: the storefront kit
+
+- [ ] 5.1 The typed SDK, generated from the API
+- [ ] 5.2 The starter theme: fast, search-friendly, Arabic and English
+- [ ] 5.3 Theme settings and page editing from the dashboard
+- [ ] 5.4 Own domains with automatic HTTPS
+- [ ] 5.5 Product search that forgives spelling mistakes
+
+**Done when** an outside developer builds a working store using only the documentation.
+
+### Phase 6: self-service
+
+- [ ] 6.1 Sign-up and a setup guide: business, products, payments, delivery, website
+- [ ] 6.2 Plans, usage limits, billing, trial, and what happens when a payment fails
+- [ ] 6.3 Import from Shopify, WooCommerce and CSV, and export of all of a store's data
+- [ ] 6.4 Help pages, a status page and support access that is recorded
+
+**Done when** a business opens a store without speaking to us.
+
+### Phase 7: apps
+
+- [ ] 7.1 App registration, installation, permissions and removal
+- [ ] 7.2 Webhooks for every important event, with a delivery log and resending
+- [ ] 7.3 App screens inside the dashboard
+- [ ] 7.4 Custom fields on products, customers and orders, owned by the app that made them
+- [ ] 7.5 Developer documentation, test stores and API versioning with a stated end date for old versions
+- [ ] 7.6 An app list, with a review before an app is shown
+
+**Done when** an outside developer publishes an app and a store installs it, with no help from us.
+
+### Phase 8: the business tools
+
+- [ ] 8.1 Suppliers, purchase orders and goods received
+- [ ] 8.2 Transfers between warehouses, stock counts and reorder points
+- [ ] 8.3 CRM: customer groups, follow-ups and sales people
+- [ ] 8.4 Accounting export first (Xero, QuickBooks, Zoho Books); full accounting only if customers ask
+- [ ] 8.5 Reports: sales, stock, profit and payouts
+
+### Phase 9: social and AI
+
+- [ ] 9.1 One inbox for WhatsApp, Instagram and Facebook, with orders made from a chat
+- [ ] 9.2 Post scheduling and results
+- [ ] 9.3 AI replies suggested to staff, from the store's own products and policies
+- [ ] 9.4 AI calls that confirm cash-on-delivery orders: confirm, change the date, cancel, or hand over to a person
+- [ ] 9.5 AI help for staff: product texts, translation, and questions about their sales
+
+AI rules: it works through the same API and permissions as an app. Moving money, refunds and cancellations need clear
+limits or a person's approval. Every action is recorded. Customers are told when they are talking to an AI, and calling
+and recording rules are checked for each country.
+
+## Left out for now
+
+Payroll and HR, manufacturing, our own payment processing, a drag-and-drop website builder, and running outside
+developers' code inside our backend.
+
+## Done, for every feature
+
+- Type check, lint, tests and build pass
+- Store separation is tested for any new store data
+- Permissions are declared, and the change is in the audit log where it matters
+- It works in Arabic and English, and on a phone
+- The API documentation and the SDK are up to date
+- No secrets or personal data in logs or Git
+
+## Next steps
+
+1. Settle 0.1 and 0.3.
+2. Build Phase 1, starting with 1.1 and 1.2.
