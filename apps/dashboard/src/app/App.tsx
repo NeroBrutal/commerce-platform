@@ -2,7 +2,7 @@ import { api, DashboardContext, type Language, type StoreInfo } from '@commerce/
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Layout } from './Layout.js';
 import { NoStore } from './screens/NewStore.js';
-import { PreferencesContext, type Preferences } from './preferences.js';
+import { PreferencesContext, type Preferences, type Sidebar } from './preferences.js';
 import type { Branding, Me } from './types.js';
 
 const remember = (name: string, value: string) => {
@@ -25,6 +25,7 @@ export function App(props: {
   branding: Branding;
   language: Language;
   theme: string;
+  sidebar: Sidebar;
   address: string;
   lastStore: string | null;
 }) {
@@ -32,6 +33,7 @@ export function App(props: {
   const [branding, setBranding] = useState(props.branding);
   const [language, setLanguage] = useState(props.language);
   const [theme, setTheme] = useState(props.theme);
+  const [sidebar, setSidebar] = useState(props.sidebar);
   const [address, setAddress] = useState(props.address);
   const [message, setMessage] = useState<{ text: string; id: number }>();
 
@@ -83,6 +85,11 @@ export function App(props: {
       remember('theme', next);
       if (next === 'system') delete document.documentElement.dataset['theme'];
       else document.documentElement.dataset['theme'] = next;
+    },
+    sidebar,
+    setSidebar: (next) => {
+      setSidebar(next);
+      remember('sidebar', next);
     },
     setLanguage: (next) => {
       setLanguage(next);

@@ -24,6 +24,7 @@ const language = Astro.cookies.get('language')?.value === 'ar' ? 'ar' : 'en';
     branding={branding!}
     language={language}
     theme={Astro.cookies.get('theme')?.value ?? 'system'}
+    sidebar={Astro.cookies.get('sidebar')?.value === 'folded' ? 'folded' : 'open'}
     address={Astro.url.pathname + Astro.url.search}
     lastStore={Astro.cookies.get('store')?.value ?? null}
   />

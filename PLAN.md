@@ -1,20 +1,28 @@
 # Commerce platform: the plan
 
-One platform where a business runs its shop and its back office: the online store of Shopify and the business tools of
-Odoo, ready to run and open for others to build on.
+The best business platform in the world: everything Odoo, SAP and Zoho do (sales, accounting, stock, purchasing, CRM,
+people, projects and more) and the online store of Shopify, but far easier to use, built for AI agents from the
+first line, with the best charts and analytics. Ready to run and open for others to build on.
 
 "Commerce platform" is a working name.
 
 ## What we are building
 
-- **For a business:** sign up, add products, connect payments, open a website, and run orders, stock, customers and
-  invoices from one dashboard.
+- **For a business:** sign up, and run the whole company from one dashboard: shop, orders, stock, buying, money,
+  customers and people. Every screen is simple enough to use without training.
+- **For an AI agent:** everything a person can do, an agent can do too, through the same permissions. A business
+  connects its agent once, with one key, and it works in every module. No other platform makes this as easy.
+- **For decisions:** every module comes with its own charts and figures, and any question about the business can be
+  answered on screen, or by asking.
 - **For a developer:** build any storefront, app or integration through the API, without changing our code.
 - **For us:** one codebase with modules that switch on and off per store, started with one command.
 
+**How it is paid for:** free at first, to win businesses. Later, paid plans. Accounts carry a plan from the start, so
+charging is switched on later, not built later.
+
 **Where we start:** the Gulf and India. Cash on delivery, Tabby, Tamara and Razorpay, Arabic and English, WhatsApp
-orders, and AI calls that confirm cash-on-delivery orders. We do this better than anyone before we widen; we do not try
-to match every Shopify and Odoo feature.
+orders, and AI calls that confirm cash-on-delivery orders. We match and then pass Odoo, SAP and Zoho one business area at
+a time, each one finished and easy before the next starts.
 
 ## Decide before any code
 
@@ -89,11 +97,13 @@ Every module belongs to a business area, and the dashboard's menu follows the sa
 | Products   | **catalog**, prices, stock                                       |
 | Customers  | **customers**, groups, follow-ups                                |
 | Marketing  | discounts, gift cards, social posts, newsletters                 |
-| Operations | delivery and couriers, warehouses, purchasing                    |
-| Finance    | payouts, accounting export                                       |
-| People     | the team is built in; staff tools later                          |
-| Service    | one inbox, reviews, AI replies and calls                         |
-| Tools      | **ai (the store's own Anthropic or OpenAI key)**, import, export |
+| Operations | delivery and couriers, warehouses, purchasing, manufacturing     |
+| Finance    | accounting, invoices and bills, bank, tax, payouts, budgets      |
+| People     | the team is built in; HR, leave, payroll, expenses later         |
+| Projects   | projects, tasks, timesheets                                      |
+| Service    | one inbox, helpdesk, reviews, AI replies and calls               |
+| Insights   | dashboards, reports, questions in plain words                    |
+| Tools      | **ai (the store's own Anthropic or OpenAI key)**, agents, import, export |
 
 Rules for modules:
 
@@ -140,11 +150,24 @@ Each phase ends with something that works. Do not start the next until "Done whe
 
 **Done when** a new developer goes from cloning to a working demo store with one command, and no manual editing.
 
-### Phase 2: security
+### Phase 2: the look
 
-- [ ] 2.1 S.1 to S.3, S.7, S.9 to S.12
+The dashboard looks and works like a Shopify-style admin: a black sidebar that folds to icons and becomes a drawer on
+phones, the page as a light rounded panel beside it, white cards, near-black main buttons, blue only for links and
+focus, pastel status badges, light and dark. Built new from Shopify's public Polaris design tokens (MIT licence), not
+copied from any other dashboard (0.1).
 
-**Done when** the store-separation tests and scans run on every pull request, and a backup has been restored.
+- [x] 2.1 The colours, type (Inter, with Noto Sans Arabic), corners and shadows as named tokens, in light and dark
+- [x] 2.2 The shell: black sidebar with labelled groups, folds to an icon rail, phone top bar and drawer, the page as a
+      rounded panel, a bar with where you are
+- [x] 2.3 The building blocks in the new look: buttons, cards, tables, badges, fields, tabs, search, dialogs,
+      figures, empty and loading states
+- [ ] 2.4 Every existing screen checked in the new look: Home, the modules, Team, Activity, Apps, Settings, sign-in
+- [ ] 2.5 The platform's own name and logo (0.2); until then a plain placeholder. Each store keeps its own name, logo
+      and colour, shown in its mark
+
+**Done when** every screen passes the checks at 390, 1280, 1440 and 1920 wide, in light and dark, sidebar open and
+folded, in English and Arabic.
 
 ### Phase 3: the module system
 
@@ -159,83 +182,158 @@ Each phase ends with something that works. Do not start the next until "Done whe
 
 **Done when** a sample module is added by creating one folder, and no existing file changes.
 
-### Phase 4: selling
+### Phase 4: agents
 
-- [ ] 4.1 Catalog: products, options, prices per country and currency, pictures, languages including right to left
-- [ ] 4.2 Stock per warehouse
-- [ ] 4.3 Cart, checkout, delivery, tax and discounts
-- [ ] 4.4 Payments: cash on delivery first, then gateways for the Gulf and India (S.4, S.5)
-- [ ] 4.5 Orders, shipments, returns and refunds
-- [ ] 4.6 Customers and privacy tools (S.8)
-- [ ] 4.7 Invoices and receipts
+What sets us apart. A module declares its actions once (name, what it does, its input, the permission it needs), and
+they become the API, the dashboard's actions and an agent's tools at the same time. Nothing is built twice.
+
+- [ ] 4.1 Actions in `defineModule`: each with a plain description, a Zod input, a permission and whether it changes
+      data, moves money or cannot be undone
+- [ ] 4.2 An MCP server for each store, built from the actions that store has switched on, so Claude, ChatGPT or any
+      agent connects with one address and one key
+- [ ] 4.3 Agent keys in the dashboard: made in one click, each with its own role, limits and expiry, cancelled at once
+- [ ] 4.4 Rules for agents: reading is free; changing data follows the key's role; moving money, refunds, deleting and
+      anything that cannot be undone wait for a person's approval unless the store allows it
+- [ ] 4.5 Every agent action in the audit log and on an Agents screen: who, what, when, and the result
+- [ ] 4.6 An assistant inside the dashboard: ask or ask it to do, using the same actions, with the store's own AI key
+      (1.9)
+- [ ] 4.7 Agents that run on their own: on a schedule or when something happens ("every morning, list orders not
+      shipped"), with the same rules
+- [ ] 4.8 Guides and examples for connecting the common agents
+
+**Done when** an agent connected with one key answers questions and makes changes in every module, within its role,
+and every change shows in the audit log.
+
+### Phase 5: charts and analytics
+
+- [ ] 5.1 A chart kit in `ui`: line, bar, area, donut, figures with the earlier period beside them, tables, in the
+      new look, light and dark, Arabic and English
+- [ ] 5.2 Each module declares its figures and reports, and they appear on its screens and on Home
+- [ ] 5.3 Dashboards a business arranges itself, from any module's figures, with date ranges and filters
+- [ ] 5.4 Reports with grouping, drill-down to the records behind a number, and export (CSV, Excel, PDF)
+- [ ] 5.5 Reports sent on a schedule by email or WhatsApp
+- [ ] 5.6 Questions in plain words ("what sold best in Dubai last month?"), answered with a chart, through the agent
+      actions (Phase 4)
+- [ ] 5.7 Fast figures over years of data: summary tables kept up to date by the worker
+
+**Done when** a business owner sees how the business is doing on Home without asking anyone, and can answer a new
+question in under a minute.
+
+### Phase 6: accounting
+
+- [ ] 6.1 Chart of accounts per country, double-entry ledger, journals, periods and closing
+- [ ] 6.2 Customer invoices and supplier bills, payments, credit notes
+- [ ] 6.3 Bank accounts: statement import and matching
+- [ ] 6.4 Tax: VAT for the Gulf, GST for India, returns ready to file
+- [ ] 6.5 Many currencies, with exchange rates
+- [ ] 6.6 Profit and loss, balance sheet, cash flow, aged receivables and payables
+- [ ] 6.7 Orders, stock and payments post to the ledger on their own
+- [ ] 6.8 Export to Xero, QuickBooks and Zoho Books for businesses that keep their accountant's system
+
+**Done when** a business's accountant closes a month and files VAT from it.
+
+### Phase 7: stock and purchasing
+
+- [ ] 7.1 Warehouses, locations, stock moves, transfers between warehouses
+- [ ] 7.2 Stock counts, reorder points, batches and expiry dates
+- [ ] 7.3 Suppliers, requests for prices, purchase orders, goods received, supplier bills (6.2)
+- [ ] 7.4 Stock value and its postings (6.7)
+
+### Phase 8: CRM
+
+- [ ] 8.1 Leads and a sales pipeline, quotations that become orders
+- [ ] 8.2 Customer groups, follow-ups, activities and sales people
+- [ ] 8.3 Email and WhatsApp from the customer's page
+
+### Phase 9: selling
+
+- [ ] 9.1 Catalog: products, options, prices per country and currency, pictures, languages including right to left
+- [ ] 9.2 Cart, checkout, delivery, tax and discounts
+- [ ] 9.3 Payments: cash on delivery first, then gateways for the Gulf and India (S.4, S.5)
+- [ ] 9.4 Orders, shipments, returns and refunds
+- [ ] 9.5 Customers and privacy tools (S.8)
+- [ ] 9.6 Invoices and receipts (6.2)
 
 **Done when** the first customer takes real orders on it.
 
-### Phase 5: the storefront kit
+### Phase 10: the storefront kit
 
-- [ ] 5.1 The typed SDK, generated from the API
-- [ ] 5.2 The starter theme: fast, search-friendly, Arabic and English
-- [ ] 5.3 Theme settings and page editing from the dashboard
-- [ ] 5.4 Own domains with automatic HTTPS
-- [ ] 5.5 Product search that forgives spelling mistakes
+- [ ] 10.1 The typed SDK, generated from the API
+- [ ] 10.2 The starter theme: fast, search-friendly, Arabic and English
+- [ ] 10.3 Theme settings and page editing from the dashboard
+- [ ] 10.4 Own domains with automatic HTTPS
+- [ ] 10.5 Product search that forgives spelling mistakes
 
 **Done when** an outside developer builds a working store using only the documentation.
 
-### Phase 6: self-service
+### Phase 11: sign-up, plans and billing
 
-- [ ] 6.1 Sign-up and a setup guide: business, products, payments, delivery, website
-- [ ] 6.2 Plans, usage limits, billing, trial, and what happens when a payment fails
-- [ ] 6.3 Import from Shopify, WooCommerce and CSV, and export of all of a store's data
-- [ ] 6.4 Help pages, a status page and support access that is recorded
+Free at first. Every account has a plan from the start (Free), so paid plans are switched on later.
 
-**Done when** a business opens a store without speaking to us.
+- [ ] 11.1 Sign-up and a setup guide: business, products, payments, delivery, website
+- [ ] 11.2 Plans and their limits as data: the Free plan first, everything open
+- [ ] 11.3 Paid plans, trial, billing, and what happens when a payment fails (when we start charging)
+- [ ] 11.4 Import from Odoo, Zoho, Shopify, WooCommerce and CSV, and export of all of a business's data
+- [ ] 11.5 Help pages, a status page and support access that is recorded
 
-### Phase 7: apps
+**Done when** a business starts without speaking to us.
 
-- [ ] 7.1 App registration, installation, permissions and removal
-- [ ] 7.2 Webhooks for every important event, with a delivery log and resending
-- [ ] 7.3 App screens inside the dashboard
-- [ ] 7.4 Custom fields on products, customers and orders, owned by the app that made them
-- [ ] 7.5 Developer documentation, test stores and API versioning with a stated end date for old versions
-- [ ] 7.6 An app list, with a review before an app is shown
+### Phase 12: apps
+
+- [ ] 12.1 App registration, installation, permissions and removal
+- [ ] 12.2 Webhooks for every important event, with a delivery log and resending
+- [ ] 12.3 App screens inside the dashboard
+- [ ] 12.4 Custom fields on products, customers and orders, owned by the app that made them
+- [ ] 12.5 Developer documentation, test stores and API versioning with a stated end date for old versions
+- [ ] 12.6 An app list, with a review before an app is shown
 
 **Done when** an outside developer publishes an app and a store installs it, with no help from us.
 
-### Phase 8: the business tools
+### Phase 13: social and AI
 
-- [ ] 8.1 Suppliers, purchase orders and goods received
-- [ ] 8.2 Transfers between warehouses, stock counts and reorder points
-- [ ] 8.3 CRM: customer groups, follow-ups and sales people
-- [ ] 8.4 Accounting export first (Xero, QuickBooks, Zoho Books); full accounting only if customers ask
-- [ ] 8.5 Reports: sales, stock, profit and payouts
-
-### Phase 9: social and AI
-
-- [ ] 9.1 One inbox for WhatsApp, Instagram and Facebook, with orders made from a chat
-- [ ] 9.2 Post scheduling and results
-- [ ] 9.3 AI replies suggested to staff, from the store's own products and policies
-- [ ] 9.4 AI calls that confirm cash-on-delivery orders: confirm, change the date, cancel, or hand over to a person
-- [ ] 9.5 AI help for staff: product texts, translation, and questions about their sales
+- [ ] 13.1 One inbox for WhatsApp, Instagram and Facebook, with orders made from a chat
+- [ ] 13.2 Post scheduling and results
+- [ ] 13.3 AI replies suggested to staff, from the store's own products and policies
+- [ ] 13.4 AI calls that confirm cash-on-delivery orders: confirm, change the date, cancel, or hand over to a person
+- [ ] 13.5 AI help for staff: product texts, translation, and questions about their sales
 
 AI rules: it works through the same API and permissions as an app. Moving money, refunds and cancellations need clear
 limits or a person's approval. Every action is recorded. Customers are told when they are talking to an AI, and calling
 and recording rules are checked for each country.
 
+### Phase 14: the rest of the business
+
+One area at a time, each finished and easy before the next: HR, leave and expenses; payroll per country; projects,
+tasks and timesheets; helpdesk; point of sale; manufacturing (bills of materials, work orders); maintenance; documents
+and e-signatures; budgets. Each one is a module with its actions for agents (Phase 4) and its figures (Phase 5).
+
+### Security, beside every phase
+
+Not a phase to wait for: each part is done as soon as what it protects exists, and all of it before the first real
+business's data is on the platform.
+
+- [ ] S.1 to S.3, S.7, S.9 to S.12
+
+**Done when** the store-separation tests and scans run on every pull request, and a backup has been restored.
+
 ## Left out for now
 
-Payroll and HR, manufacturing, our own payment processing, a drag-and-drop website builder, and running outside
-developers' code inside our backend.
+Our own payment processing, a drag-and-drop website builder, and running outside developers' code inside our backend.
 
 ## Done, for every feature
 
 - Type check, lint, tests and build pass
 - Store separation is tested for any new store data
 - Permissions are declared, and the change is in the audit log where it matters
-- It works in Arabic and English, and on a phone
+- Its actions are declared, so agents can use them (from Phase 4)
+- Its figures are declared, so they show in charts (from Phase 5)
+- It looks right in the dashboard's look, light and dark, and on a phone (from Phase 2)
+- It works in Arabic and English
 - The API documentation and the SDK are up to date
 - No secrets or personal data in logs or Git
 
 ## Next steps
 
-1. Settle 0.2 (the name) and 0.3 (the first customer).
-2. Phase 2: security.
+1. Phase 2: the look.
+2. Settle 0.2 (the name and logo) and 0.3 (the first customer).
+3. Phase 3, then Phase 4: agents.

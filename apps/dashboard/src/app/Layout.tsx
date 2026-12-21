@@ -8,6 +8,8 @@ import {
   LifeBuoy,
   LogOut,
   Menu,
+  PanelLeftClose,
+  PanelLeftOpen,
   Plus,
   Settings2,
   UsersRound,
@@ -27,6 +29,9 @@ import { areas } from './text.js';
 const text = {
   menu: { en: 'Menu', ar: 'القائمة' },
   close: { en: 'Close menu', ar: 'إغلاق القائمة' },
+  fold: { en: 'Fold the menu', ar: 'طي القائمة' },
+  unfold: { en: 'Open the menu', ar: 'فتح القائمة' },
+  where: { en: 'You are here', ar: 'أنت هنا' },
   home: { en: 'Home', ar: 'الرئيسية' },
   store: { en: 'Store', ar: 'المتجر' },
   team: { en: 'Team', ar: 'الفريق' },
@@ -51,12 +56,13 @@ const text = {
 } satisfies Record<string, Text>;
 
 type Item = Pick<Screen, 'path' | 'label' | 'icon'> & { component: Screen['component'] };
+type Group = { label: Text; items: Item[] };
 
 /** The open store's screens this person may see, grouped the way a business is: sales, products, customers… */
 function useScreens() {
   const { store, can } = useDashboard();
   const on = store.modules.flatMap(({ id, area }) => (dashboards[id] ? [{ area, dashboard: dashboards[id] }] : []));
-  const groups = Object.entries(areas).flatMap(([area, label]) => {
+  const groups: Group[] = Object.entries(areas).flatMap(([area, label]) => {
     const items: Item[] = on
       .filter((module) => module.area === area)
       .flatMap((module) => module.dashboard.screens)
@@ -91,6 +97,8 @@ export function Layout(preferences: Preferences) {
     setMenuOpen(false);
   }
   const screen = groups.flatMap((group) => group.items).find((item) => isUnder(path, item.path));
+  const area = screen ? groups.find((group) => group.items.includes(screen))?.label : undefined;
+  const folded = preferences.sidebar === 'folded';
   const title = path === '/' ? say(text.home) : screen ? say(screen.label) : say(text.notHere);
 
   useEffect(() => void (document.title = `${title} · ${store.name}`), [title, store.name, language]);
@@ -104,15 +112,15 @@ export function Layout(preferences: Preferences) {
   const link = (item: Pick<Item, 'path' | 'label' | 'icon'>, current: boolean) => (
     <li key={item.path}>
       <Link to={item.path} aria-current={current ? 'page' : undefined}>
-        <item.icon aria-hidden size={18} strokeWidth={1.75} />
-        {say(item.label)}
+        <item.icon aria-hidden size={16} strokeWidth={current ? 2.1 : 1.85} />
+        <span>{say(item.label)}</span>
       </Link>
     </li>
   );
   const Component = screen?.component;
 
   return (
-    <div className="app">
+    <div className="app" data-folded={folded || undefined}>
       <a className="skip" href="#content">
         {say(text.skip)}
       </a>
@@ -120,7 +128,7 @@ export function Layout(preferences: Preferences) {
         <button type="button" aria-label={say(text.menu)} aria-expanded={menuOpen} onClick={() => setMenuOpen(true)}>
           <Menu aria-hidden size={20} />
         </button>
-        <strong>{store.name}</strong>
+        <strong>{title}</strong>
       </header>
       <aside className="side" data-open={menuOpen || undefined}>
         <div className="side-head">
@@ -142,6 +150,28 @@ export function Layout(preferences: Preferences) {
       </aside>
       {menuOpen ? <div className="side-shade" onClick={() => setMenuOpen(false)} /> : null}
       <main id="content" tabIndex={-1}>
+        <div className="crumbs">
+          <button
+            type="button"
+            className="fold"
+            aria-label={say(folded ? text.unfold : text.fold)}
+            title={say(folded ? text.unfold : text.fold)}
+            onClick={() => preferences.setSidebar(folded ? 'open' : 'folded')}
+          >
+            {folded ? (
+              <PanelLeftOpen aria-hidden size={16} className="flip" />
+            ) : (
+              <PanelLeftClose aria-hidden size={16} className="flip" />
+            )}
+          </button>
+          <nav aria-label={say(text.where)}>
+            <ol>
+              <li>{store.name}</li>
+              {area && say(area) !== title ? <li>{say(area)}</li> : null}
+              <li aria-current="page">{title}</li>
+            </ol>
+          </nav>
+        </div>
         {path === '/' ? (
           <Home key={store.id} modules={modules} />
         ) : Component ? (

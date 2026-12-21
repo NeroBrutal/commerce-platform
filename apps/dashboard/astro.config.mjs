@@ -20,4 +20,6 @@ export default defineConfig({
     },
   },
   devToolbar: { enabled: false },
+  // Fonts stay files of their own: inlined as data: addresses, the font-src rule above would block them.
+  vite: { build: { assetsInlineLimit: (file) => (/\.woff2?$/.test(file) ? false : undefined) } },
 });

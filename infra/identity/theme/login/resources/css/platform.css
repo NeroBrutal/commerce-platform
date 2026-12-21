@@ -1,45 +1,76 @@
-/* Neutral on purpose: the platform's name is shown, and its colour is a setting this page cannot read. */
+/*
+ * The sign-in page in the dashboard's look (Polaris tokens): a light grey page, a white card with a soft edge, a
+ * near-black main button. Neutral on purpose: the platform's name is shown, and its colour is a setting this page
+ * cannot read.
+ */
 :root {
-  --pf-v5-global--FontFamily--text: system-ui, -apple-system, 'Segoe UI', 'Noto Sans Arabic', sans-serif;
+  --pf-v5-global--FontFamily--text:
+    'Inter Variable', Inter, system-ui, -apple-system, 'Segoe UI', 'Noto Sans Arabic', sans-serif;
   --pf-v5-global--FontFamily--heading: var(--pf-v5-global--FontFamily--text);
-  --platform-ground: #f1f3f2;
-  --platform-ink: #17201e;
-  --platform-on-ink: #fff;
+  --platform-ground: #f1f1f1;
+  --platform-surface: #ffffff;
+  --platform-ink: #303030;
+  --platform-edge: rgb(26 26 26 / 7%);
+  --platform-primary: #303030;
+  --platform-primary-hover: #1a1a1a;
+  --platform-on-primary: #ffffff;
+  --platform-link: #005bd3;
+  --platform-primary-shadow:
+    inset 0 -1px 0 1px rgb(0 0 0 / 80%), inset 0 0 0 1px #303030, inset 0 0.5px 0 1.5px rgb(255 255 255 / 25%);
 }
 :root.pf-v5-theme-dark {
-  --platform-ground: #14181a;
-  --platform-ink: #e8edeb;
-  --platform-on-ink: #14181a;
+  --platform-ground: #1a1a1a;
+  --platform-surface: #303030;
+  --platform-ink: #e3e3e3;
+  --platform-edge: rgb(255 255 255 / 6%);
+  --platform-primary: #ffffff;
+  --platform-primary-hover: #f3f3f3;
+  --platform-on-primary: #1a1a1a;
+  --platform-link: #4ba0ff;
+  --platform-primary-shadow: inset 0 -1px 0 0 #b5b5b5, inset 0 0 0 1px rgb(0 0 0 / 10%);
 }
 .login-pf body {
   background: var(--platform-ground);
 }
 .pf-v5-c-login__container {
-  grid-template-columns: minmax(0, 27rem);
+  grid-template-columns: minmax(0, 26rem);
 }
 #kc-header-wrapper {
-  font-size: 1.375rem;
-  font-weight: 620;
+  font-size: 1.25rem;
+  font-weight: 650;
   letter-spacing: -0.01em;
   text-transform: none;
   color: var(--platform-ink) !important;
 }
 .pf-v5-c-login__main {
-  border: 1px solid color-mix(in srgb, var(--platform-ink) 14%, transparent);
+  border: 0;
   border-radius: 12px;
+  background: var(--platform-surface);
+  box-shadow:
+    0 0 0 1px var(--platform-edge),
+    0 1px 0 0 var(--platform-edge);
   overflow: hidden;
 }
 .pf-v5-c-login__main-header {
   border-top: 0;
 }
 .pf-v5-c-login__main-header h1 {
-  font-size: 1.25rem;
+  font-size: 1rem;
+  font-weight: 650;
+}
+.pf-v5-c-form-control {
+  border-radius: 8px;
 }
 .pf-v5-c-button.pf-m-primary {
-  border-radius: 7px;
-  background: var(--platform-ink);
-  color: var(--platform-on-ink);
+  border-radius: 8px;
+  background: var(--platform-primary);
+  color: var(--platform-on-primary);
+  font-weight: 600;
+  box-shadow: var(--platform-primary-shadow);
 }
 .pf-v5-c-button.pf-m-primary:hover {
-  background: color-mix(in srgb, var(--platform-ink) 85%, transparent);
+  background: var(--platform-primary-hover);
+}
+a {
+  color: var(--platform-link);
 }
