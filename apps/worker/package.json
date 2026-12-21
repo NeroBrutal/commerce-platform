@@ -1,0 +1,16 @@
+{
+  "name": "@commerce/worker",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node dist/main.js"
+  },
+  "dependencies": {
+    "@commerce/core": "0.1.0",
+    "bullmq": "^6.9.0",
+    "drizzle-orm": "^0.45.4",
+    "ioredis": "^6.2.0",
+    "zod": "^4.6.7"
+  }
+}

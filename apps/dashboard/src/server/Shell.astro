@@ -1,0 +1,36 @@
+---
+import '@fontsource-variable/instrument-sans/wght.css';
+import '@fontsource-variable/noto-sans-arabic/index.css';
+import '@commerce/ui/styles.css';
+import '../app/app.css';
+import type { Branding } from '../app/types.js';
+
+interface Props {
+  language: 'en' | 'ar';
+  branding: Branding;
+  title: string;
+}
+const { language, branding, title } = Astro.props;
+const theme = Astro.cookies.get('theme')?.value;
+// Pictures come from the addresses stores enter. Plain http only where the dashboard itself runs on it.
+Astro.csp?.insertDirective(`img-src 'self' https: data:${Astro.url.protocol === 'http:' ? ' http:' : ''}`);
+---
+
+<!doctype html>
+<html
+  lang={language}
+  dir={language === 'ar' ? 'rtl' : 'ltr'}
+  data-theme={theme === 'light' || theme === 'dark' ? theme : undefined}
+>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>{title}</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href={`/brand.css?color=${branding.brandColor.slice(1)}`} />
+  </head>
+  <body>
+    <slot />
+  </body>
+</html>

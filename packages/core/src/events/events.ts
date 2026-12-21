@@ -1,0 +1,37 @@
+import { z } from 'zod';
+import type { StoreTx } from '../db/database.js';
+import { events } from '../db/schema.js';
+
+export interface EventType<S extends z.ZodObject = z.ZodObject> {
+  type: string;
+  payload: S;
+}
+
+/** An event a module announces. Its payload carries ids, never personal data: a handler reads what it needs. */
+export function defineEvent<S extends z.ZodObject>(type: string, payload: S): EventType<S> {
+  return { type, payload };
+}
+
+/**
+ * Announces an event. It is stored in the same transaction as the change it is about, and the worker delivers it
+ * afterwards, so an event is never lost and never sent for a change that was undone.
+ */
+export async function announce<S extends z.ZodObject>(tx: StoreTx, event: EventType<S>, payload: z.input<S>) {
+  await tx.insert(events).values({ storeId: tx.storeId, type: event.type, payload: event.payload.parse(payload) });
+}
+
+/** Work the worker does after an event. It may run more than once for the same event, so it must be safe to repeat. */
+export interface Subscription {
+  /** Unique, and never renamed: it is part of the job's identity. */
+  name: string;
+  event: EventType;
+  handle(tx: StoreTx, payload: Record<string, unknown>): Promise<void>;
+}
+
+export function subscribe<S extends z.ZodObject>(
+  name: string,
+  event: EventType<S>,
+  handle: (tx: StoreTx, payload: z.output<S>) => Promise<void>,
+): Subscription {
+  return { name, event, handle: (tx, payload) => handle(tx, event.payload.parse(payload)) };
+}

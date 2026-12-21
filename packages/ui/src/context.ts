@@ -1,0 +1,54 @@
+import { createContext, useContext, useMemo } from 'react';
+import { formatDate, formatMoney, formatNumber, formatTime, inLanguage, type Language, type Text } from './format.js';
+
+export interface StoreInfo {
+  id: string;
+  slug: string;
+  name: string;
+  country: string;
+  currency: string;
+  languages: Language[];
+  brand: { logoUrl: string | null; color: string; tagline: Partial<Text> };
+  role: string;
+  permissions: string[];
+  modules: { id: string; area: string }[];
+}
+
+export interface Dashboard {
+  store: StoreInfo;
+  language: Language;
+  /** The address inside the store, such as "/orders", and its query. */
+  path: string;
+  query: URLSearchParams;
+  go: (to: string, options?: { replace?: boolean }) => void;
+  /** The full address of a screen, for a link. */
+  href: (to: string) => string;
+  notify: (message: string) => void;
+  /** Reads the store again after its settings or apps changed. */
+  refresh: () => void;
+}
+
+export const DashboardContext = createContext<Dashboard | null>(null);
+
+/** Everything a screen needs: the store, the language, and how to show money, dates and texts in it. */
+export function useDashboard() {
+  const dashboard = useContext(DashboardContext);
+  if (!dashboard) throw new Error('Screens are shown inside the dashboard');
+  const { language, store } = dashboard;
+  return useMemo(
+    () => ({
+      ...dashboard,
+      say: (text: Text) => text[language],
+      /** A text the store wrote itself, which may lack this language. */
+      own: (text: Partial<Record<string, string>>) => inLanguage(text, language),
+      money: (amount: number, currency = store.currency) => formatMoney(amount, currency, language),
+      date: (iso: string) => formatDate(iso, language),
+      time: (iso: string) => formatTime(iso, language),
+      number: (value: number) => formatNumber(value, language),
+      can: (permission: string) => store.permissions.includes('*') || store.permissions.includes(permission),
+      /** An API address inside this store. */
+      at: (path: string) => `/stores/${store.id}${path}`,
+    }),
+    [dashboard, language, store],
+  );
+}

@@ -1,0 +1,21 @@
+---
+import Layout from '../lib/Layout.astro';
+import { readShop, type Language } from '../lib/shop.js';
+import { words } from '../lib/words.js';
+
+const shop = await readShop();
+const asked = Astro.originPathname.split('/')[1] as Language;
+const language = shop.languages.includes(asked) ? asked : shop.languages[0]!;
+const word = words[language];
+Astro.response.status = 404;
+---
+
+<Layout shop={shop} language={language} path="" title={word.notFound}>
+  <div class="message">
+    <h1>{word.notFound}</h1>
+    <p>{word.notFoundNote}</p>
+    <a class="more" href={`/${language}`}>
+      {word.back}
+    </a>
+  </div>
+</Layout>

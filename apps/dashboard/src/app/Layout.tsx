@@ -1,0 +1,329 @@
+import { Dialog, Empty, Link, useDashboard, type ModuleDashboard, type Screen, type Text } from '@commerce/ui';
+import {
+  Blocks,
+  Check,
+  ChevronsUpDown,
+  History,
+  House,
+  LifeBuoy,
+  LogOut,
+  Menu,
+  Plus,
+  Settings2,
+  UsersRound,
+  X,
+} from 'lucide-react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import type { Preferences } from './preferences.js';
+import { dashboards } from './modules.js';
+import { Activity } from './screens/Activity.js';
+import { Apps } from './screens/Apps.js';
+import { Home } from './screens/Home.js';
+import { NewStoreForm } from './screens/NewStore.js';
+import { Settings } from './screens/Settings.js';
+import { Team } from './screens/Team.js';
+import { areas } from './text.js';
+
+const text = {
+  menu: { en: 'Menu', ar: 'القائمة' },
+  close: { en: 'Close menu', ar: 'إغلاق القائمة' },
+  home: { en: 'Home', ar: 'الرئيسية' },
+  store: { en: 'Store', ar: 'المتجر' },
+  team: { en: 'Team', ar: 'الفريق' },
+  activity: { en: 'Activity', ar: 'النشاط' },
+  apps: { en: 'Apps', ar: 'التطبيقات' },
+  settings: { en: 'Settings', ar: 'الإعدادات' },
+  newStore: { en: 'New store', ar: 'متجر جديد' },
+  stores: { en: 'Your stores', ar: 'متاجرك' },
+  help: { en: 'Get help', ar: 'طلب المساعدة' },
+  signOut: { en: 'Sign out', ar: 'تسجيل الخروج' },
+  theme: { en: 'Theme', ar: 'المظهر' },
+  language: { en: 'Language', ar: 'اللغة' },
+  system: { en: 'System', ar: 'النظام' },
+  light: { en: 'Light', ar: 'فاتح' },
+  dark: { en: 'Dark', ar: 'داكن' },
+  skip: { en: 'Skip to the page', ar: 'الانتقال إلى المحتوى' },
+  notHere: { en: 'There is nothing at this address', ar: 'لا يوجد شيء في هذا العنوان' },
+  notHereNote: {
+    en: 'It may have moved, or its app may be off, or your role may not include it.',
+    ar: 'ربما نُقل، أو أُوقف تطبيقه، أو أن دورك لا يشمله.',
+  },
+} satisfies Record<string, Text>;
+
+type Item = Pick<Screen, 'path' | 'label' | 'icon'> & { component: Screen['component'] };
+
+/** The open store's screens this person may see, grouped the way a business is: sales, products, customers… */
+function useScreens() {
+  const { store, can } = useDashboard();
+  const on = store.modules.flatMap(({ id, area }) => (dashboards[id] ? [{ area, dashboard: dashboards[id] }] : []));
+  const groups = Object.entries(areas).flatMap(([area, label]) => {
+    const items: Item[] = on
+      .filter((module) => module.area === area)
+      .flatMap((module) => module.dashboard.screens)
+      .filter((screen) => can(screen.permission));
+    return items.length > 0 ? [{ label, items }] : [];
+  });
+  const core: Item[] = [
+    ...(can('team.view') ? [{ path: '/team', label: text.team, icon: UsersRound, component: Team }] : []),
+    ...(can('activity.view') ? [{ path: '/activity', label: text.activity, icon: History, component: Activity }] : []),
+    ...(can('store.edit')
+      ? [
+          { path: '/apps', label: text.apps, icon: Blocks, component: Apps },
+          { path: '/settings', label: text.settings, icon: Settings2, component: Settings },
+        ]
+      : []),
+  ];
+  if (core.length > 0) groups.push({ label: text.store, items: core });
+  return { groups, modules: on.map((module): ModuleDashboard => module.dashboard) };
+}
+
+const isUnder = (path: string, screen: string) => path === screen || path.startsWith(`${screen}/`);
+
+export function Layout(preferences: Preferences) {
+  const { say, path, store, language } = useDashboard();
+  const { groups, modules } = useScreens();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const place = store.id + path;
+  const [lastPlace, setLastPlace] = useState(place);
+  if (place !== lastPlace) {
+    // The menu has done its job once another screen opens.
+    setLastPlace(place);
+    setMenuOpen(false);
+  }
+  const screen = groups.flatMap((group) => group.items).find((item) => isUnder(path, item.path));
+  const title = path === '/' ? say(text.home) : screen ? say(screen.label) : say(text.notHere);
+
+  useEffect(() => void (document.title = `${title} · ${store.name}`), [title, store.name, language]);
+  useEffect(() => {
+    if (!menuOpen) return;
+    const close = (event: KeyboardEvent) => event.key === 'Escape' && setMenuOpen(false);
+    window.addEventListener('keydown', close);
+    return () => window.removeEventListener('keydown', close);
+  }, [menuOpen]);
+
+  const link = (item: Pick<Item, 'path' | 'label' | 'icon'>, current: boolean) => (
+    <li key={item.path}>
+      <Link to={item.path} aria-current={current ? 'page' : undefined}>
+        <item.icon aria-hidden size={18} strokeWidth={1.75} />
+        {say(item.label)}
+      </Link>
+    </li>
+  );
+  const Component = screen?.component;
+
+  return (
+    <div className="app">
+      <a className="skip" href="#content">
+        {say(text.skip)}
+      </a>
+      <header className="topbar">
+        <button type="button" aria-label={say(text.menu)} aria-expanded={menuOpen} onClick={() => setMenuOpen(true)}>
+          <Menu aria-hidden size={20} />
+        </button>
+        <strong>{store.name}</strong>
+      </header>
+      <aside className="side" data-open={menuOpen || undefined}>
+        <div className="side-head">
+          <StoreSwitcher {...preferences} />
+          <button type="button" className="side-close" aria-label={say(text.close)} onClick={() => setMenuOpen(false)}>
+            <X aria-hidden size={20} />
+          </button>
+        </div>
+        <nav aria-label={say(text.menu)}>
+          <ul>{link({ path: '/', label: text.home, icon: House }, path === '/')}</ul>
+          {groups.map((group) => (
+            <section key={group.label.en}>
+              <h2>{say(group.label)}</h2>
+              <ul>{group.items.map((item) => link(item, item === screen || item.path === screen?.path))}</ul>
+            </section>
+          ))}
+        </nav>
+        <Account {...preferences} />
+      </aside>
+      {menuOpen ? <div className="side-shade" onClick={() => setMenuOpen(false)} /> : null}
+      <main id="content" tabIndex={-1}>
+        {path === '/' ? (
+          <Home key={store.id} modules={modules} />
+        ) : Component ? (
+          <Component key={store.id} rest={path.slice(screen.path.length).split('/').filter(Boolean)} />
+        ) : (
+          <Empty title={say(text.notHere)}>{say(text.notHereNote)}</Empty>
+        )}
+      </main>
+    </div>
+  );
+}
+
+/** A small menu that closes when something in it is chosen, on Escape, and on a click elsewhere. */
+function Popup({ label, className, children }: { label: ReactNode; className: string; children: ReactNode }) {
+  const details = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    const element = details.current!;
+    const outside = (event: Event) => {
+      if (!element.contains(event.target as Node)) element.open = false;
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || !element.open) return;
+      element.open = false;
+      element.querySelector('summary')?.focus();
+    };
+    document.addEventListener('pointerdown', outside);
+    element.addEventListener('keydown', escape);
+    return () => {
+      document.removeEventListener('pointerdown', outside);
+      element.removeEventListener('keydown', escape);
+    };
+  }, []);
+  return (
+    <details ref={details} className={`popup ${className}`}>
+      <summary>{label}</summary>
+      <div
+        className="popup-body"
+        onClick={(event) => {
+          if ((event.target as HTMLElement).closest('[data-closes]')) details.current!.open = false;
+        }}
+      >
+        {children}
+      </div>
+    </details>
+  );
+}
+
+export function Mark({ name, color, logoUrl }: { name: string; color: string; logoUrl: string | null }) {
+  if (logoUrl) return <img className="mark" src={logoUrl} alt="" />;
+  // An SVG attribute, because the page's security policy allows no inline styles.
+  return (
+    <svg className="mark" viewBox="0 0 32 32" aria-hidden>
+      <rect width="32" height="32" rx="8" fill={color} />
+      <text x="16" y="21.5" textAnchor="middle" fontSize="15" fontWeight="600" fill="#fff">
+        {[...name][0]?.toUpperCase()}
+      </text>
+    </svg>
+  );
+}
+
+function StoreSwitcher({ me, openStore }: Preferences) {
+  const { say, store } = useDashboard();
+  const [adding, setAdding] = useState(false);
+  const label = (
+    <>
+      <Mark name={store.name} {...store.brand} />
+      <span>{store.name}</span>
+    </>
+  );
+  if (me.stores.length === 1 && !me.isPlatformAdmin) return <div className="switcher switcher-alone">{label}</div>;
+  return (
+    <>
+      <Popup
+        className="switcher"
+        label={
+          <>
+            {label}
+            <ChevronsUpDown aria-hidden size={15} />
+          </>
+        }
+      >
+        <h2>{say(text.stores)}</h2>
+        {me.stores.map((each) => (
+          <button
+            key={each.id}
+            type="button"
+            data-closes
+            aria-current={each.id === store.id}
+            onClick={() => openStore(each.slug)}
+          >
+            <Mark name={each.name} {...each.brand} />
+            <span>{each.name}</span>
+            {each.id === store.id ? <Check aria-hidden size={16} /> : null}
+          </button>
+        ))}
+        {me.isPlatformAdmin ? (
+          <button type="button" data-closes onClick={() => setAdding(true)}>
+            <i className="mark mark-add">
+              <Plus aria-hidden size={16} />
+            </i>
+            <span>{say(text.newStore)}</span>
+          </button>
+        ) : null}
+      </Popup>
+      {adding ? (
+        <Dialog title={say(text.newStore)} onClose={() => setAdding(false)}>
+          <NewStoreForm
+            onCancel={() => setAdding(false)}
+            // A full load, which reads the new store with it.
+            onMade={(slug) => window.location.assign(`/${slug}`)}
+          />
+        </Dialog>
+      ) : null}
+    </>
+  );
+}
+
+function Account({ me, theme, setTheme, setLanguage, branding }: Preferences) {
+  const { say, language } = useDashboard();
+  const signOut = async () => {
+    const response = await fetch('/auth/logout', { method: 'POST' });
+    window.location.assign(((await response.json()) as { to: string }).to);
+  };
+  const choice = (label: Text, value: string, options: [string, string][], choose: (value: string) => void) => (
+    <div className="popup-choice" role="group" aria-label={say(label)}>
+      <span>{say(label)}</span>
+      {options.map(([id, name]) => (
+        <button key={id} type="button" aria-pressed={id === value} onClick={() => choose(id)}>
+          {name}
+        </button>
+      ))}
+    </div>
+  );
+  return (
+    <div className="side-foot">
+      <Popup
+        className="account"
+        label={
+          <>
+            <Mark name={me.name} color="#5c6b67" logoUrl={null} />
+            <span>
+              <strong>{me.name}</strong>
+              <small dir="ltr">{me.email}</small>
+            </span>
+            <ChevronsUpDown aria-hidden size={15} />
+          </>
+        }
+      >
+        {choice(
+          text.language,
+          language,
+          [
+            ['en', 'English'],
+            ['ar', 'العربية'],
+          ],
+          (value) => setLanguage(value === 'ar' ? 'ar' : 'en'),
+        )}
+        {choice(
+          text.theme,
+          theme,
+          [
+            ['system', say(text.system)],
+            ['light', say(text.light)],
+            ['dark', say(text.dark)],
+          ],
+          setTheme,
+        )}
+        {branding.supportEmail ? (
+          <a href={`mailto:${branding.supportEmail}`}>
+            <LifeBuoy aria-hidden size={16} />
+            <span>{say(text.help)}</span>
+          </a>
+        ) : null}
+        <button type="button" onClick={() => void signOut()}>
+          <LogOut aria-hidden size={16} className="flip" />
+          <span>{say(text.signOut)}</span>
+        </button>
+      </Popup>
+      <p className="side-brand">
+        {branding.logoUrl ? <img src={branding.logoUrl} alt="" height="20" /> : null}
+        {branding.brandName}
+      </p>
+    </div>
+  );
+}

@@ -1,0 +1,42 @@
+{
+  "name": "commerce-platform",
+  "private": true,
+  "type": "module",
+  "license": "UNLICENSED",
+  "engines": {
+    "node": ">=24"
+  },
+  "workspaces": [
+    "packages/*",
+    "modules",
+    "apps/*"
+  ],
+  "scripts": {
+    "build:server": "tsc -b packages/core modules apps/api apps/worker",
+    "build:web": "npm run build -w @commerce/dashboard && npm run build -w @commerce/storefront",
+    "build": "npm run build:server && npm run build:web",
+    "typecheck": "tsc -b packages/core modules apps/api apps/worker && tsc -p tests && npm run typecheck -w @commerce/dashboard && npm run typecheck -w @commerce/storefront",
+    "lint": "eslint . --max-warnings 0",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "vitest run --project unit",
+    "test:integration": "vitest run --project integration",
+    "check": "npm run format:check && npm run lint && npm run typecheck && npm test",
+    "new:module": "node scripts/new-module.mjs",
+    "db:generate": "npm run generate -w @commerce/core",
+    "smoke": "node scripts/smoke.mjs"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.6",
+    "@types/node": "^24.0.0",
+    "@types/pg": "^8.23.1",
+    "@nestjs/testing": "^12.7.3",
+    "eslint": "^10.17.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "prettier": "^3.10.3",
+    "prettier-plugin-astro": "^1.1.2",
+    "typescript": "^6.0.0",
+    "typescript-eslint": "^8.76.0",
+    "vitest": "^5.1.2"
+  }
+}

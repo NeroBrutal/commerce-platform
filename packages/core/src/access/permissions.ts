@@ -1,0 +1,48 @@
+export interface Permission {
+  /** `area.action`, such as `products.edit`. */
+  id: string;
+  /** Shown to the person choosing what a role may do. */
+  label: Record<'en' | 'ar', string>;
+}
+
+export const CORE_PERMISSIONS: Permission[] = [
+  { id: 'store.edit', label: { en: 'Change store settings', ar: 'تعديل إعدادات المتجر' } },
+  { id: 'team.view', label: { en: 'See the team and its roles', ar: 'عرض الفريق وأدواره' } },
+  { id: 'team.edit', label: { en: 'Add people and change roles', ar: 'إضافة أشخاص وتعديل الأدوار' } },
+  { id: 'activity.view', label: { en: 'See the activity log', ar: 'عرض سجل النشاط' } },
+];
+
+/** Held only by the built-in Owner role: every permission, including ones added later. */
+export const EVERYTHING = '*';
+
+export function can(held: readonly string[], permission: string): boolean {
+  return held.includes(EVERYTHING) || held.includes(permission);
+}
+
+/** Nobody can hand out more than they hold themselves. */
+export function canGive(held: readonly string[], given: readonly string[]): boolean {
+  return given.every((permission) => can(held, permission));
+}
+
+/** The permissions the running app knows, collected from core and every module. */
+export class PermissionCatalog {
+  constructor(readonly all: readonly Permission[]) {
+    const ids = all.map((p) => p.id);
+    const repeated = ids.find((id, i) => ids.indexOf(id) !== i);
+    if (repeated) throw new Error(`Permission "${repeated}" is defined twice`);
+  }
+
+  unknown(ids: readonly string[]): string[] {
+    const known = new Set(this.all.map((p) => p.id));
+    return ids.filter((id) => !known.has(id));
+  }
+
+  builtInRoles(): { name: string; permissions: string[] }[] {
+    const ids = this.all.map((p) => p.id);
+    return [
+      { name: 'Owner', permissions: [EVERYTHING] },
+      { name: 'Manager', permissions: ids.filter((id) => id !== 'team.edit') },
+      { name: 'Viewer', permissions: ids.filter((id) => id.endsWith('.view') && id !== 'activity.view') },
+    ];
+  }
+}

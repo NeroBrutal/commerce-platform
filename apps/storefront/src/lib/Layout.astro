@@ -1,0 +1,62 @@
+---
+import '@fontsource-variable/instrument-sans/wght.css';
+import '@fontsource-variable/noto-sans-arabic/index.css';
+import './shop.css';
+import { settings } from './settings.js';
+import { inLanguage, type Language, type Shop } from './shop.js';
+import { words } from './words.js';
+
+interface Props {
+  shop: Shop;
+  language: Language;
+  title?: string;
+  description?: string;
+  image?: string | null;
+  /** The address after the language, the same in each: "/products/linen-throw". */
+  path: string;
+}
+const { shop, language, title, image, path } = Astro.props;
+const { API_URL, SITE_URL } = settings();
+const word = words[language];
+const description = Astro.props.description ?? inLanguage(shop.brand.tagline, language);
+const other = shop.languages.find((each) => each === word.other.language);
+Astro.csp?.insertDirective(`img-src 'self' https: data: ${API_URL}`);
+---
+
+<!doctype html>
+<html lang={language} dir={word.direction}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title ? `${title} – ${shop.name}` : shop.name}</title>
+    {description && <meta name="description" content={description} />}
+    <link rel="canonical" href={`${SITE_URL}/${language}${path}`} />
+    {other &&
+      shop.languages.map((each) => <link rel="alternate" hreflang={each} href={`${SITE_URL}/${each}${path}`} />)}
+    <meta property="og:title" content={title ?? shop.name} />
+    <meta property="og:site_name" content={shop.name} />
+    {description && <meta property="og:description" content={description} />}
+    {image && <meta property="og:image" content={image} />}
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href={`/brand.css?color=${shop.brand.color.slice(1)}`} />
+  </head>
+  <body>
+    <a class="skip" href="#content">
+      {word.skip}
+    </a>
+    <header class="bar">
+      <a class="name" href={`/${language}`}>
+        {shop.brand.logoUrl ? <img src={shop.brand.logoUrl} alt={shop.name} height="36" /> : shop.name}
+      </a>
+      {other && (
+        <a href={`/${other}${path}`} hreflang={other} lang={other}>
+          {word.other.label}
+        </a>
+      )}
+    </header>
+    <main id="content">
+      <slot />
+    </main>
+    <footer>{shop.name}</footer>
+  </body>
+</html>

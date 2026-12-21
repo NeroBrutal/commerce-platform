@@ -18,7 +18,7 @@ to match every Shopify and Odoo feature.
 
 ## Decide before any code
 
-- [ ] **0.1 Where the code comes from.** No code, data, documents or designs from an employer or client enter this
+- [x] **0.1 Where the code comes from.** Settled: everything here is written new. No code, data, documents or designs from an employer or client enter this
       repository without their written permission, covering both keeping a copy and building a product from it.
       With permission: import it, and record the permission. Without it: write everything new.
 - [ ] **0.2 Name, domain and licence.** Private and all rights reserved until decided. An open-source core with paid
@@ -43,6 +43,7 @@ to match every Shopify and Odoo feature.
 
 ```
 commerce-platform/
+├── modules/            the apps: catalog, customers, sales, ai... one folder each, screens included
 ├── apps/
 │   ├── api/            the backend API
 │   ├── worker/         background jobs
@@ -50,11 +51,9 @@ commerce-platform/
 │   └── storefront/     the starter store theme
 ├── packages/
 │   ├── core/           stores, users, permissions, events, database access
-│   ├── modules/        catalog, orders, payments, inventory...
-│   ├── integrations/   payment gateways, couriers, messaging
-│   ├── sdk/            the typed client for storefronts and apps, generated from the API
-│   └── ui/             shared dashboard components
-├── infra/              Docker Compose and deployment
+│   ├── sdk/            the typed client for storefronts and apps, generated from the API (Phase 5)
+│   └── ui/             the dashboard's building blocks, used by every module's screens
+├── infra/              the Docker image and the sign-in service's settings
 ├── docs/
 └── PLAN.md
 ```
@@ -78,19 +77,23 @@ An app runs on its developer's own server, never inside ours. One bad app inside
 
 ### 3. Modules (our own code, or a trusted installer's)
 
-A module is one folder with a manifest. The platform reads the manifest, so adding a module changes no other file.
+A module is one folder with its tables, endpoints, permissions **and screens**, like an Odoo addon. Adding the folder
+adds the feature: no other file changes. `npm run new:module -- loyalty` makes a working one to start from, and
+[docs/modules.md](docs/modules.md) explains it.
 
-```ts
-export default defineModule({
-  id: 'loyalty',
-  name: 'Loyalty points',
-  requires: ['customers', 'orders'],
-  permissions: ['loyalty.points.view', 'loyalty.points.adjust'],
-  settings: loyaltySettingsSchema,
-  menu: [{ label: 'Loyalty', path: '/loyalty', permission: 'loyalty.points.view' }],
-  events: { 'order.paid': awardPoints },
-});
-```
+Every module belongs to a business area, and the dashboard's menu follows the same order:
+
+| Area       | Modules (**bold** exist)                                         |
+| ---------- | ---------------------------------------------------------------- |
+| Sales      | **sales (orders)**, checkout, payments, invoices, returns        |
+| Products   | **catalog**, prices, stock                                       |
+| Customers  | **customers**, groups, follow-ups                                |
+| Marketing  | discounts, gift cards, social posts, newsletters                 |
+| Operations | delivery and couriers, warehouses, purchasing                    |
+| Finance    | payouts, accounting export                                       |
+| People     | the team is built in; staff tools later                          |
+| Service    | one inbox, reviews, AI replies and calls                         |
+| Tools      | **ai (the store's own Anthropic or OpenAI key)**, import, export |
 
 Rules for modules:
 
@@ -125,12 +128,15 @@ Each phase ends with something that works. Do not start the next until "Done whe
 
 ### Phase 1: a base anyone can run
 
-- [ ] 1.1 The repository layout above, with type check, lint, tests and build on every pull request
-- [ ] 1.2 `docker compose up` starts everything: database, Redis, sign-in, API, worker, dashboard and store
-- [ ] 1.3 A setup command that makes the secrets, runs migrations and creates the first admin
-- [ ] 1.4 A demo store with products, customers and orders
-- [ ] 1.5 Core: stores, users, roles, permissions, events, audit log
-- [ ] 1.6 The brand name, logo, colours and addresses are settings, never written in code
+- [x] 1.1 The repository layout above, with type check, lint, tests and build on every pull request
+- [x] 1.2 `docker compose up` starts everything: database, Redis, sign-in, API, worker, dashboard and store
+- [x] 1.3 A setup command that makes the secrets, runs migrations and creates the first admin
+- [x] 1.4 A demo store with products, customers and orders
+- [x] 1.5 Core: stores, users, roles, permissions, events, audit log
+- [x] 1.6 The brand name, logo, colours and addresses are settings, never written in code
+- [x] 1.7 Modules with their own screens, a business area each, and an Apps page to switch them on or off per store
+- [x] 1.8 `npm run new:module` makes a working module
+- [x] 1.9 AI: a store pastes its own Anthropic or OpenAI key once, stored encrypted, and any module can use it
 
 **Done when** a new developer goes from cloning to a working demo store with one command, and no manual editing.
 
@@ -142,10 +148,14 @@ Each phase ends with something that works. Do not start the next until "Done whe
 
 ### Phase 3: the module system
 
-- [ ] 3.1 `defineModule`, the registry, and the on/off switch per store
-- [ ] 3.2 The dashboard builds its menu and settings screens from the manifests
-- [ ] 3.3 The build check on imports between modules
-- [ ] 3.4 Provider registration for payments, couriers and messaging
+- [x] 3.1 `defineModule`, the registry, and the on/off switch per store (done in Phase 1)
+- [x] 3.2 The dashboard builds its menu from the modules (done in Phase 1)
+- [ ] 3.3 Settings screens made from what a module declares
+- [x] 3.4 The check on imports between modules (done in Phase 1)
+- [ ] 3.5 Provider registration for payments, couriers and messaging
+- [ ] 3.6 `core` and `ui` as npm packages, and `npm create`, so a business starts its own project with our modules
+      installed from npm and its own beside them. Needs the product's name (0.2) first
+- [ ] 3.7 Modules installed from npm as well as from the folder
 
 **Done when** a sample module is added by creating one folder, and no existing file changes.
 
@@ -227,5 +237,5 @@ developers' code inside our backend.
 
 ## Next steps
 
-1. Settle 0.1 and 0.3.
-2. Build Phase 1, starting with 1.1 and 1.2.
+1. Settle 0.2 (the name) and 0.3 (the first customer).
+2. Phase 2: security.

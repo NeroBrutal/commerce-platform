@@ -1,0 +1,30 @@
+---
+import { App } from '../app/App.jsx';
+import type { Branding, Me } from '../app/types.js';
+import { read } from '../server/api.js';
+import { endSession } from '../server/sessions.js';
+import Shell from '../server/Shell.astro';
+
+const { session } = Astro.locals;
+const signIn = `/auth/login?to=${encodeURIComponent(Astro.url.pathname + Astro.url.search)}`;
+if (!session) return Astro.redirect(signIn);
+
+const [me, branding] = await Promise.all([read<Me>('/me', session.tokens.access), read<Branding>('/branding')]);
+if (!me) {
+  await endSession(session, Astro.cookies);
+  return Astro.redirect('/auth/failed');
+}
+const language = Astro.cookies.get('language')?.value === 'ar' ? 'ar' : 'en';
+---
+
+<Shell language={language} branding={branding!} title={branding!.brandName}>
+  <App
+    client:load
+    me={me}
+    branding={branding!}
+    language={language}
+    theme={Astro.cookies.get('theme')?.value ?? 'system'}
+    address={Astro.url.pathname + Astro.url.search}
+    lastStore={Astro.cookies.get('store')?.value ?? null}
+  />
+</Shell>

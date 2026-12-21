@@ -1,0 +1,45 @@
+/* Neutral on purpose: the platform's name is shown, and its colour is a setting this page cannot read. */
+:root {
+  --pf-v5-global--FontFamily--text: system-ui, -apple-system, 'Segoe UI', 'Noto Sans Arabic', sans-serif;
+  --pf-v5-global--FontFamily--heading: var(--pf-v5-global--FontFamily--text);
+  --platform-ground: #f1f3f2;
+  --platform-ink: #17201e;
+  --platform-on-ink: #fff;
+}
+:root.pf-v5-theme-dark {
+  --platform-ground: #14181a;
+  --platform-ink: #e8edeb;
+  --platform-on-ink: #14181a;
+}
+.login-pf body {
+  background: var(--platform-ground);
+}
+.pf-v5-c-login__container {
+  grid-template-columns: minmax(0, 27rem);
+}
+#kc-header-wrapper {
+  font-size: 1.375rem;
+  font-weight: 620;
+  letter-spacing: -0.01em;
+  text-transform: none;
+  color: var(--platform-ink) !important;
+}
+.pf-v5-c-login__main {
+  border: 1px solid color-mix(in srgb, var(--platform-ink) 14%, transparent);
+  border-radius: 12px;
+  overflow: hidden;
+}
+.pf-v5-c-login__main-header {
+  border-top: 0;
+}
+.pf-v5-c-login__main-header h1 {
+  font-size: 1.25rem;
+}
+.pf-v5-c-button.pf-m-primary {
+  border-radius: 7px;
+  background: var(--platform-ink);
+  color: var(--platform-on-ink);
+}
+.pf-v5-c-button.pf-m-primary:hover {
+  background: color-mix(in srgb, var(--platform-ink) 85%, transparent);
+}

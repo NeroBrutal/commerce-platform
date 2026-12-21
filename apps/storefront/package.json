@@ -1,0 +1,21 @@
+{
+  "name": "@commerce/storefront",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "astro build",
+    "typecheck": "astro check",
+    "start": "node dist/server/entry.mjs"
+  },
+  "dependencies": {
+    "@astrojs/node": "^11.2.1",
+    "@fontsource-variable/instrument-sans": "^5.0.0",
+    "@fontsource-variable/noto-sans-arabic": "^5.0.0",
+    "astro": "^7.5.2",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@astrojs/check": "^0.9.12"
+  }
+}

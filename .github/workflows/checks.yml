@@ -1,0 +1,53 @@
+name: Checks
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  code:
+    name: Format, lint, types, tests, build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_PASSWORD: only-for-this-run
+        ports: ['5432:5432']
+        options: --health-cmd "pg_isready -h 127.0.0.1 -U postgres" --health-interval 3s --health-retries 20
+    env:
+      TEST_DATABASE_URL: postgres://postgres:only-for-this-run@127.0.0.1:5432/postgres
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      # With a module fresh from the generator, so that what it makes always works.
+      - run: npm run new:module -- sample "Sample" "نموذج"
+      - run: npm run build:server
+      - run: npm run check
+      - run: npm run test:integration
+      - run: npm run build:web
+
+  setup:
+    name: From a clone to a working store with one command
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - run: ./setup > /dev/null
+      - run: node scripts/smoke.mjs
+      - run: ./setup > /dev/null && node scripts/smoke.mjs
+        name: Running it again changes nothing
+      - if: failure()
+        run: docker compose ps --all && docker compose logs --tail 100

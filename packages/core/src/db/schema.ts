@@ -1,0 +1,164 @@
+import { sql } from 'drizzle-orm';
+import {
+  bigint,
+  boolean,
+  check,
+  foreignKey,
+  index,
+  integer,
+  jsonb,
+  pgTable,
+  primaryKey,
+  text,
+  timestamp,
+  unique,
+  uuid,
+} from 'drizzle-orm/pg-core';
+
+/** A text per language, such as { en: 'Candle', ar: 'شمعة' }. */
+export type Translated = Record<string, string>;
+export type StoreBrand = { logoUrl: string | null; color: string; tagline: Translated };
+
+// The column kinds below are shared with modules, so every table in the platform is built the same way.
+
+/** Time-ordered ids: sorting by id is sorting by creation, which is what list cursors rely on. */
+export const id = () =>
+  uuid()
+    .primaryKey()
+    .default(sql`uuidv7()`);
+export const at = () => timestamp({ withTimezone: true });
+export const createdAt = () => at().notNull().defaultNow();
+export const storeId = () =>
+  uuid()
+    .notNull()
+    .references(() => stores.id, { onDelete: 'cascade' });
+/** An amount in the currency's smallest unit: 1050 is AED 10.50, and KWD 1.050. */
+export const money = () => bigint({ mode: 'number' });
+
+export const platformSettings = pgTable(
+  'platform_settings',
+  {
+    id: integer().primaryKey().default(1),
+    brandName: text().notNull(),
+    brandColor: text().notNull(),
+    logoUrl: text(),
+    supportEmail: text(),
+    updatedAt: createdAt(),
+  },
+  (t) => [check('platform_settings_single_row', sql`${t.id} = 1`)],
+);
+
+export const users = pgTable('users', {
+  id: id(),
+  /** The person's id at the sign-in service. Null until they first sign in. */
+  subject: text().unique(),
+  email: text().notNull().unique(),
+  name: text().notNull(),
+  isPlatformAdmin: boolean().notNull().default(false),
+  createdAt: createdAt(),
+});
+
+export const stores = pgTable('stores', {
+  id: id(),
+  slug: text().notNull().unique(),
+  name: text().notNull(),
+  country: text().notNull(),
+  currency: text().notNull(),
+  languages: text().array().notNull(),
+  brand: jsonb().$type<StoreBrand>().notNull(),
+  createdAt: createdAt(),
+  updatedAt: createdAt(),
+});
+
+export const roles = pgTable(
+  'roles',
+  {
+    id: id(),
+    storeId: storeId(),
+    name: text().notNull(),
+    permissions: text().array().notNull(),
+    /** Built-in roles cannot be changed or deleted. */
+    builtIn: boolean().notNull().default(false),
+    createdAt: createdAt(),
+  },
+  (t) => [unique().on(t.storeId, t.name), unique().on(t.storeId, t.id)],
+);
+
+export const memberships = pgTable(
+  'memberships',
+  {
+    storeId: storeId(),
+    userId: uuid()
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    roleId: uuid().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.storeId, t.userId] }),
+    // Both columns together, so a role of one store can never be given in another.
+    foreignKey({ columns: [t.storeId, t.roleId], foreignColumns: [roles.storeId, roles.id] }),
+    index().on(t.userId),
+  ],
+);
+
+/** Which modules a store has switched on. No row means off. */
+export const storeModules = pgTable(
+  'store_modules',
+  {
+    storeId: storeId(),
+    module: text().notNull(),
+    enabled: boolean().notNull(),
+    changedAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.storeId, t.module] })],
+);
+
+export const websites = pgTable(
+  'websites',
+  {
+    id: id(),
+    storeId: storeId(),
+    name: text().notNull(),
+    url: text().notNull(),
+    /** SHA-256 of the website's key. The key itself is never stored. */
+    keyHash: text().notNull().unique(),
+    revokedAt: at(),
+    createdAt: createdAt(),
+  },
+  (t) => [index().on(t.storeId)],
+);
+
+export const auditLog = pgTable(
+  'audit_log',
+  {
+    id: id(),
+    /** Null for changes to the platform itself. */
+    storeId: uuid().references(() => stores.id, { onDelete: 'cascade' }),
+    actorId: uuid(),
+    /** Kept as it was, so the log still reads well after a person leaves. */
+    actorName: text().notNull(),
+    action: text().notNull(),
+    subject: text().notNull(),
+    details: jsonb().$type<Record<string, unknown>>().notNull().default({}),
+    at: createdAt(),
+  },
+  (t) => [index().on(t.storeId, t.id)],
+);
+
+export const events = pgTable(
+  'events',
+  {
+    id: id(),
+    storeId: storeId(),
+    type: text().notNull(),
+    payload: jsonb().$type<Record<string, unknown>>().notNull(),
+    occurredAt: createdAt(),
+    sentAt: at(),
+  },
+  (t) => [
+    index('events_waiting')
+      .on(t.id)
+      .where(sql`${t.sentAt} is null`),
+  ],
+);

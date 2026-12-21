@@ -1,0 +1,51 @@
+import type { Provider, Type } from '@nestjs/common';
+import type { Permission } from '../access/permissions.js';
+import type { StoreTx } from '../db/database.js';
+import type { Subscription } from '../events/events.js';
+
+type Text = Record<'en' | 'ar', string>;
+
+/** The business areas modules are grouped under, in the order the dashboard shows them. */
+export const AREAS = [
+  'sales',
+  'products',
+  'customers',
+  'marketing',
+  'operations',
+  'finance',
+  'people',
+  'service',
+  'tools',
+] as const;
+export type Area = (typeof AREAS)[number];
+
+/**
+ * One module: a folder under modules/ with everything it needs.
+ *
+ *   module.ts      this definition
+ *   public.ts      what other modules may use; nothing else in the folder is theirs to import
+ *   server/        its tables, services and endpoints
+ *   dashboard/     its screens
+ *   migrations/    the SQL for its tables, run in name order
+ *
+ * Adding the folder adds the module. No other file changes.
+ */
+export interface ModuleDefinition {
+  /** The same as the folder's name. */
+  id: string;
+  name: Text;
+  summary: Text;
+  area: Area;
+  /** Modules this one uses. Switching this one on switches them on too. */
+  requires?: string[];
+  /** Whether a new store starts with it on. */
+  onByDefault?: boolean;
+  permissions?: Permission[];
+  controllers?: Type[];
+  providers?: Provider[];
+  subscriptions?: Subscription[];
+  /** Fills the demo store, after the modules it requires have filled theirs. `get` gives a running service. */
+  demo?: (tx: StoreTx, get: <T>(service: Type<T>) => T) => Promise<void>;
+}
+
+export const defineModule = (definition: ModuleDefinition): ModuleDefinition => definition;

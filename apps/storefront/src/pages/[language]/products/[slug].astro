@@ -1,0 +1,45 @@
+---
+import Layout from '../../../lib/Layout.astro';
+import { settings } from '../../../lib/settings.js';
+import { decimalPrice, formatPrice, inLanguage, readProduct, readShop, type Language } from '../../../lib/shop.js';
+import { words } from '../../../lib/words.js';
+
+const language = Astro.params.language as Language;
+const [shop, product] = await Promise.all([readShop(), readProduct(Astro.params.slug!)]);
+if (!product || !shop.languages.includes(language)) return Astro.rewrite('/404');
+const title = inLanguage(product.title, language);
+const description = inLanguage(product.description, language);
+const path = `/products/${product.slug}`;
+
+/** For search engines. "<" is escaped so that a product's text cannot end the script. */
+const facts = JSON.stringify({
+  '@context': 'https://schema.org',
+  '@type': 'Product',
+  name: title,
+  ...(description ? { description } : {}),
+  ...(product.pictureUrl ? { image: product.pictureUrl } : {}),
+  offers: {
+    '@type': 'Offer',
+    url: `${settings().SITE_URL}/${language}${path}`,
+    price: decimalPrice(product.price, shop.currency),
+    priceCurrency: shop.currency,
+  },
+}).replaceAll('<', '\\u003c');
+---
+
+<Layout shop={shop} language={language} path={path} title={title} description={description} image={product.pictureUrl}>
+  <article class="product">
+    <div class="picture">
+      {product.pictureUrl && <img src={product.pictureUrl} alt={title} width="900" height="900" />}
+    </div>
+    <div>
+      <a class="back" href={`/${language}`}>
+        {words[language].back}
+      </a>
+      <h1>{title}</h1>
+      <p class="price">{formatPrice(product.price, shop.currency, language)}</p>
+      {description && <p class="description">{description}</p>}
+    </div>
+  </article>
+  <script is:inline type="application/ld+json" set:html={facts} />
+</Layout>

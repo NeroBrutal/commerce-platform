@@ -1,0 +1,68 @@
+import { randomUUID } from 'node:crypto';
+import { Module, type DynamicModule, type MiddlewareConsumer, type NestModule } from '@nestjs/common';
+import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
+import type { NextFunction, Request, Response } from 'express';
+import { AccessGuard } from './access/access.guard.js';
+import { BrandingController, BrandingService } from './branding/branding.js';
+import { Database } from './db/database.js';
+import { ErrorFilter } from './http/error.filter.js';
+import { InputInterceptor } from './http/input.interceptor.js';
+import { PublicAddress } from './http/public-address.js';
+import { Accounts } from './identity/accounts.js';
+import { TokenVerifier } from './identity/token-verifier.js';
+import { ModuleCatalog } from './modules/catalog.js';
+import { SecretBox } from './secrets.js';
+import { StoresController } from './stores/stores.controller.js';
+import { StoresService } from './stores/stores.service.js';
+import { TeamController, TeamService } from './team/team.js';
+
+export interface CoreParts {
+  db: Database;
+  tokens: TokenVerifier;
+  accounts: Accounts;
+  modules: ModuleCatalog;
+  secrets: SecretBox;
+  address: PublicAddress;
+}
+
+/** The platform with its installed modules. Every endpoint passes the same gate, checks and error answers. */
+@Module({})
+export class PlatformModule implements NestModule {
+  static with(parts: CoreParts): DynamicModule {
+    return {
+      module: PlatformModule,
+      controllers: [
+        BrandingController,
+        StoresController,
+        TeamController,
+        ...parts.modules.all.flatMap((module) => module.controllers ?? []),
+      ],
+      providers: [
+        { provide: Database, useValue: parts.db },
+        { provide: TokenVerifier, useValue: parts.tokens },
+        { provide: Accounts, useValue: parts.accounts },
+        { provide: ModuleCatalog, useValue: parts.modules },
+        { provide: SecretBox, useValue: parts.secrets },
+        { provide: PublicAddress, useValue: parts.address },
+        { provide: APP_GUARD, useClass: AccessGuard },
+        { provide: APP_INTERCEPTOR, useClass: InputInterceptor },
+        { provide: APP_FILTER, useClass: ErrorFilter },
+        BrandingService,
+        StoresService,
+        TeamService,
+        ...parts.modules.all.flatMap((module) => module.providers ?? []),
+      ],
+      exports: [Database, StoresService],
+    };
+  }
+
+  configure(consumer: MiddlewareConsumer): void {
+    consumer
+      .apply((request: Request & { requestId: string }, response: Response, next: NextFunction) => {
+        request.requestId = randomUUID();
+        response.setHeader('x-request-id', request.requestId);
+        next();
+      })
+      .forRoutes('{*path}');
+  }
+}

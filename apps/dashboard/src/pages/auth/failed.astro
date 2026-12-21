@@ -1,0 +1,26 @@
+---
+import Shell from '../../server/Shell.astro';
+import { read } from '../../server/api.js';
+import type { Branding } from '../../app/types.js';
+
+const language = Astro.cookies.get('language')?.value === 'ar' ? 'ar' : 'en';
+const branding = (await read<Branding>('/branding'))!;
+const text = {
+  en: {
+    title: 'Signing in did not work',
+    note: 'The page may have been open too long. Try once more.',
+    again: 'Sign in',
+  },
+  ar: { title: 'تعذّر تسجيل الدخول', note: 'ربما بقيت الصفحة مفتوحة مدة طويلة. حاول مرة أخرى.', again: 'تسجيل الدخول' },
+}[language];
+---
+
+<Shell language={language} branding={branding} title={text.title}>
+  <main class="empty">
+    <h1>{text.title}</h1>
+    <p>{text.note}</p>
+    <a class="button button-main" href="/auth/login">
+      {text.again}
+    </a>
+  </main>
+</Shell>
