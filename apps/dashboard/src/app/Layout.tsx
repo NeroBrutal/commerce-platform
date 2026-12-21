@@ -1,6 +1,7 @@
 import { Dialog, Empty, Link, useDashboard, type ModuleDashboard, type Screen, type Text } from '@commerce/ui';
 import {
   Blocks,
+  Bot,
   Check,
   ChevronsUpDown,
   History,
@@ -20,6 +21,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Preferences } from './preferences.js';
 import { dashboards } from './modules.js';
 import { Activity } from './screens/Activity.js';
+import { Agents } from './screens/Agents.js';
 import { Apps } from './screens/Apps.js';
 import { Home } from './screens/Home.js';
 import { NewStoreForm } from './screens/NewStore.js';
@@ -37,6 +39,7 @@ const text = {
   home: { en: 'Home', ar: 'الرئيسية' },
   store: { en: 'Store', ar: 'المتجر' },
   team: { en: 'Team', ar: 'الفريق' },
+  agents: { en: 'Agents', ar: 'الوكلاء' },
   activity: { en: 'Activity', ar: 'النشاط' },
   apps: { en: 'Apps', ar: 'التطبيقات' },
   services: { en: 'Services', ar: 'الخدمات' },
@@ -74,6 +77,7 @@ function useScreens() {
   });
   const core: Item[] = [
     ...(can('team.view') ? [{ path: '/team', label: text.team, icon: UsersRound, component: Team }] : []),
+    ...(can('agents.edit') ? [{ path: '/agents', label: text.agents, icon: Bot, component: Agents }] : []),
     ...(can('activity.view') ? [{ path: '/activity', label: text.activity, icon: History, component: Activity }] : []),
     ...(can('store.edit') ? [{ path: '/apps', label: text.apps, icon: Blocks, component: Apps }] : []),
     ...(can('connectors.edit') ? [{ path: '/services', label: text.services, icon: Plug, component: Services }] : []),

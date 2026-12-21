@@ -1,0 +1,132 @@
+import { RequestMethod } from '@nestjs/common';
+import { METHOD_METADATA, PATH_METADATA } from '@nestjs/common/constants.js';
+import { z } from 'zod';
+import { can } from '../access/permissions.js';
+import { ENDPOINT, jsonSchema, RISKS, type EndpointOptions, type Risk } from '../http/endpoint.js';
+import type { ModuleCatalog } from '../modules/catalog.js';
+
+/** One thing staff can do in a store, which an agent can be given too: a staff endpoint, seen as a tool. */
+export interface Action {
+  /** Stable and unique, such as `get_products_by_id`: the tool's name for agents. */
+  name: string;
+  summary: string;
+  method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+  /** Without the version, such as `stores/:storeId/products/:id`. */
+  path: string;
+  /** The path's blanks other than the store, such as `id`. */
+  params: string[];
+  /** Null when anyone who works in the store may call it (`store-member`). */
+  permission: string | null;
+  risk: Risk;
+  peopleOnly: boolean;
+  /** The app it belongs to, or null for the platform's own. */
+  module: string | null;
+  body: z.ZodType | undefined;
+  query: z.ZodObject | undefined;
+}
+
+const METHODS: Partial<Record<RequestMethod, Action['method']>> = {
+  [RequestMethod.GET]: 'GET',
+  [RequestMethod.POST]: 'POST',
+  [RequestMethod.PUT]: 'PUT',
+  [RequestMethod.PATCH]: 'PATCH',
+  [RequestMethod.DELETE]: 'DELETE',
+};
+
+/** What an agent may do: what its role allows, in the apps switched on, and nothing that needs a person. */
+export const allowedToAgents = (action: Action, permissions: readonly string[], appsOn: ReadonlySet<string>) =>
+  !action.peopleOnly &&
+  (action.risk === 'read' || action.risk === 'change') &&
+  (action.permission === null || can(permissions, action.permission)) &&
+  (action.module === null || appsOn.has(action.module));
+
+/**
+ * Every staff endpoint of the running platform, read once at start. A staff endpoint without a risk mark stops the
+ * start, so a new endpoint can never reach agents without someone deciding how careful to be with it.
+ */
+export class ActionCatalog {
+  readonly all: readonly Action[];
+
+  constructor(controllers: readonly (abstract new (...args: never[]) => unknown)[], modules: ModuleCatalog) {
+    const all: Action[] = [];
+    for (const controller of controllers) {
+      const base = (Reflect.getMetadata(PATH_METADATA, controller) as string | undefined) ?? '';
+      const prototype = controller.prototype as Record<string, unknown>;
+      for (const key of Object.getOwnPropertyNames(prototype)) {
+        const handler = prototype[key];
+        if (key === 'constructor' || typeof handler !== 'function') continue;
+        const endpoint = Reflect.getMetadata(ENDPOINT, handler) as EndpointOptions | undefined;
+        if (!endpoint || !isStaff(endpoint)) continue;
+        const where = `${controller.name}.${key}`;
+        if (!endpoint.risk || !RISKS.includes(endpoint.risk)) {
+          throw new Error(
+            `${where} is a staff endpoint with no risk mark: add risk: 'read' | 'change' | 'money' | 'final'`,
+          );
+        }
+        const method = METHODS[Reflect.getMetadata(METHOD_METADATA, handler) as RequestMethod];
+        if (!method) throw new Error(`${where} uses a method agents cannot be given`);
+        const path = join(base, (Reflect.getMetadata(PATH_METADATA, handler) as string | undefined) ?? '');
+        if (!path.startsWith('stores/:storeId'))
+          throw new Error(`${where} is a staff endpoint outside stores/:storeId`);
+        all.push({
+          name: actionName(method, path),
+          summary: endpoint.summary,
+          method,
+          path,
+          params: [...path.matchAll(/:(\w+)/g)].map((match) => match[1]!).filter((name) => name !== 'storeId'),
+          permission: typeof endpoint.access === 'object' ? endpoint.access.permission : null,
+          risk: endpoint.risk,
+          peopleOnly: endpoint.peopleOnly ?? false,
+          module: modules.owning(controller)?.id ?? null,
+          body: endpoint.body,
+          query: endpoint.query,
+        });
+      }
+    }
+    const names = all.map((action) => action.name);
+    const repeated = names.find((name, i) => names.indexOf(name) !== i);
+    if (repeated) throw new Error(`Two endpoints make the action "${repeated}"`);
+    this.all = all.sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  named(name: string): Action | undefined {
+    return this.all.find((action) => action.name === name);
+  }
+}
+
+const isStaff = (endpoint: EndpointOptions) =>
+  endpoint.access === 'store-member' || typeof endpoint.access === 'object';
+
+const join = (...parts: string[]) =>
+  parts
+    .flatMap((part) => part.split('/'))
+    .filter(Boolean)
+    .join('/');
+
+/** `PATCH stores/:storeId/products/:id` → `patch_products_by_id`; the store itself → `get_store`. */
+export function actionName(method: string, path: string): string {
+  const words = path
+    .split('/')
+    .slice(2)
+    .map((part) => (part.startsWith(':') ? `by_${part.slice(1)}` : part))
+    .map((part) =>
+      part
+        .replace(/[^a-zA-Z0-9]+/g, '_')
+        .replace(/([a-z])([A-Z])/g, '$1_$2')
+        .toLowerCase(),
+    );
+  return [method.toLowerCase(), ...(words.length > 0 ? words : ['store'])].join('_');
+}
+
+/** What an agent sends to take the action: the path's blanks, then `query` and `body` as the endpoint takes them. */
+export function actionInput(action: Action): Record<string, unknown> {
+  const properties: Record<string, unknown> = {};
+  const required: string[] = [...action.params];
+  for (const param of action.params) properties[param] = { type: 'string' };
+  if (action.query) properties['query'] = jsonSchema(action.query, 'input', 'draft-2020-12');
+  if (action.body) {
+    properties['body'] = jsonSchema(action.body, 'input', 'draft-2020-12');
+    if (!action.body.safeParse({}).success) required.push('body');
+  }
+  return { type: 'object', properties, required, additionalProperties: false };
+}

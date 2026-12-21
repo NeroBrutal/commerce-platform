@@ -20,6 +20,8 @@ export const builtInRoles: Record<string, Text> = {
 };
 
 export const activity: Record<string, Text> = {
+  'agent_key.cancelled': { en: 'stopped the agent key', ar: 'أوقف مفتاح الوكيل' },
+  'agent_key.made': { en: 'made the agent key', ar: 'أنشأ مفتاح الوكيل' },
   'app.switched_on': { en: 'switched on the app', ar: 'شغّل التطبيق' },
   'app.switched_off': { en: 'switched off the app', ar: 'أوقف التطبيق' },
   'connector.added': { en: 'added the service', ar: 'أضاف الخدمة' },

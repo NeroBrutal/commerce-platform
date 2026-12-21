@@ -151,6 +151,7 @@ export class ${Pascal}Controller {
   @Endpoint({
     summary: 'Items, newest first',
     access: { permission: '${id}.view' },
+    risk: 'read',
     query: listQuery,
     returns: pageOf(itemView),
   })
@@ -162,6 +163,7 @@ export class ${Pascal}Controller {
   @Endpoint({
     summary: 'Add an item',
     access: { permission: '${id}.edit' },
+    risk: 'change',
     body: itemInput,
     returns: itemView,
     status: 201,

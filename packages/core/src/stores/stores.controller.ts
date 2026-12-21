@@ -50,7 +50,7 @@ export class StoresController {
   }
 
   @Get('stores/:storeId')
-  @Endpoint({ summary: 'A store and its settings', access: 'store-member', returns: storeView })
+  @Endpoint({ summary: 'A store and its settings', access: 'store-member', risk: 'read', returns: storeView })
   read(@CurrentStaff() staff: Staff) {
     return this.service.read(staff.storeId);
   }
@@ -59,6 +59,7 @@ export class StoresController {
   @Endpoint({
     summary: "Change a store's settings",
     access: { permission: 'store.edit' },
+    risk: 'change',
     body: storeChange,
     returns: storeView,
   })
@@ -70,6 +71,7 @@ export class StoresController {
   @Endpoint({
     summary: 'Every app, and whether this store has it on',
     access: { permission: 'store.edit' },
+    risk: 'read',
     returns: z.array(
       z.object({
         id: z.string(),
@@ -90,6 +92,7 @@ export class StoresController {
   @Endpoint({
     summary: 'Switch an app on or off',
     access: { permission: 'store.edit' },
+    risk: 'change',
     body: z.object({ enabled: z.boolean() }),
   })
   switchApp(@CurrentStaff() staff: Staff, @Param('id') id: string, @Input('body') input: { enabled: boolean }) {
@@ -100,6 +103,7 @@ export class StoresController {
   @Endpoint({
     summary: "The store's websites",
     access: { permission: 'store.edit' },
+    risk: 'read',
     returns: z.array(websiteView),
   })
   websites(@CurrentStaff() staff: Staff) {
@@ -110,6 +114,8 @@ export class StoresController {
   @Endpoint({
     summary: 'Add a website. The answer has its key, which is never shown again',
     access: { permission: 'store.edit' },
+    risk: 'change',
+    peopleOnly: true,
     body: newWebsite,
     returns: websiteView.extend({ key: z.string() }),
     status: 201,
@@ -119,7 +125,7 @@ export class StoresController {
   }
 
   @Delete('stores/:storeId/websites/:id')
-  @Endpoint({ summary: 'Remove a website and cancel its key', access: { permission: 'store.edit' } })
+  @Endpoint({ summary: 'Remove a website and cancel its key', access: { permission: 'store.edit' }, risk: 'final' })
   removeWebsite(@CurrentStaff() staff: Staff, @Param('id', ParseUUIDPipe) id: string) {
     return this.service.removeWebsite(staff, id);
   }
@@ -128,11 +134,13 @@ export class StoresController {
   @Endpoint({
     summary: 'Who changed what, newest first',
     access: { permission: 'activity.view' },
+    risk: 'read',
     query: activityQuery,
     returns: pageOf(
       z.object({
         id: z.string(),
         actorName: z.string(),
+        byAgent: z.boolean(),
         action: z.string(),
         subject: z.string(),
         details: z.record(z.string(), z.unknown()),

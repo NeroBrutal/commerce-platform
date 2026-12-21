@@ -1,10 +1,10 @@
 import { createHash } from 'node:crypto';
 import { Inject, Injectable, type CanActivate, type ExecutionContext } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import { and, eq, isNull, sql } from 'drizzle-orm';
+import { and, eq, gt, isNull, lt, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { Database } from '../db/database.js';
-import { memberships, roles, storeModules, websites } from '../db/schema.js';
+import { agentKeys, memberships, roles, storeModules, websites } from '../db/schema.js';
 import { forbidden, notFound, signInNeeded, AppError } from '../errors.js';
 import { ENDPOINT, type CommerceRequest, type EndpointOptions } from '../http/endpoint.js';
 import { TokenVerifier } from '../identity/token-verifier.js';
@@ -13,6 +13,10 @@ import type { Person, Shop, Staff } from './callers.js';
 import { can } from './permissions.js';
 
 export const hashKey = (key: string) => createHash('sha256').update(key).digest('hex');
+/** An agent key's shape (agents/agent-keys.ts). */
+export const AGENT_KEY = /^ak_[A-Za-z0-9_-]{43}$/;
+
+const bearer = (request: CommerceRequest) => /^Bearer (\S+)$/i.exec(request.header('authorization') ?? '')?.[1];
 
 /** The one gate in front of every endpoint. An endpoint that does not say who may call it answers nobody. */
 @Injectable()
@@ -34,6 +38,16 @@ export class AccessGuard implements CanActivate {
     if (access === 'website') {
       request.shop = await this.shop(request);
       await this.moduleIsOn(context, request.shop.storeId);
+      return true;
+    }
+    const token = bearer(request);
+    if (token?.startsWith('ak_') || access === 'agent') {
+      if (access === 'signed-in' || access === 'platform-admin')
+        throw forbidden('Agent keys work only in their store.');
+      const agent = await this.agent(token, request.params['storeId']);
+      if (access !== 'agent') this.agentMay(endpoint, agent);
+      await this.moduleIsOn(context, agent.storeId);
+      request.staff = agent;
       return true;
     }
     const person = await this.person(request);
@@ -65,8 +79,60 @@ export class AccessGuard implements CanActivate {
     return website;
   }
 
+  /** An agent with one of the store's keys. A key of another store answers exactly like a wrong one. */
+  private async agent(key: string | undefined, storeId: unknown): Promise<Staff> {
+    const refused = new AppError(
+      401,
+      'AGENT_KEY_NOT_ACCEPTED',
+      'Send a working agent key of this store as a bearer token.',
+    );
+    if (!key || !AGENT_KEY.test(key) || !z.uuid().safeParse(storeId).success) throw refused;
+    const id = storeId as string;
+    const keyHash = hashKey(key);
+    const found = await this.db.inStore(id, async (tx) => {
+      const now = new Date();
+      const [row] = await tx
+        .select({ id: agentKeys.id, name: agentKeys.name, permissions: roles.permissions })
+        .from(agentKeys)
+        .innerJoin(roles, eq(roles.id, agentKeys.roleId))
+        .where(and(eq(agentKeys.keyHash, keyHash), isNull(agentKeys.cancelledAt), gt(agentKeys.expiresAt, now)));
+      if (!row) return undefined;
+      // Once a minute is enough to show when a key was last used, without a write on every call.
+      await tx
+        .update(agentKeys)
+        .set({ lastUsedAt: now })
+        .where(
+          and(
+            eq(agentKeys.id, row.id),
+            or(isNull(agentKeys.lastUsedAt), lt(agentKeys.lastUsedAt, new Date(now.getTime() - 60_000))),
+          ),
+        );
+      return row;
+    });
+    if (!found) throw refused;
+    return {
+      userId: found.id,
+      agentKeyId: found.id,
+      name: found.name,
+      email: '',
+      isPlatformAdmin: false,
+      storeId: id,
+      permissions: found.permissions,
+    };
+  }
+
+  /** Reading is free and changing follows the key's role. Money and what cannot be undone wait for a person. */
+  private agentMay(endpoint: EndpointOptions, agent: Staff): void {
+    const { access } = endpoint;
+    if (typeof access === 'object' && !can(agent.permissions, access.permission)) throw forbidden();
+    if (endpoint.peopleOnly) throw new AppError(403, 'PEOPLE_ONLY', 'Only a person can do this, in the dashboard.');
+    if (endpoint.risk !== 'read' && endpoint.risk !== 'change') {
+      throw new AppError(403, 'NEEDS_APPROVAL', "Needs a person's approval: ask a person to do this in the dashboard.");
+    }
+  }
+
   private async person(request: CommerceRequest): Promise<Person> {
-    const token = /^Bearer (\S+)$/i.exec(request.header('authorization') ?? '')?.[1];
+    const token = bearer(request);
     const identity = token ? await this.tokens.verify(token) : null;
     if (!identity) throw signInNeeded();
     const { rows } = await this.db.shared((tx) =>

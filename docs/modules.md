@@ -38,6 +38,7 @@ One `@Endpoint` on each route says who may use it, what it takes and what it ret
 @Endpoint({
   summary: 'Add points',
   access: { permission: 'loyalty.edit' },
+  risk: 'change',
   body: pointsInput,
   returns: pointsView,
   status: 201,
@@ -49,6 +50,9 @@ add(@CurrentStaff() staff: Staff, @Input('body') input: z.output<typeof pointsIn
 
 - A route without it does not work. What is not in `returns` is never sent. The API docs are made from it.
 - `access` is a permission, `'store-member'`, `'website'` (with the website's key) or `'public'`.
+- A staff endpoint (a permission or `'store-member'`) is also an action agents can be given, so it says how careful to
+  be with it: `risk` is `'read'`, `'change'`, `'money'` or `'final'`. The API does not start without it. See
+  [agents.md](agents.md).
 - Read and write inside `this.db.inStore(staff.storeId, async (tx) => …)`.
 - After a change, call `audit(tx, staff, { … })` in the same transaction.
 - Classes name what they need with `@Inject(Service)`.

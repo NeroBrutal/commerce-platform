@@ -13,26 +13,39 @@ export class ProductsController {
   constructor(@Inject(ProductsService) private readonly products: ProductsService) {}
 
   @Get()
-  @Endpoint({ summary: 'Products, newest first', access: VIEW, query: productQuery, returns: pageOf(productView) })
+  @Endpoint({
+    summary: 'Products, newest first',
+    access: VIEW,
+    risk: 'read',
+    query: productQuery,
+    returns: pageOf(productView),
+  })
   async list(@CurrentStaff() staff: Staff, @Input('query') query: z.output<typeof productQuery>) {
     const { items, nextCursor } = await this.products.list(staff.storeId, query);
     return { items: items.map((product) => this.products.view(product)), nextCursor };
   }
 
   @Post()
-  @Endpoint({ summary: 'Add a product', access: EDIT, body: productInput, returns: productView, status: 201 })
+  @Endpoint({
+    summary: 'Add a product',
+    access: EDIT,
+    risk: 'change',
+    body: productInput,
+    returns: productView,
+    status: 201,
+  })
   async add(@CurrentStaff() staff: Staff, @Input('body') input: z.output<typeof productInput>) {
     return this.products.view(await this.products.add(staff, input));
   }
 
   @Get(':id')
-  @Endpoint({ summary: 'One product', access: VIEW, returns: productView })
+  @Endpoint({ summary: 'One product', access: VIEW, risk: 'read', returns: productView })
   async read(@CurrentStaff() staff: Staff, @Param('id', ParseUUIDPipe) id: string) {
     return this.products.view(await this.products.read(staff.storeId, id));
   }
 
   @Patch(':id')
-  @Endpoint({ summary: 'Change a product', access: EDIT, body: productChange, returns: productView })
+  @Endpoint({ summary: 'Change a product', access: EDIT, risk: 'change', body: productChange, returns: productView })
   async change(
     @CurrentStaff() staff: Staff,
     @Param('id', ParseUUIDPipe) id: string,

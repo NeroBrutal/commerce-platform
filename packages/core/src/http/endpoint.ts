@@ -12,8 +12,23 @@ import type { Person, Shop, Staff } from '../access/callers.js';
  *   platform-admin   the people who run the platform
  *   { permission }   staff of the store in the address (`:storeId`) whose role has the permission
  *   store-member     anyone who works in the store in the address
+ *   agent            an agent key of the store in the address (the store's MCP address)
+ *
+ * Staff endpoints (`{ permission }` and `store-member`) are also the actions agents can take, with an agent key.
  */
-export type Access = 'public' | 'website' | 'signed-in' | 'platform-admin' | 'store-member' | { permission: string };
+export type Access =
+  'public' | 'website' | 'signed-in' | 'platform-admin' | 'store-member' | 'agent' | { permission: string };
+
+/**
+ * What an action does, so the platform knows how careful to be when an agent asks for it:
+ *   read     only reads
+ *   change   changes data, and the change can be put back
+ *   money    moves money
+ *   final    cannot be undone
+ * Agents may take read and change actions their role allows. Money and final ones need a person's approval.
+ */
+export const RISKS = ['read', 'change', 'money', 'final'] as const;
+export type Risk = (typeof RISKS)[number];
 
 export interface EndpointOptions {
   summary: string;
@@ -23,6 +38,10 @@ export interface EndpointOptions {
   /** What is sent back. Anything not named here is dropped, so a new column never leaks by accident. */
   returns?: z.ZodType;
   status?: number;
+  /** Required on staff endpoints: a start check refuses one without it. */
+  risk?: Risk;
+  /** Never for agents, even with approval: it hands out keys or passwords, or changes who has access. */
+  peopleOnly?: boolean;
 }
 
 export const ENDPOINT = Symbol('endpoint');
@@ -36,7 +55,8 @@ export function Endpoint(options: EndpointOptions): MethodDecorator {
 
   add(SetMetadata(ENDPOINT, options));
   add(HttpCode(status));
-  add(ApiOperation({ summary: options.summary, description: `Access: ${access}` }));
+  const risk = options.risk ? `. Risk: ${options.risk}${options.peopleOnly ? ', people only' : ''}` : '';
+  add(ApiOperation({ summary: options.summary, description: `Access: ${access}${risk}` }));
   add(
     ApiResponse({
       status,
@@ -55,9 +75,14 @@ export function Endpoint(options: EndpointOptions): MethodDecorator {
   return applyDecorators(...decorators);
 }
 
-function jsonSchema(schema: z.ZodType, io: 'input' | 'output'): Record<string, unknown> {
+/** A schema as JSON Schema: OpenAPI's dialect for the API's docs, the standard one for agents' tools. */
+export function jsonSchema(
+  schema: z.ZodType,
+  io: 'input' | 'output',
+  target: 'openapi-3.0' | 'draft-2020-12' = 'openapi-3.0',
+): Record<string, unknown> {
   const { $schema: _, ...rest } = z.toJSONSchema(schema, {
-    target: 'openapi-3.0',
+    target,
     io,
     unrepresentable: 'any',
     override: ({ zodSchema, jsonSchema: json }) => {

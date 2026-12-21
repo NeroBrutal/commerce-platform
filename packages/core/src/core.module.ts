@@ -3,6 +3,9 @@ import { Module, type DynamicModule, type MiddlewareConsumer, type NestModule } 
 import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import type { NextFunction, Request, Response } from 'express';
 import { AccessGuard } from './access/access.guard.js';
+import { ActionCatalog } from './agents/actions.js';
+import { AgentKeys, AgentKeysController } from './agents/agent-keys.js';
+import { McpController } from './agents/mcp.js';
 import { BrandingController, BrandingService } from './branding/branding.js';
 import { Connectors, ConnectorsController } from './connectors/connectors.js';
 import { Database } from './db/database.js';
@@ -34,16 +37,19 @@ export interface CoreParts {
 @Module({})
 export class PlatformModule implements NestModule {
   static with(parts: CoreParts): DynamicModule {
+    const controllers = [
+      BrandingController,
+      StoresController,
+      TeamController,
+      SettingsController,
+      ConnectorsController,
+      AgentKeysController,
+      McpController,
+      ...parts.modules.all.flatMap((module) => module.controllers ?? []),
+    ];
     return {
       module: PlatformModule,
-      controllers: [
-        BrandingController,
-        StoresController,
-        TeamController,
-        SettingsController,
-        ConnectorsController,
-        ...parts.modules.all.flatMap((module) => module.controllers ?? []),
-      ],
+      controllers,
       providers: [
         { provide: Database, useValue: parts.db },
         { provide: TokenVerifier, useValue: parts.tokens },
@@ -52,6 +58,8 @@ export class PlatformModule implements NestModule {
         { provide: SecretBox, useValue: parts.secrets },
         { provide: PublicAddress, useValue: parts.address },
         { provide: OutsideCalls, useValue: parts.outside },
+        // Read here, so a staff endpoint without a risk mark stops the start.
+        { provide: ActionCatalog, useValue: new ActionCatalog(controllers, parts.modules) },
         { provide: APP_GUARD, useClass: AccessGuard },
         { provide: APP_INTERCEPTOR, useClass: InputInterceptor },
         { provide: APP_FILTER, useClass: ErrorFilter },
@@ -61,9 +69,10 @@ export class PlatformModule implements NestModule {
         SettingsStore,
         ModuleSettings,
         Connectors,
+        AgentKeys,
         ...parts.modules.all.flatMap((module) => module.providers ?? []),
       ],
-      exports: [Database, StoresService, ModuleSettings, Connectors],
+      exports: [Database, StoresService, ModuleSettings, Connectors, ActionCatalog],
     };
   }
 

@@ -11,6 +11,10 @@ export const CORE_PERMISSIONS: Permission[] = [
   { id: 'team.edit', label: { en: 'Add people and change roles', ar: 'إضافة أشخاص وتعديل الأدوار' } },
   { id: 'activity.view', label: { en: 'See the activity log', ar: 'عرض سجل النشاط' } },
   {
+    id: 'agents.edit',
+    label: { en: 'Make and cancel agent keys', ar: 'إنشاء مفاتيح الوكلاء وإلغاؤها' },
+  },
+  {
     id: 'connectors.edit',
     label: { en: 'Set up payment, delivery and message services', ar: 'إعداد خدمات الدفع والتوصيل والرسائل' },
   },
@@ -45,7 +49,8 @@ export class PermissionCatalog {
     const ids = this.all.map((p) => p.id);
     return [
       { name: 'Owner', permissions: [EVERYTHING] },
-      { name: 'Manager', permissions: ids.filter((id) => id !== 'team.edit') },
+      // Who has access, people or agents, is the owner's to decide.
+      { name: 'Manager', permissions: ids.filter((id) => id !== 'team.edit' && id !== 'agents.edit') },
       { name: 'Viewer', permissions: ids.filter((id) => id.endsWith('.view') && id !== 'activity.view') },
     ];
   }

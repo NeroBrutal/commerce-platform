@@ -1,4 +1,4 @@
-import type { Person } from '../access/callers.js';
+import type { Staff } from '../access/callers.js';
 import type { Tx } from '../db/database.js';
 import { auditLog } from '../db/schema.js';
 
@@ -11,8 +11,8 @@ interface Entry {
 }
 
 /** Records who changed what, in the same transaction as the change: both happen or neither does. */
-export async function audit(tx: Tx, by: Pick<Person, 'userId' | 'name'>, entry: Entry): Promise<void> {
-  await tx.insert(auditLog).values({ ...entry, actorId: by.userId, actorName: by.name });
+export async function audit(tx: Tx, by: Pick<Staff, 'userId' | 'name' | 'agentKeyId'>, entry: Entry): Promise<void> {
+  await tx.insert(auditLog).values({ ...entry, actorId: by.userId, actorName: by.name, byAgent: !!by.agentKeyId });
 }
 
 /** The fields that differ, as { field: { from, to } }, for an audit entry's details. */

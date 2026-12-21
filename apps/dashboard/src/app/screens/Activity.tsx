@@ -1,10 +1,11 @@
-import { Button, Empty, Page, Panel, Ready, useDashboard, useList, type Text } from '@commerce/ui';
+import { Badge, Button, Empty, Page, Panel, Ready, useDashboard, useList, type Text } from '@commerce/ui';
 import { dashboards } from '../modules.js';
 import { activity as coreActivity } from '../text.js';
 
 interface Entry {
   id: string;
   actorName: string;
+  byAgent: boolean;
   action: string;
   subject: string;
   at: string;
@@ -18,6 +19,7 @@ const text = {
   },
   none: { en: 'Nothing has changed yet', ar: 'لا توجد تغييرات بعد' },
   more: { en: 'Show more', ar: 'عرض المزيد' },
+  agent: { en: 'Agent', ar: 'وكيل' },
 } satisfies Record<string, Text>;
 
 const meanings: Record<string, Text> = Object.assign(
@@ -41,7 +43,10 @@ export function Activity() {
                 {list.map((entry) => (
                   <li key={entry.id}>
                     <p>
-                      <strong>{entry.actorName}</strong>{' '}
+                      <strong>
+                        <bdi>{entry.actorName}</bdi>
+                      </strong>{' '}
+                      {entry.byAgent ? <Badge tone="moving">{say(text.agent)}</Badge> : null}{' '}
                       {/* An app that is no longer installed leaves its entries: they keep their own word for it. */}
                       {meanings[entry.action] ? say(meanings[entry.action]!) : <code>{entry.action}</code>}{' '}
                       <bdi>{entry.subject}</bdi>

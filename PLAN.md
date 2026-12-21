@@ -218,14 +218,17 @@ folded, in English and Arabic.
 What sets us apart. A module declares its actions once (name, what it does, its input, the permission it needs), and
 they become the API, the dashboard's actions and an agent's tools at the same time. Nothing is built twice.
 
-- [ ] 4.1 Actions in `defineModule`: each with a plain description, a Zod input, a permission and whether it changes
-      data, moves money or cannot be undone
-- [ ] 4.2 An MCP server for each store, built from the actions that store has switched on, so Claude, ChatGPT or any
+- [x] 4.1 Actions in `defineModule`: each with a plain description, a Zod input, a permission and whether it changes
+      data, moves money or cannot be undone. Every staff endpoint is an action, marked with its `risk`
+      ([docs/agents.md](docs/agents.md))
+- [x] 4.2 An MCP server for each store, built from the actions that store has switched on, so Claude, ChatGPT or any
       agent connects with one address and one key
-- [ ] 4.3 Agent keys in the dashboard: made in one click, each with its own role, limits and expiry, cancelled at once
+- [x] 4.3 Agent keys in the dashboard: made in one click, each with its own role, limits and expiry, cancelled at once.
+      Limits are the role and the end date; a limit on calls per hour comes with 4.4
 - [ ] 4.4 Rules for agents: reading is free; changing data follows the key's role; moving money, refunds, deleting and
       anything that cannot be undone wait for a person's approval unless the store allows it
-- [ ] 4.5 Every agent action in the audit log and on an Agents screen: who, what, when, and the result
+- [ ] 4.5 Every agent action in the audit log and on an Agents screen: who, what, when, and the result. Done so far:
+      an agent's changes are in Activity under the key's name, marked as an agent's
 - [ ] 4.6 An assistant inside the dashboard: ask or ask it to do, using the same actions, with the store's own AI key
       (1.9)
 - [ ] 4.7 Agents that run on their own: on a schedule or when something happens ("every morning, list orders not

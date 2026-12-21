@@ -1,12 +1,12 @@
 import { Controller, Delete, Get, Inject, Injectable, Param, ParseUUIDPipe, Patch, Post } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
-import { and, asc, eq, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, isNull, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Staff } from '../access/callers.js';
 import { canGive, EVERYTHING } from '../access/permissions.js';
 import { audit, changes } from '../audit/audit.js';
 import { Database, type StoreTx } from '../db/database.js';
-import { memberships, roles, users } from '../db/schema.js';
+import { agentKeys, memberships, roles, users } from '../db/schema.js';
 import { conflict, forbidden, invalid, notFound } from '../errors.js';
 import { CurrentStaff, Endpoint, Input } from '../http/endpoint.js';
 import { Accounts, makePassword } from '../identity/accounts.js';
@@ -154,6 +154,14 @@ export class TeamService {
       this.mayGive(by, role);
       const inUse = await tx.select().from(memberships).where(eq(memberships.roleId, id)).limit(1);
       if (inUse.length > 0) throw conflict('ROLE_IN_USE', 'Give the people with this role another one first.');
+      const working = await tx
+        .select({ id: agentKeys.id })
+        .from(agentKeys)
+        .where(and(eq(agentKeys.roleId, id), isNull(agentKeys.cancelledAt), gt(agentKeys.expiresAt, new Date())))
+        .limit(1);
+      if (working.length > 0) throw conflict('ROLE_IN_USE', 'An agent key has this role. Cancel it first.');
+      // Keys that no longer work go with it; their activity keeps their names.
+      await tx.delete(agentKeys).where(eq(agentKeys.roleId, id));
       await tx.delete(roles).where(eq(roles.id, id));
       await audit(tx, by, { storeId: by.storeId, action: 'role.removed', subject: role.name });
     });
@@ -223,7 +231,7 @@ export class TeamController {
   constructor(@Inject(TeamService) private readonly service: TeamService) {}
 
   @Get('members')
-  @Endpoint({ summary: 'The people who work in the store', access: VIEW, returns: z.array(memberView) })
+  @Endpoint({ summary: 'The people who work in the store', access: VIEW, risk: 'read', returns: z.array(memberView) })
   members(@CurrentStaff() staff: Staff) {
     return this.service.members(staff.storeId);
   }
@@ -232,6 +240,8 @@ export class TeamController {
   @Endpoint({
     summary: 'Add a person. Someone new gets a first password, shown only in this answer',
     access: EDIT,
+    risk: 'change',
+    peopleOnly: true,
     body: newMember,
     returns: z.object({ firstPassword: z.string().nullable() }),
     status: 201,
@@ -241,7 +251,13 @@ export class TeamController {
   }
 
   @Patch('members/:userId')
-  @Endpoint({ summary: "Change a person's role", access: EDIT, body: z.object({ roleId: z.uuid() }) })
+  @Endpoint({
+    summary: "Change a person's role",
+    access: EDIT,
+    risk: 'change',
+    peopleOnly: true,
+    body: z.object({ roleId: z.uuid() }),
+  })
   changeMember(
     @CurrentStaff() staff: Staff,
     @Param('userId', ParseUUIDPipe) userId: string,
@@ -251,25 +267,40 @@ export class TeamController {
   }
 
   @Delete('members/:userId')
-  @Endpoint({ summary: 'Remove a person from the store', access: EDIT })
+  @Endpoint({ summary: 'Remove a person from the store', access: EDIT, risk: 'change', peopleOnly: true })
   removeMember(@CurrentStaff() staff: Staff, @Param('userId', ParseUUIDPipe) userId: string) {
     return this.service.removeMember(staff, userId);
   }
 
   @Get('roles')
-  @Endpoint({ summary: "The store's roles", access: VIEW, returns: z.array(roleView) })
+  @Endpoint({ summary: "The store's roles", access: VIEW, risk: 'read', returns: z.array(roleView) })
   roles(@CurrentStaff() staff: Staff) {
     return this.service.roles(staff.storeId);
   }
 
   @Post('roles')
-  @Endpoint({ summary: 'Add a role', access: EDIT, body: roleInput, returns: roleView, status: 201 })
+  @Endpoint({
+    summary: 'Add a role',
+    access: EDIT,
+    risk: 'change',
+    peopleOnly: true,
+    body: roleInput,
+    returns: roleView,
+    status: 201,
+  })
   addRole(@CurrentStaff() staff: Staff, @Input('body') input: z.output<typeof roleInput>) {
     return this.service.addRole(staff, input);
   }
 
   @Patch('roles/:id')
-  @Endpoint({ summary: 'Change a role', access: EDIT, body: roleInput, returns: roleView })
+  @Endpoint({
+    summary: 'Change a role',
+    access: EDIT,
+    risk: 'change',
+    peopleOnly: true,
+    body: roleInput,
+    returns: roleView,
+  })
   changeRole(
     @CurrentStaff() staff: Staff,
     @Param('id', ParseUUIDPipe) id: string,
@@ -279,7 +310,7 @@ export class TeamController {
   }
 
   @Delete('roles/:id')
-  @Endpoint({ summary: 'Remove a role nobody has', access: EDIT })
+  @Endpoint({ summary: 'Remove a role nobody has', access: EDIT, risk: 'change', peopleOnly: true })
   removeRole(@CurrentStaff() staff: Staff, @Param('id', ParseUUIDPipe) id: string) {
     return this.service.removeRole(staff, id);
   }
@@ -288,6 +319,7 @@ export class TeamController {
   @Endpoint({
     summary: 'Everything a role can allow',
     access: VIEW,
+    risk: 'read',
     returns: z.array(z.object({ id: z.string(), label: z.object({ en: z.string(), ar: z.string() }) })),
   })
   permissions() {

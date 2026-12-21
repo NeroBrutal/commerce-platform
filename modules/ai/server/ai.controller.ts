@@ -22,7 +22,12 @@ export class AiController {
   constructor(@Inject(AiService) private readonly ai: AiService) {}
 
   @Get()
-  @Endpoint({ summary: 'The AI account this store uses', access: { permission: 'ai.use' }, returns: view })
+  @Endpoint({
+    summary: 'The AI account this store uses',
+    access: { permission: 'ai.use' },
+    risk: 'read',
+    returns: view,
+  })
   read(@CurrentStaff() staff: Staff) {
     return this.ai.read(staff.storeId);
   }
@@ -31,6 +36,7 @@ export class AiController {
   @Endpoint({
     summary: 'Check a key and list the models it can use. Nothing is saved',
     access: CONNECT,
+    risk: 'read',
     body: check,
     returns: z.object({ models: z.array(z.string()), suggested: z.string().nullable() }),
   })
@@ -42,6 +48,7 @@ export class AiController {
   @Endpoint({
     summary: 'Connect an AI account. Leave the key out to keep the saved one',
     access: CONNECT,
+    risk: 'change',
     body: connect,
     returns: view,
   })
@@ -50,7 +57,7 @@ export class AiController {
   }
 
   @Delete()
-  @Endpoint({ summary: 'Disconnect, and delete the saved key', access: CONNECT })
+  @Endpoint({ summary: 'Disconnect, and delete the saved key', access: CONNECT, risk: 'final' })
   disconnect(@CurrentStaff() staff: Staff) {
     return this.ai.disconnect(staff);
   }
@@ -59,6 +66,7 @@ export class AiController {
   @Endpoint({
     summary: 'Ask the connected AI a question',
     access: { permission: 'ai.use' },
+    risk: 'read',
     body: question,
     returns: z.object({ answer: z.string() }),
   })

@@ -139,6 +139,8 @@ export const auditLog = pgTable(
     actorId: uuid(),
     /** Kept as it was, so the log still reads well after a person leaves. */
     actorName: text().notNull(),
+    /** The change was made by an agent, with one of the store's keys: `actorId` is the key's id. */
+    byAgent: boolean().notNull().default(false),
     action: text().notNull(),
     subject: text().notNull(),
     details: jsonb().$type<Record<string, unknown>>().notNull().default({}),
@@ -222,5 +224,30 @@ export const ownConnectors = pgTable(
       'own_connectors_one_way',
       sql`num_nonnulls(${t.template}, ${t.url}, ${t.recipe}) = 1 and (${t.url} is null) = (${t.manifest} is null) and (${t.url} is null) = (${t.signingKey} is null)`,
     ),
+  ],
+);
+
+/** Keys that let an agent act in one store, with one of the store's roles. */
+export const agentKeys = pgTable(
+  'agent_keys',
+  {
+    id: id(),
+    storeId: storeId(),
+    /** Shown in Activity next to everything the agent does. */
+    name: text().notNull(),
+    roleId: uuid().notNull(),
+    /** SHA-256 of the key. The key itself is shown once and never stored. */
+    keyHash: text().notNull().unique(),
+    /** The person who made it, as they were named then. */
+    madeBy: text().notNull(),
+    expiresAt: at().notNull(),
+    cancelledAt: at(),
+    lastUsedAt: at(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index().on(t.storeId),
+    // Both columns together, so a role of one store can never be given in another.
+    foreignKey({ columns: [t.storeId, t.roleId], foreignColumns: [roles.storeId, roles.id] }),
   ],
 );

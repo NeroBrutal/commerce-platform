@@ -622,6 +622,7 @@ export class ConnectorsController {
   @Endpoint({
     summary: 'The payment, delivery or message services this store can use, the switched-on ones first, in order',
     access: EDIT,
+    risk: 'read',
     query: kindQuery,
     returns: z.array(connectorView),
   })
@@ -633,6 +634,7 @@ export class ConnectorsController {
   @Endpoint({
     summary: 'What this store can make its own services from, such as its own delivery prices',
     access: EDIT,
+    risk: 'read',
     query: kindQuery,
     returns: z.array(templateView),
   })
@@ -644,6 +646,7 @@ export class ConnectorsController {
   @Endpoint({
     summary: 'Make a service of the store’s own from a template. It starts switched off',
     access: EDIT,
+    risk: 'change',
     body: newOwnConnector,
     returns: connectorView,
     status: 201,
@@ -657,6 +660,8 @@ export class ConnectorsController {
     summary:
       'Connect a developer’s service on its own server by its address. The answer has the key its calls are signed with, once',
     access: EDIT,
+    risk: 'change',
+    peopleOnly: true,
     body: newRemoteConnector,
     returns: z.object({ service: connectorView, signingKey: z.string() }),
     status: 201,
@@ -669,6 +674,7 @@ export class ConnectorsController {
   @Endpoint({
     summary: 'Connect a service with an API without code: for each step, the request to send and where the answer is',
     access: EDIT,
+    risk: 'change',
     body: newApiConnector,
     returns: connectorView,
     status: 201,
@@ -682,6 +688,7 @@ export class ConnectorsController {
     summary:
       'Try one step of a service with an API on made-up data, and see what was sent and read. It is a real call to the service',
     access: EDIT,
+    risk: 'money',
     body: stepTest,
     returns: stepTraceView,
   })
@@ -693,6 +700,7 @@ export class ConnectorsController {
   @Endpoint({
     summary: 'Change the steps of a service with an API',
     access: EDIT,
+    risk: 'change',
     body: z.object({ recipe: apiRecipe }),
     returns: connectorView,
   })
@@ -704,6 +712,7 @@ export class ConnectorsController {
   @Endpoint({
     summary: 'Read again what a service on its own server is, and check that it answers calls signed with its key',
     access: EDIT,
+    risk: 'change',
     returns: connectorView,
   })
   checkConnection(@CurrentStaff() staff: Staff, @Param('id') id: string) {
@@ -714,6 +723,8 @@ export class ConnectorsController {
   @Endpoint({
     summary: 'Make a new signing key for a service on its own server. The old one stops working at once',
     access: EDIT,
+    risk: 'final',
+    peopleOnly: true,
     returns: signingKeyView,
   })
   newKey(@CurrentStaff() staff: Staff, @Param('id') id: string) {
@@ -724,6 +735,7 @@ export class ConnectorsController {
   @Endpoint({
     summary: 'Put the switched-on services of a kind in order. The first one that suits is used first',
     access: EDIT,
+    risk: 'change',
     body: z.object({ kind: z.enum(CONNECTOR_KINDS), ids: z.array(z.string()).max(100) }),
     returns: z.array(connectorView),
   })
@@ -735,6 +747,7 @@ export class ConnectorsController {
   @Endpoint({
     summary: 'Switch a service on or off (it must be set up first), or rename one the store made',
     access: EDIT,
+    risk: 'change',
     body: z
       .object({ enabled: z.boolean().optional(), name: ownName.optional() })
       .refine((change) => change.enabled !== undefined || change.name !== undefined, 'Say what to change'),
@@ -752,6 +765,7 @@ export class ConnectorsController {
   @Endpoint({
     summary: "Change a service's settings, such as its keys. The service checks them first, when it can",
     access: EDIT,
+    risk: 'change',
     body: z.record(z.string(), z.unknown()),
     returns: connectorView,
   })
@@ -760,7 +774,7 @@ export class ConnectorsController {
   }
 
   @Delete(':id')
-  @Endpoint({ summary: 'Remove a service the store made, with its settings', access: EDIT })
+  @Endpoint({ summary: 'Remove a service the store made, with its settings', access: EDIT, risk: 'final' })
   remove(@CurrentStaff() staff: Staff, @Param('id') id: string) {
     return this.connectors.remove(staff, id);
   }

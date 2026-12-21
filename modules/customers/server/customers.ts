@@ -68,6 +68,7 @@ export class CustomersController {
   @Endpoint({
     summary: 'Customers, newest first. Search looks at name, email and phone',
     access: { permission: 'customers.view' },
+    risk: 'read',
     query: listQuery,
     returns: pageOf(customerView),
   })

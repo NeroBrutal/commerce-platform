@@ -47,6 +47,7 @@ export class OrdersController {
   @Endpoint({
     summary: "Orders, newest first. Search looks at the number and the customer's name",
     access: VIEW,
+    risk: 'read',
     query: orderQuery,
     returns: pageOf(orderRow.extend({ customerName: z.string() })),
   })
@@ -58,6 +59,7 @@ export class OrdersController {
   @Endpoint({
     summary: 'The last 30 days: orders and sales, and how many orders wait to be confirmed',
     access: VIEW,
+    risk: 'read',
     returns: z.object({ orders: z.number(), sales: z.number(), waiting: z.number() }),
   })
   summary(@CurrentStaff() staff: Staff) {
@@ -65,13 +67,20 @@ export class OrdersController {
   }
 
   @Get(':id')
-  @Endpoint({ summary: 'One order', access: VIEW, returns: orderView })
+  @Endpoint({ summary: 'One order', access: VIEW, risk: 'read', returns: orderView })
   read(@CurrentStaff() staff: Staff, @Param('id', ParseUUIDPipe) id: string) {
     return this.orders.read(staff.storeId, id);
   }
 
   @Post(':id/move')
-  @Endpoint({ summary: 'Move an order to its next status', access: EDIT, body: move, returns: orderView, status: 200 })
+  @Endpoint({
+    summary: 'Move an order to its next status',
+    access: EDIT,
+    risk: 'final',
+    body: move,
+    returns: orderView,
+    status: 200,
+  })
   move(
     @CurrentStaff() staff: Staff,
     @Param('id', ParseUUIDPipe) id: string,

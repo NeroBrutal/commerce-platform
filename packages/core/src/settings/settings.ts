@@ -206,6 +206,7 @@ export class SettingsController {
     summary: "An app's settings in this store, and what each one is. Secrets only say whether they are set",
     // The app's own permission, `store.edit` unless it names another, is checked in ModuleSettings.
     access: 'store-member',
+    risk: 'read',
     returns: settingsView,
   })
   read(@CurrentStaff() staff: Staff, @Param('id') id: string) {
@@ -216,6 +217,7 @@ export class SettingsController {
   @Endpoint({
     summary: "Change an app's settings. Only the settings named change; null takes one back to its default",
     access: 'store-member',
+    risk: 'change',
     body: z.record(z.string(), z.unknown()),
     returns: settingsView,
   })
