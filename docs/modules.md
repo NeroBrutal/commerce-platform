@@ -119,6 +119,16 @@ const { redirectUrl } = await pay!.start({ reference: '1042', amount, returnUrl,
 `use` gives the store's switched-on services of that kind that are set up and work there, in the store's order, each
 with its settings already in place. `modules/test-services` has one of each kind, to copy from.
 
+### A store's own services
+
+Some services are not one company but a form a store fills in: its own delivery prices, cash on delivery. A module
+offers these as `templates`, written exactly like a service. A store adds one under **Services → Add your own**, as
+many times as it needs, each with its own name and settings; it can rename and remove them, and they work everywhere
+a service does. `modules/own-services` has two: `delivery-prices` and `pay-offline`.
+
+Settings can be a `list` of rows, each with `columns` of the simple kinds (text, number, money, yes-no, choice and
+`country`), such as prices by country, city and weight.
+
 ## Working with other modules
 
 - List a module in `requires`, then import from its `public.ts`. Nothing else in its folder is yours.

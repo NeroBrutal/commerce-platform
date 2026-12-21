@@ -50,6 +50,12 @@ export interface ModuleDefinition {
   settings?: { fields: SettingField[]; permission?: string };
   /** Outside services this module brings: payment gateways, couriers, message services (see connectors/contracts.ts). */
   connectors?: Connector[];
+  /**
+   * Services a store makes for itself from a form, as many as it needs, each under its own name: "Our own drivers",
+   * "Cash on delivery". Each is a service like those above; its `id` and `name` are the template's, and a store's
+   * own copy gets an id and name of its own.
+   */
+  templates?: Connector[];
   controllers?: Type[];
   providers?: Provider[];
   subscriptions?: Subscription[];

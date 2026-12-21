@@ -14,6 +14,7 @@ export class ModuleCatalog {
   private readonly byId: Map<string, ModuleDefinition>;
   private readonly byController = new Map<unknown, ModuleDefinition>();
   private readonly connectorsById = new Map<string, { connector: Connector; module: ModuleDefinition }>();
+  private readonly templatesById = new Map<string, { template: Connector; module: ModuleDefinition }>();
 
   constructor(modules: readonly ModuleDefinition[]) {
     this.byId = new Map(modules.map((module) => [module.id, module]));
@@ -27,6 +28,7 @@ export class ModuleCatalog {
       for (const controller of module.controllers ?? []) this.byController.set(controller, module);
       if (module.settings) checkFields(`module "${module.id}"`, module.settings.fields);
       for (const connector of module.connectors ?? []) this.addConnector(connector, module);
+      for (const template of module.templates ?? []) this.addTemplate(template, module);
     }
   }
 
@@ -42,14 +44,36 @@ export class ModuleCatalog {
       .sort((a, b) => a.connector.name.en.localeCompare(b.connector.name.en));
   }
 
+  /** A template a store makes its own services from. */
+  template(id: string): { template: Connector; module: ModuleDefinition } | undefined {
+    return this.templatesById.get(id);
+  }
+
+  templatesOf(kind: ConnectorKind): { template: Connector; module: ModuleDefinition }[] {
+    return [...this.templatesById.values()].filter((each) => each.template.kind === kind);
+  }
+
   private addConnector(connector: Connector, module: ModuleDefinition): void {
-    const where = `Service "${connector.id}" of module "${module.id}"`;
-    if (!/^[a-z][a-z0-9-]{0,39}$/.test(connector.id)) throw new Error(`${where}: use lower-case letters and dashes`);
+    const where = this.checkService('Service', connector, module);
     if (this.connectorsById.has(connector.id)) throw new Error(`${where}: another module has a service with this id`);
+    this.connectorsById.set(connector.id, { connector, module });
+  }
+
+  private addTemplate(template: Connector, module: ModuleDefinition): void {
+    const where = this.checkService('Template', template, module);
+    if (this.templatesById.has(template.id)) throw new Error(`${where}: another module has a template with this id`);
+    this.templatesById.set(template.id, { template, module });
+  }
+
+  private checkService(what: string, connector: Connector, module: ModuleDefinition): string {
+    const where = `${what} "${connector.id}" of module "${module.id}"`;
+    if (!/^[a-z][a-z0-9-]{0,39}$/.test(connector.id)) throw new Error(`${where}: use lower-case letters and dashes`);
+    // A store's own services are called own-<id>.
+    if (connector.id.startsWith('own-')) throw new Error(`${where}: ids starting with own- are taken`);
     if (!CONNECTOR_KINDS.includes(connector.kind))
       throw new Error(`${where}: "${connector.kind as string}" is no kind`);
     checkFields(where, connector.settings ?? []);
-    this.connectorsById.set(connector.id, { connector, module });
+    return where;
   }
 
   get(id: string): ModuleDefinition | undefined {

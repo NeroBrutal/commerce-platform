@@ -17,27 +17,39 @@ interface FieldBase {
  * against them, and an agent can read them: nobody writes a settings screen by hand.
  */
 export type SettingField =
+  | SimpleField
+  /** A key or password: stored encrypted, never sent back, only "set" or "not set". */
+  | (FieldBase & { kind: 'secret' })
+  /** Rows the store adds, such as delivery prices by country: each row has the `columns`. */
+  | (FieldBase & { kind: 'list'; columns: SimpleField[]; maxRows?: number });
+
+/** The kinds that also work as a column of a list. */
+export type SimpleField =
   | (FieldBase & { kind: 'text'; default?: string; max?: number; multiline?: boolean })
   | (FieldBase & { kind: 'number'; default?: number; min?: number; max?: number; whole?: boolean })
   /** An amount in the store's currency, as its smallest unit: 1500 is AED 15.00. */
   | (FieldBase & { kind: 'money'; default?: number })
   | (FieldBase & { kind: 'yes-no'; default?: boolean })
   | (FieldBase & { kind: 'choice'; options: { value: string; label: Text }[]; default?: string })
-  /** A key or password: stored encrypted, never sent back, only "set" or "not set". */
-  | (FieldBase & { kind: 'secret' });
+  /** Two letters, such as AE. */
+  | (FieldBase & { kind: 'country'; default?: string });
 
-export const FIELD_KINDS = ['text', 'number', 'money', 'yes-no', 'choice', 'secret'] as const;
-export type SettingValue = string | number | boolean;
+export const FIELD_KINDS = ['text', 'number', 'money', 'yes-no', 'choice', 'country', 'secret', 'list'] as const;
+export type Cell = string | number | boolean;
+/** One row of a list. A cell left empty has no entry. */
+export type SettingRow = Record<string, Cell>;
+export type SettingValue = Cell | SettingRow[];
 /** Saved values, with the defaults filled in. A field with neither has no entry. */
 export type SettingValues = Readonly<Record<string, SettingValue>>;
 
 const TEXT_MAX = 500;
 const SECRET_MAX = 4000;
 const MONEY_MAX = 1e13;
+const ROWS_MAX = 200;
 
 /** Stops the platform at start when a declaration is wrong, naming where. */
 export function checkFields(owner: string, fields: readonly SettingField[]): void {
-  const fail = (message: string) => {
+  const fail = (message: string): never => {
     throw new Error(`Settings of ${owner}: ${message}`);
   };
   const keys = new Set<string>();
@@ -47,6 +59,12 @@ export function checkFields(owner: string, fields: readonly SettingField[]): voi
     keys.add(field.key);
     for (const text of [field.label, field.hint].filter((each) => each !== undefined)) {
       if (!text.en || !text.ar) fail(`"${field.key}" needs its texts in English and Arabic`);
+    }
+    if (field.kind === 'list') {
+      if (field.columns.length === 0) fail(`"${field.key}" has no columns`);
+      const inside = field.columns.find((column) => !SIMPLE_KINDS.includes(column.kind));
+      if (inside) fail(`"${field.key}" cannot have a ${inside.kind} column`);
+      checkFields(`${owner}, list "${field.key}"`, field.columns);
     }
     if (field.kind === 'choice') {
       if (field.options.length === 0) fail(`"${field.key}" has no options`);
@@ -60,9 +78,35 @@ export function checkFields(owner: string, fields: readonly SettingField[]): voi
   }
 }
 
+const SIMPLE_KINDS: readonly string[] = ['text', 'number', 'money', 'yes-no', 'choice', 'country'];
+
 /** What one field accepts when it is saved. */
 function valueSchema(field: SettingField): z.ZodType<SettingValue> {
   switch (field.kind) {
+    case 'country':
+      return z.string('Choose a country').regex(/^[A-Z]{2}$/, 'Choose a country');
+    case 'list':
+      return (
+        z
+          .array(
+            z.strictObject(
+              Object.fromEntries(
+                field.columns.map((column) => {
+                  const cell = valueSchema(column);
+                  return [column.key, column.required ? required(cell) : cell.optional()];
+                }),
+              ),
+            ),
+            'Use a list',
+          )
+          .max(field.maxRows ?? ROWS_MAX, `Use at most ${field.maxRows ?? ROWS_MAX} rows`)
+          // An empty cell is no value at all.
+          .transform((rows) =>
+            rows.map((row) =>
+              Object.fromEntries(Object.entries(row).filter(([, cell]) => cell !== '' && cell != null)),
+            ),
+          ) as unknown as z.ZodType<SettingValue>
+      );
     case 'text': {
       const max = field.max ?? TEXT_MAX;
       return z.string('Use text').trim().max(max, `Use at most ${max} characters`);
@@ -89,6 +133,10 @@ function valueSchema(field: SettingField): z.ZodType<SettingValue> {
   }
 }
 
+/** A required cell: an empty text does not count. */
+const required = (cell: z.ZodType<SettingValue>) =>
+  cell.refine((value) => value !== '', 'Fill this in') as z.ZodType<SettingValue>;
+
 /**
  * A change: only the keys it names change. `null`, or an empty text, takes a value away, so the default shows again;
  * a secret left out keeps the saved one.
@@ -107,7 +155,7 @@ export function readChange(fields: readonly SettingField[], input: unknown): Set
   if (result.success) return result.data as SettingChange;
   const wrong: Record<string, string> = {};
   for (const issue of result.error.issues) {
-    const key = issue.code === 'unrecognized_keys' ? issue.keys[0] : issue.path.join('.');
+    const key = (issue.code === 'unrecognized_keys' ? [...issue.path, issue.keys[0]] : issue.path).join('.');
     wrong[key || 'input'] ??= issue.code === 'unrecognized_keys' ? 'There is no such setting' : issue.message;
   }
   throw invalid(wrong);
@@ -118,7 +166,7 @@ export function applyChange(saved: Record<string, SettingValue>, change: Setting
   const next = { ...saved };
   for (const [key, value] of Object.entries(change)) {
     if (value === undefined) continue;
-    if (value === null || value === '') delete next[key];
+    if (value === null || value === '' || (Array.isArray(value) && value.length === 0)) delete next[key];
     else next[key] = value;
   }
   return next;
@@ -142,9 +190,10 @@ export function missing(fields: readonly SettingField[], values: SettingValues):
 // What the API sends about settings, for the dashboard and agents. -------------------------------------------------------
 
 const text = z.object({ en: z.string(), ar: z.string() });
-const value = z.union([z.string(), z.number(), z.boolean()]);
+const cell = z.union([z.string(), z.number(), z.boolean()]);
+const value = z.union([cell, z.array(z.record(z.string(), cell))]);
 
-export const fieldView = z.object({
+const simpleFieldView = z.object({
   key: z.string(),
   kind: z.enum(FIELD_KINDS),
   label: text,
@@ -156,6 +205,10 @@ export const fieldView = z.object({
   whole: z.boolean().optional(),
   multiline: z.boolean().optional(),
   options: z.array(z.object({ value: z.string(), label: text })).optional(),
+});
+export const fieldView = simpleFieldView.extend({
+  columns: z.array(simpleFieldView).optional(),
+  maxRows: z.number().optional(),
 });
 
 /** Secrets are never in `values`: `secrets` says which are set. */

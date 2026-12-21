@@ -65,7 +65,8 @@ export class SettingsStore {
     owner: string,
     fields: readonly SettingField[],
     change: SettingChange,
-    record: { action: string; subject: string },
+    /** Null when the caller records the change itself. */
+    record: { action: string; subject: string } | null,
   ): Promise<void> {
     const [row] = await tx.select().from(settings).where(eq(settings.owner, owner)).for('update');
     const before = { values: row?.values ?? {}, secrets: row?.secrets ?? {} };
@@ -84,8 +85,12 @@ export class SettingsStore {
       if (isSecret(field)) {
         if (secretChange[field.key] === null && before.secrets[field.key]) details[field.key] = 'removed';
         else if (typeof secretChange[field.key] === 'string') details[field.key] = 'changed';
-      } else if (before.values[field.key] !== values[field.key]) {
-        details[field.key] = { from: before.values[field.key] ?? null, to: values[field.key] ?? null };
+      } else if (JSON.stringify(before.values[field.key]) !== JSON.stringify(values[field.key])) {
+        // A list can be long: the log says it changed, and how many rows it has now.
+        details[field.key] =
+          field.kind === 'list'
+            ? { rows: (values[field.key] as unknown[] | undefined)?.length ?? 0 }
+            : { from: before.values[field.key] ?? null, to: values[field.key] ?? null };
       }
     }
     if (Object.keys(details).length === 0) return;
@@ -96,7 +101,7 @@ export class SettingsStore {
         target: [settings.storeId, settings.owner],
         set: { values, secrets, updatedAt: new Date() },
       });
-    await audit(tx, by, { storeId: tx.storeId, ...record, details });
+    if (record) await audit(tx, by, { storeId: tx.storeId, ...record, details });
   }
 
   /** Defaults filled in, or a message on each required setting that has no value. */
@@ -105,6 +110,11 @@ export class SettingsStore {
     const empty = missing(fields, all);
     if (empty.length > 0) throw invalid(Object.fromEntries(empty.map((key) => [key, 'Fill this in'])));
     return all;
+  }
+
+  /** Forgets everything saved for an owner, such as a service the store removed. */
+  async remove(tx: StoreTx, owner: string): Promise<void> {
+    await tx.delete(settings).where(eq(settings.owner, owner));
   }
 
   private open(storeId: string, owner: string, fields: readonly SettingField[], locked: Record<string, string>) {

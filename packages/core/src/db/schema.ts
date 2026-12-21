@@ -14,6 +14,7 @@ import {
   unique,
   uuid,
 } from 'drizzle-orm/pg-core';
+import type { SettingValue } from '../settings/fields.js';
 
 /** A text per language, such as { en: 'Candle', ar: 'شمعة' }. */
 export type Translated = Record<string, string>;
@@ -172,7 +173,7 @@ export const settings = pgTable(
   {
     storeId: storeId(),
     owner: text().notNull(),
-    values: jsonb().$type<Record<string, string | number | boolean>>().notNull().default({}),
+    values: jsonb().$type<Record<string, SettingValue>>().notNull().default({}),
     /** Each secret's key, and its locked value. */
     secrets: jsonb().$type<Record<string, string>>().notNull().default({}),
     updatedAt: createdAt(),
@@ -193,4 +194,19 @@ export const storeConnectors = pgTable(
     changedAt: createdAt(),
   },
   (t) => [primaryKey({ columns: [t.storeId, t.connector] }), index().on(t.storeId, t.kind)],
+);
+
+/** Services a store made for itself from a module's template, such as its own delivery prices. */
+export const ownConnectors = pgTable(
+  'own_connectors',
+  {
+    id: id(),
+    storeId: storeId(),
+    /** The template's id. */
+    template: text().notNull(),
+    kind: text().notNull(),
+    name: jsonb().$type<Record<'en' | 'ar', string>>().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index().on(t.storeId, t.kind)],
 );

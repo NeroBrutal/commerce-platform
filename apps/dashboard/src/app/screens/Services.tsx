@@ -5,19 +5,22 @@ import {
   Choices,
   Dialog,
   Empty,
+  Field,
+  Form,
   Link,
   Page,
   Panel,
   Ready,
+  Select,
   Switch,
   useApi,
   useDashboard,
   type ApiError,
   type Text,
 } from '@commerce/ui';
-import { ArrowDown, ArrowUp } from 'lucide-react';
+import { ArrowDown, ArrowUp, Plus } from 'lucide-react';
 import { useState } from 'react';
-import { SettingsForm, type SettingsView } from './SettingsForm.js';
+import { SettingsForm, type SettingField, type SettingsView } from './SettingsForm.js';
 
 const KINDS = ['payment', 'courier', 'messaging'] as const;
 type Kind = (typeof KINDS)[number];
@@ -29,10 +32,21 @@ interface Service {
   name: Text;
   summary: Text;
   test: boolean;
+  own: boolean;
   enabled: boolean;
   ready: boolean;
   settings: SettingsView;
 }
+
+/** What a store can make its own services from. */
+interface Template {
+  id: string;
+  name: Text;
+  summary: Text;
+  fields: SettingField[];
+}
+
+type Name = { en: string; ar: string };
 
 const text = {
   title: { en: 'Services', ar: 'الخدمات' },
@@ -63,6 +77,27 @@ const text = {
   off: { en: 'is off', ar: 'متوقفة الآن' },
   up: { en: 'Move up', ar: 'نقل للأعلى' },
   down: { en: 'Move down', ar: 'نقل للأسفل' },
+  addOwn: { en: 'Add your own', ar: 'إضافة خدمتك' },
+  addAndOn: { en: 'Add and switch on', ar: 'إضافة وتشغيل' },
+  added: { en: 'added and switched on', ar: 'أُضيفت وتعمل الآن' },
+  noneOwn: {
+    en: 'Add your own, such as your delivery prices or cash on delivery, or switch on an app that brings one.',
+    ar: 'أضف خدمتك، مثل أسعار التوصيل أو الدفع عند الاستلام، أو شغّل تطبيقاً يوفّر خدمة.',
+  },
+  yours: { en: 'Yours', ar: 'خاصة بك' },
+  startFrom: { en: 'Kind', ar: 'النوع' },
+  nameEn: { en: 'Name (English)', ar: 'الاسم (بالإنجليزية)' },
+  nameAr: { en: 'Name (Arabic)', ar: 'الاسم (بالعربية)' },
+  nameHint: {
+    en: 'What staff and customers see, such as Cash on delivery.',
+    ar: 'ما يراه الفريق والعملاء، مثل الدفع عند الاستلام.',
+  },
+  remove: { en: 'Remove', ar: 'إزالة' },
+  removeNote: {
+    en: 'It stops being offered at once, and its settings are deleted.',
+    ar: 'يتوقف عرضها فوراً وتُحذف إعداداتها.',
+  },
+  removed: { en: 'Service removed', ar: 'تمت إزالة الخدمة' },
 } satisfies Record<string, Text>;
 
 export function Services() {
@@ -70,8 +105,48 @@ export function Services() {
   const asked = query.get('kind');
   const kind: Kind = KINDS.find((each) => each === asked) ?? 'payment';
   const services = useApi<Service[]>(at(`/connectors?kind=${kind}`));
+  const templates = useApi<Template[]>(at(`/connectors/templates?kind=${kind}`));
   const [busy, setBusy] = useState(false);
-  const [setting, setSetting] = useState<{ service: Service; thenOn: boolean }>();
+  const [setting, setSetting] = useState<{ service: Service; thenOn: boolean; name: Name }>();
+  const [adding, setAdding] = useState<{ template: Template; name: Name }>();
+  const [removing, setRemoving] = useState<Service>();
+  const offered = templates.data ?? [];
+  const setUp = (service: Service, thenOn: boolean) => setSetting({ service, thenOn, name: { ...service.name } });
+  const addOwn = offered[0] ? (
+    <Button look="main" onClick={() => setAdding({ template: offered[0]!, name: { en: '', ar: '' } })}>
+      <Plus aria-hidden size={16} />
+      {say(text.addOwn)}
+    </Button>
+  ) : null;
+
+  /** The name of a service the store makes, in both languages. */
+  const nameFields = (name: Name, onChange: (name: Name) => void, errors: Record<string, string>) => (
+    <>
+      <Field label={say(text.nameEn)} hint={say(text.nameHint)} error={errors['name.en'] ?? errors['name']}>
+        {(props) => (
+          <input
+            {...props}
+            dir="ltr"
+            maxLength={60}
+            value={name.en}
+            onChange={(event) => onChange({ ...name, en: event.target.value })}
+          />
+        )}
+      </Field>
+      <Field label={say(text.nameAr)} error={errors['name.ar']}>
+        {(props) => (
+          <input
+            {...props}
+            dir="rtl"
+            lang="ar"
+            maxLength={60}
+            value={name.ar}
+            onChange={(event) => onChange({ ...name, ar: event.target.value })}
+          />
+        )}
+      </Field>
+    </>
+  );
 
   const run = async (work: () => Promise<void>) => {
     setBusy(true);
@@ -101,8 +176,9 @@ export function Services() {
       <div>
         <strong>{say(service.name)}</strong>
         <p className="soft">{say(service.summary)}</p>
-        {service.test || !service.ready ? (
+        {service.test || service.own || !service.ready ? (
           <p className="badges">
+            {service.own ? <Badge>{say(text.yours)}</Badge> : null}
             {service.test ? <Badge>{say(text.test)}</Badge> : null}
             {service.ready ? null : <Badge tone="waiting">{say(text.needsSetup)}</Badge>}
           </p>
@@ -132,8 +208,13 @@ export function Services() {
           </>
         ) : null}
         {service.settings.fields.length > 0 ? (
-          <Button look="quiet" onClick={() => setSetting({ service, thenOn: false })}>
+          <Button look="quiet" onClick={() => setUp(service, false)}>
             {say(text.setUp)}
+          </Button>
+        ) : null}
+        {service.own ? (
+          <Button look="quiet" onClick={() => setRemoving(service)}>
+            {say(text.remove)}
           </Button>
         ) : null}
       </div>
@@ -141,13 +222,13 @@ export function Services() {
         label={say(service.name)}
         on={service.enabled}
         disabled={busy}
-        onChange={(on) => (on && !service.ready ? setSetting({ service, thenOn: true }) : void switchTo(service, on))}
+        onChange={(on) => (on && !service.ready ? setUp(service, true) : void switchTo(service, on))}
       />
     </li>
   );
 
   return (
-    <Page title={say(text.title)} note={say(text.note)}>
+    <Page title={say(text.title)} note={say(text.note)} actions={addOwn}>
       <div className="stack">
         <Choices
           label={say(text.kind)}
@@ -165,12 +246,14 @@ export function Services() {
                   <Empty
                     title={say(text.none)}
                     action={
-                      <Link to="/apps" className="button button-plain">
-                        {say(text.apps)}
-                      </Link>
+                      addOwn ?? (
+                        <Link to="/apps" className="button button-plain">
+                          {say(text.apps)}
+                        </Link>
+                      )
                     }
                   >
-                    {say(text.noneNote)}
+                    {say(addOwn ? text.noneOwn : text.noneNote)}
                   </Empty>
                 </Panel>
               );
@@ -205,8 +288,14 @@ export function Services() {
             view={setting.service.settings}
             saveLabel={say(setting.thenOn ? text.saveAndOn : text.save)}
             onCancel={() => setSetting(undefined)}
+            {...(setting.service.own
+              ? { extra: (errors) => nameFields(setting.name, (name) => setSetting({ ...setting, name }), errors) }
+              : {})}
             save={async (change) => {
-              const { service, thenOn } = setting;
+              const { service, thenOn, name } = setting;
+              if (service.own && (name.en !== service.name.en || name.ar !== service.name.ar)) {
+                await api('PUT', at(`/connectors/${service.id}`), { name });
+              }
               await api('PUT', at(`/connectors/${service.id}/settings`), change);
               if (thenOn) await api('PUT', at(`/connectors/${service.id}`), { enabled: true });
               notify(thenOn ? `${say(service.name)} ${say(text.on)}` : say(text.saved));
@@ -214,6 +303,71 @@ export function Services() {
               services.reload();
             }}
           />
+        </Dialog>
+      ) : null}
+      {adding ? (
+        <Dialog title={say(text.addOwn)} onClose={() => setAdding(undefined)}>
+          <SettingsForm
+            // A new form for each template: what was typed for another does not carry over.
+            key={adding.template.id}
+            view={{ fields: adding.template.fields, values: {}, secrets: {} }}
+            saveLabel={say(text.addAndOn)}
+            onCancel={() => setAdding(undefined)}
+            extra={(errors) => (
+              <>
+                {offered.length > 1 ? (
+                  <Field label={say(text.startFrom)} hint={say(adding.template.summary)}>
+                    {(props) => (
+                      <Select
+                        {...props}
+                        value={adding.template.id}
+                        onChange={(event) =>
+                          setAdding({ ...adding, template: offered.find((each) => each.id === event.target.value)! })
+                        }
+                      >
+                        {offered.map((template) => (
+                          <option key={template.id} value={template.id}>
+                            {say(template.name)}
+                          </option>
+                        ))}
+                      </Select>
+                    )}
+                  </Field>
+                ) : (
+                  <p className="soft">{say(adding.template.summary)}</p>
+                )}
+                {nameFields(adding.name, (name) => setAdding({ ...adding, name }), errors)}
+              </>
+            )}
+            save={async (change) => {
+              const made = await api<Service>('POST', at('/connectors'), {
+                template: adding.template.id,
+                name: adding.name,
+                settings: change,
+              });
+              await api('PUT', at(`/connectors/${made.id}`), { enabled: true });
+              notify(`${say(made.name)} ${say(text.added)}`);
+              setAdding(undefined);
+              services.reload();
+            }}
+          />
+        </Dialog>
+      ) : null}
+      {removing ? (
+        <Dialog title={`${say(text.remove)}: ${say(removing.name)}`} onClose={() => setRemoving(undefined)}>
+          <Form
+            look="danger"
+            saveLabel={say(text.remove)}
+            onCancel={() => setRemoving(undefined)}
+            save={async () => {
+              await api('DELETE', at(`/connectors/${removing.id}`));
+              notify(say(text.removed));
+              setRemoving(undefined);
+              services.reload();
+            }}
+          >
+            {() => <p>{say(text.removeNote)}</p>}
+          </Form>
         </Dialog>
       ) : null}
     </Page>

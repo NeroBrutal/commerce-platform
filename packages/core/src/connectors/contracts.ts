@@ -30,6 +30,15 @@ interface ConnectorBase<K extends ConnectorKind> {
   test?: boolean;
   /** Tries the settings before they are saved, and throws `invalid({ key: … })` when the service refuses them. */
   check?(settings: SettingValues): Promise<void>;
+  /** Whether it can be offered here, beyond `countries` and `currencies`: an order too large for cash, say. */
+  accepts?(settings: SettingValues, where: Where): boolean;
+}
+
+/** Where a service would be used: the customer's country, the currency, and the amount. */
+export interface Where {
+  country?: string;
+  currency?: string;
+  amount?: Money;
 }
 
 // Payments ----------------------------------------------------------------------------------------------------------
@@ -52,6 +61,8 @@ export interface PaymentStart {
  * answer comes back by the return address and, to be sure, by a signed webhook.
  */
 export interface PaymentConnector extends ConnectorBase<'payment'> {
+  /** What the customer is told when they choose it, such as bank details. For payments made outside the platform. */
+  instructions?(settings: SettingValues, language: 'en' | 'ar'): string;
   start(settings: SettingValues, payment: PaymentStart): Promise<{ id: string; redirectUrl: string }>;
   /** Where a payment stands now, asked of the service itself. */
   status(settings: SettingValues, id: string): Promise<PaymentState>;
@@ -94,10 +105,13 @@ export interface CourierRate {
   days?: { min: number; max: number };
 }
 
-/** A courier: what delivery costs, and where a parcel is. */
+/** A courier: what delivery costs, and where a parcel is. A courier without an API may only give a tracking link. */
 export interface CourierConnector extends ConnectorBase<'courier'> {
+  /** Empty when it does not deliver there. */
   rates(settings: SettingValues, shipment: Shipment): Promise<CourierRate[]>;
-  track(
+  /** The courier's own page for a parcel, for the customer. */
+  trackingLink?(settings: SettingValues, trackingNumber: string): string | null;
+  track?(
     settings: SettingValues,
     trackingNumber: string,
   ): Promise<{ state: ParcelState; events: { at: Date; state: ParcelState; place?: string }[] }>;

@@ -186,3 +186,81 @@ describe('outside services', () => {
     expect((await stranger('GET', `/stores/${demo}/connectors?kind=payment`)).status).toBe(404);
   });
 });
+
+describe("a store's own services", () => {
+  const cash = {
+    template: 'pay-offline',
+    name: { en: 'Cash on delivery', ar: '' },
+    settings: { instructionsEn: 'Pay the driver in cash.', countries: [{ country: 'AE' }], maxAmount: 100000 },
+  };
+
+  it('are offered as templates by the apps that are on', async () => {
+    const templates = (await admin('GET', `/stores/${demo}/connectors/templates?kind=courier`)).body;
+    expect(templates).toMatchObject([{ id: 'delivery-prices', app: 'own-services' }]);
+    expect(templates[0].fields[0]).toMatchObject({ key: 'rates', kind: 'list', columns: expect.any(Array) });
+  });
+
+  it('are made from a form, checked like any setting, and then work like any other service', async () => {
+    const wrong = await admin('POST', `/stores/${demo}/connectors`, {
+      template: 'delivery-prices',
+      name: { en: '', ar: '' },
+      settings: { rates: [{ country: 'AE' }], trackingLink: 'https://x.test/' },
+    });
+    expect(wrong.status).toBe(422);
+    expect(Object.keys(wrong.body.error.fields)).toContain('name.en');
+
+    const made = await admin('POST', `/stores/${demo}/connectors`, cash);
+    expect(made.status).toBe(201);
+    expect(made.body).toMatchObject({
+      own: true,
+      enabled: false,
+      ready: true,
+      name: { en: 'Cash on delivery', ar: 'Cash on delivery' },
+    });
+    expect(made.body.id).toMatch(/^own-/);
+    await admin('PUT', `/stores/${demo}/connectors/${made.body.id}`, { enabled: true });
+
+    const connectors = platform.app.get(Connectors);
+    const ids = async (where: object) =>
+      (await connectors.use(demo, 'payment', where)).map((each) => (each as { id: string }).id);
+    expect(await ids({ country: 'AE', amount: { amount: 8900, currency: 'AED' } })).toContain(made.body.id);
+    expect(await ids({ country: 'KW' })).not.toContain(made.body.id);
+    expect(await ids({ country: 'AE', amount: { amount: 900000, currency: 'AED' } })).not.toContain(made.body.id);
+    const offered = await connectors.use(demo, 'payment', { country: 'AE' });
+    const own = offered.find((each) => (each as { id: string }).id === made.body.id);
+    expect(own?.instructions?.('en')).toBe('Pay the driver in cash.');
+  });
+
+  it('can be renamed and removed by the store, unlike the ones apps bring', async () => {
+    const list = await admin('GET', `/stores/${demo}/connectors?kind=payment`);
+    const own = list.body.find((each: { own: boolean }) => each.own);
+    const renamed = await admin('PUT', `/stores/${demo}/connectors/${own.id}`, { name: { en: 'Cash', ar: 'نقداً' } });
+    expect(renamed.body.name).toEqual({ en: 'Cash', ar: 'نقداً' });
+    expect((await admin('PUT', `/stores/${demo}/connectors/test-card`, { name: { en: 'x', ar: 'x' } })).status).toBe(
+      409,
+    );
+    expect((await admin('DELETE', `/stores/${demo}/connectors/test-card`)).status).toBe(409);
+
+    expect((await admin('DELETE', `/stores/${demo}/connectors/${own.id}`)).status).toBe(204);
+    expect(
+      (await admin('GET', `/stores/${demo}/connectors?kind=payment`)).body.map((each: { id: string }) => each.id),
+    ).not.toContain(own.id);
+    const left = await platform.adminQuery(
+      `select count(*)::int as n from settings where owner = 'connector:${own.id}'`,
+    );
+    expect(left[0]!['n']).toBe(0);
+    const actions = (await admin('GET', `/stores/${demo}/activity`)).body.items.map(
+      (each: { action: string }) => each.action,
+    );
+    expect(actions).toEqual(expect.arrayContaining(['connector.added', 'connector.renamed', 'connector.removed']));
+  });
+
+  it('belong to their store only', async () => {
+    const mine = (await admin('POST', `/stores/${demo}/connectors`, cash)).body;
+    expect((await admin('PUT', `/stores/${other}/connectors/${mine.id}`, { enabled: true })).status).toBe(404);
+    expect((await admin('DELETE', `/stores/${other}/connectors/${mine.id}`)).status).toBe(404);
+    expect(
+      (await admin('GET', `/stores/${other}/connectors?kind=payment`)).body.map((each: { id: string }) => each.id),
+    ).not.toContain(mine.id);
+  });
+});

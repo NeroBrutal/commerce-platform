@@ -22,6 +22,9 @@ export const builtInRoles: Record<string, Text> = {
 export const activity: Record<string, Text> = {
   'app.switched_on': { en: 'switched on the app', ar: 'شغّل التطبيق' },
   'app.switched_off': { en: 'switched off the app', ar: 'أوقف التطبيق' },
+  'connector.added': { en: 'added the service', ar: 'أضاف الخدمة' },
+  'connector.removed': { en: 'removed the service', ar: 'أزال الخدمة' },
+  'connector.renamed': { en: 'renamed the service', ar: 'أعاد تسمية الخدمة' },
   'connector.reordered': { en: 'changed the order of the services', ar: 'غيّر ترتيب الخدمات' },
   'connector.settings_changed': { en: 'changed the settings of the service', ar: 'عدّل إعدادات الخدمة' },
   'connector.switched_off': { en: 'switched off the service', ar: 'أوقف الخدمة' },

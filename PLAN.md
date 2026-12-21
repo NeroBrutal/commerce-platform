@@ -202,6 +202,14 @@ folded, in English and Arabic.
       helper, plus `npm create` to start a new module with it. Never the core. Needs the product's name (0.2) first
 - [ ] 3.7 Modules loaded into the closed core: from a plugins folder at start, or from npm, each one checked
       against the kit's version before it loads
+- [x] 3.8 A store adds services of its own without code, from templates its apps bring: its own delivery prices by
+      country, city and weight with a tracking link, and its own ways to pay (cash on delivery, bank transfer, pay at
+      pickup), each as many times as it needs, under its own name
+- [ ] 3.9 A store connects any service that has an API without code: its address and key, and for each step the request
+      to send and where the answer is, tried with a Test button. Later an agent fills it in from the service's API
+      documentation (Phase 4). Calls to private network addresses are refused, with limits on time and size (S.6)
+- [ ] 3.10 A developer's service on their own server: it answers the platform's signed calls in the fixed shape of its
+      kind, and is registered with its address and secret, so it shows under Services like any other
 
 **Done when** a sample module is added by creating one folder, and no existing file changes.
 
