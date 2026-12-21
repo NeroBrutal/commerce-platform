@@ -134,6 +134,11 @@ Settings can be a `list` of rows, each with `columns` of the simple kinds (text,
 A developer can also offer a service without writing a module: their server answers the platform's signed calls, and a
 store connects it by its address. See [remote-services.md](remote-services.md).
 
+### A service with an API, without code
+
+Staff can connect any service that has an API themselves: for each step, the request to send and where the answer's
+values are, each tried with a Test button. See [api-services.md](api-services.md).
+
 ## Working with other modules
 
 - List a module in `requires`, then import from its `public.ts`. Nothing else in its folder is yours.

@@ -6,7 +6,7 @@ import { z } from 'zod';
 import type { Staff } from '../access/callers.js';
 import { audit } from '../audit/audit.js';
 import { Database, type StoreTx } from '../db/database.js';
-import { ownConnectors, storeConnectors } from '../db/schema.js';
+import { ownConnectors, storeConnectors, stores } from '../db/schema.js';
 import { AppError, conflict, invalid, notFound } from '../errors.js';
 import { CurrentStaff, Endpoint, Input } from '../http/endpoint.js';
 import { OutsideCalls } from '../http/outside-calls.js';
@@ -16,6 +16,19 @@ import { SecretBox } from '../secrets.js';
 import { fieldView, missing, readChange, settingsView, type SettingsView } from '../settings/fields.js';
 import { SettingsStore } from '../settings/settings.js';
 import { StoresService } from '../stores/stores.service.js';
+import {
+  apiConnector,
+  apiFields,
+  apiRecipe,
+  apiRecipeDraft,
+  runStep,
+  sampleChange,
+  sampleInput,
+  STEPS,
+  type ApiRecipe,
+  type StepName,
+  type StepTrace,
+} from './api-recipe.js';
 import {
   CONNECTOR_KINDS,
   withSettings,
@@ -55,6 +68,8 @@ export const connectorView = z.object({
   own: z.boolean(),
   /** A developer's service on its own server, called at this address. */
   remote: z.object({ url: z.string() }).nullable(),
+  /** A service with an API connected without code: its steps, to change them. No keys are in it. */
+  recipe: z.record(z.string(), z.unknown()).nullable(),
   countries: z.array(z.string()).nullable(),
   currencies: z.array(z.string()).nullable(),
   enabled: z.boolean(),
@@ -90,6 +105,33 @@ export const signingKeyView = z.object({
   /** Shown once: only the developer keeps it. */
   signingKey: z.string(),
 });
+export const newApiConnector = z.object({
+  name: ownName,
+  recipe: apiRecipe,
+  /** Its key, token or password: `apiKey`. */
+  settings: z.record(z.string(), z.unknown()).default({}),
+});
+const STEP_NAMES = ['rates', 'track', 'start', 'status', 'refund', 'send'] as const;
+export const stepTest = z.object({
+  /** The service being changed, whose saved key is used when none is given. Left out while adding one. */
+  id: z.string().max(60).optional(),
+  /** Only the step being tried needs to be there. */
+  recipe: apiRecipeDraft,
+  settings: z.record(z.string(), z.unknown()).default({}),
+  step: z.enum(STEP_NAMES),
+  sample: sampleChange,
+});
+export const stepTraceView = z.object({
+  request: z.object({
+    method: z.string(),
+    url: z.string(),
+    headers: z.record(z.string(), z.string()),
+    body: z.string().optional(),
+  }),
+  answer: z.object({ status: z.number(), body: z.string() }).optional(),
+  result: z.unknown().optional(),
+  problem: z.string().optional(),
+});
 const KIND_WORDS: Record<ConnectorKind, string> = { payment: 'payment', courier: 'delivery', messaging: 'message' };
 
 interface Found {
@@ -98,6 +140,7 @@ interface Found {
   module: ModuleDefinition | null;
   own: boolean;
   remote?: RemoteService;
+  recipe?: ApiRecipe;
 }
 
 const isReady = (connector: Connector, view: SettingsView) => {
@@ -273,6 +316,82 @@ export class Connectors {
     return { signingKey };
   }
 
+  /** Connects a service with an API, without code: its steps and its key. It starts switched off. */
+  async createApi(by: Staff, input: z.output<typeof newApiConnector>): Promise<ConnectorView> {
+    const { recipe } = input;
+    this.mustBePublic(recipe);
+    const fields = apiFields(recipe);
+    const change = readChange(fields, input.settings);
+    const name = bothLanguages(input.name);
+    const id = await this.db.inStore(by.storeId, async (tx) => {
+      const [row] = await tx
+        .insert(ownConnectors)
+        .values({ storeId: by.storeId, kind: recipe.kind, name, recipe })
+        .returning();
+      const made = `${OWN}${row!.id}`;
+      await this.settings.write(tx, by, owner(made), fields, change, null);
+      if (missing(fields, await this.settings.values(tx, owner(made), fields)).length > 0) {
+        throw invalid({ apiKey: 'Fill this in' });
+      }
+      await audit(tx, by, { storeId: by.storeId, action: 'connector.added', subject: name.en });
+      return made;
+    });
+    return this.one(by.storeId, id);
+  }
+
+  /** New steps for a service with an API. Its kind stays. */
+  async changeSteps(by: Staff, id: string, recipe: ApiRecipe): Promise<ConnectorView> {
+    this.mustBePublic(recipe);
+    await this.db.inStore(by.storeId, async (tx) => {
+      const found = await this.foundIn(tx, id);
+      if (!found.recipe) throw conflict('NOT_API_SERVICE', `${found.connector.name.en} is not connected by its API.`);
+      if (found.recipe.kind !== recipe.kind) throw invalid({ 'recipe.kind': 'The kind of a service stays as it is' });
+      await tx
+        .update(ownConnectors)
+        .set({ recipe })
+        .where(eq(ownConnectors.id, id.slice(OWN.length)));
+      if (JSON.stringify(found.recipe) !== JSON.stringify(recipe)) {
+        await audit(tx, by, {
+          storeId: by.storeId,
+          action: 'connector.steps_changed',
+          subject: found.connector.name.en,
+        });
+      }
+    });
+    return this.one(by.storeId, id);
+  }
+
+  /**
+   * Runs one step of a service with an API on made-up data in the store's country and currency, before or after it is
+   * saved, and gives back what was sent and read. It is a real call: the service may really send or refund.
+   */
+  async testStep(by: Staff, input: z.output<typeof stepTest>): Promise<StepTrace> {
+    const { recipe, step } = input;
+    this.mustBePublic(recipe);
+    if (!(step in STEPS[recipe.kind])) throw invalid({ step: 'This kind of service has no such step' });
+    const fields = apiFields(recipe);
+    const change = readChange(fields, input.settings);
+    const { values, store } = await this.db.inStore(by.storeId, async (tx) => {
+      if (input.id) {
+        const found = await this.foundIn(tx, input.id);
+        if (!found.recipe) throw conflict('NOT_API_SERVICE', `${found.connector.name.en} is not connected by its API.`);
+      }
+      const values = await this.settings.preview(tx, owner(input.id ?? `${OWN}new`), fields, change);
+      const [store] = await tx
+        .select({ country: stores.country, currency: stores.currency })
+        .from(stores)
+        .where(eq(stores.id, tx.storeId));
+      return { values, store: store! };
+    });
+    if (missing(fields, values).length > 0) throw invalid({ apiKey: 'Fill this in' });
+    return runStep(this.outside, recipe, values, step as StepName, sampleInput(step, store, input.sample));
+  }
+
+  private mustBePublic(recipe: ApiRecipe): void {
+    const refused = this.outside.refuses(recipe.baseUrl);
+    if (refused) throw invalid({ 'recipe.baseUrl': refused });
+  }
+
   /** A new name, a switch on or off, or both. */
   async change(by: Staff, id: string, input: { enabled?: boolean; name?: { en: string; ar: string } }) {
     if (input.name) await this.rename(by, id, input.name);
@@ -394,7 +513,7 @@ export class Connectors {
       ...(await this.ownOf(tx, kind)),
     ];
     const views: (ConnectorView & { position: number })[] = [];
-    for (const { connector, module, own, remote } of all) {
+    for (const { connector, module, own, remote, recipe } of all) {
       if (module && !on.includes(module.id)) continue;
       const row = rows.find((each) => each.connector === connector.id);
       const settings = await this.settings.view(tx, owner(connector.id), connector.settings ?? []);
@@ -407,6 +526,7 @@ export class Connectors {
         test: connector.test ?? false,
         own,
         remote: remote ? { url: remote.url } : null,
+        recipe: recipe ?? null,
         countries: connector.countries ?? null,
         currencies: connector.currencies ?? null,
         enabled: row?.enabled ?? false,
@@ -440,6 +560,11 @@ export class Connectors {
           signingKey: this.box.open(row.signingKey, keyPlace(tx.storeId, row.id)),
         };
         return [{ connector: remoteConnector(remote, this.outside), module: null, own: true, remote }];
+      }
+      if (row.recipe) {
+        const recipe = row.recipe as ApiRecipe;
+        const connector = apiConnector({ id, name: row.name, recipe }, this.outside);
+        return [{ connector, module: null, own: true, recipe }];
       }
       const found = row.template ? this.modules.template(row.template) : undefined;
       if (!found) return [];
@@ -538,6 +663,41 @@ export class ConnectorsController {
   })
   connect(@CurrentStaff() staff: Staff, @Input('body') input: z.output<typeof newRemoteConnector>) {
     return this.connectors.connect(staff, input);
+  }
+
+  @Post('api')
+  @Endpoint({
+    summary: 'Connect a service with an API without code: for each step, the request to send and where the answer is',
+    access: EDIT,
+    body: newApiConnector,
+    returns: connectorView,
+    status: 201,
+  })
+  createApi(@CurrentStaff() staff: Staff, @Input('body') input: z.output<typeof newApiConnector>) {
+    return this.connectors.createApi(staff, input);
+  }
+
+  @Post('test-step')
+  @Endpoint({
+    summary:
+      'Try one step of a service with an API on made-up data, and see what was sent and read. It is a real call to the service',
+    access: EDIT,
+    body: stepTest,
+    returns: stepTraceView,
+  })
+  testStep(@CurrentStaff() staff: Staff, @Input('body') input: z.output<typeof stepTest>) {
+    return this.connectors.testStep(staff, input);
+  }
+
+  @Put(':id/steps')
+  @Endpoint({
+    summary: 'Change the steps of a service with an API',
+    access: EDIT,
+    body: z.object({ recipe: apiRecipe }),
+    returns: connectorView,
+  })
+  changeSteps(@CurrentStaff() staff: Staff, @Param('id') id: string, @Input('body') input: { recipe: ApiRecipe }) {
+    return this.connectors.changeSteps(staff, id, input.recipe);
   }
 
   @Post(':id/check')

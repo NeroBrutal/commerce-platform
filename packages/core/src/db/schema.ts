@@ -211,13 +211,16 @@ export const ownConnectors = pgTable(
     manifest: jsonb().$type<Record<string, unknown>>(),
     /** Locked with SecretBox. */
     signingKey: text(),
+    /** A service with an API, connected without code: its steps (connectors/api-recipe.ts). */
+    recipe: jsonb().$type<Record<string, unknown>>(),
     createdAt: createdAt(),
   },
   (t) => [
     index().on(t.storeId, t.kind),
+    // Exactly one way: a template, a developer's own server, or an API's steps.
     check(
-      'own_connectors_template_or_address',
-      sql`(${t.template} is null) = (${t.url} is not null) and (${t.url} is null) = (${t.manifest} is null) and (${t.url} is null) = (${t.signingKey} is null)`,
+      'own_connectors_one_way',
+      sql`num_nonnulls(${t.template}, ${t.url}, ${t.recipe}) = 1 and (${t.url} is null) = (${t.manifest} is null) and (${t.url} is null) = (${t.signingKey} is null)`,
     ),
   ],
 );

@@ -20,12 +20,13 @@ import {
 } from '@commerce/ui';
 import { ArrowDown, ArrowUp, Copy, Plus } from 'lucide-react';
 import { useState } from 'react';
+import { ApiServiceForm } from './ApiServiceForm.js';
 import { SettingsForm, type SettingField, type SettingsView } from './SettingsForm.js';
 
 const KINDS = ['payment', 'courier', 'messaging'] as const;
-type Kind = (typeof KINDS)[number];
+export type Kind = (typeof KINDS)[number];
 
-interface Service {
+export interface Service {
   id: string;
   kind: Kind;
   app: string | null;
@@ -35,6 +36,8 @@ interface Service {
   own: boolean;
   /** A developer's service on its own server. */
   remote: { url: string } | null;
+  /** A service with an API, connected without code: its steps. */
+  recipe: Record<string, unknown> | null;
   enabled: boolean;
   ready: boolean;
   settings: SettingsView;
@@ -51,6 +54,8 @@ interface Template {
 type Name = { en: string; ar: string };
 /** In the add form, beside the templates: a service on its own server, connected by its address. */
 const ADDRESS = 'address';
+/** Beside them: a service with an API, connected without code. */
+const API = 'api';
 
 const text = {
   title: { en: 'Services', ar: 'الخدمات' },
@@ -104,6 +109,11 @@ const text = {
   },
   removed: { en: 'Service removed', ar: 'تمت إزالة الخدمة' },
   byAddress: { en: 'A service on its own server', ar: 'خدمة على خادمها الخاص' },
+  byApi: { en: 'A service with an API', ar: 'خدمة لها واجهة برمجية' },
+  apiSummary: {
+    en: 'Any service that has an API, connected without code: for each step, the request and where the answer is.',
+    ar: 'أي خدمة لها واجهة برمجية، تُربط دون برمجة: لكل خطوة الطلب ومكان الرد.',
+  },
   addressSummary: {
     en: 'A developer’s service, connected by its address. It says what it is and what to fill in.',
     ar: 'خدمة من مطوّر تُربط بعنوانها، وتُعرّف بنفسها وبما يلزم تعبئته.',
@@ -149,11 +159,14 @@ export function Services() {
   const [adding, setAdding] = useState<{ from: string; name: Name; url: string }>();
   const [removing, setRemoving] = useState<Service>();
   const [renewing, setRenewing] = useState<Service>();
+  /** A service with an API being changed; `thenOn` switches it on once saved. */
+  const [editingApi, setEditingApi] = useState<{ service: Service; thenOn: boolean }>();
   /** A signing key just made: shown once. */
   const [shown, setShown] = useState<{ service: Service; signingKey: string }>();
   const offered = templates.data ?? [];
   const template = offered.find((each) => each.id === adding?.from);
-  const setUp = (service: Service, thenOn: boolean) => setSetting({ service, thenOn, name: { ...service.name } });
+  const setUp = (service: Service, thenOn: boolean) =>
+    service.recipe ? setEditingApi({ service, thenOn }) : setSetting({ service, thenOn, name: { ...service.name } });
   const addOwn = (
     <Button
       look="main"
@@ -166,8 +179,10 @@ export function Services() {
 
   /** What to add: one of the templates, or a service on its own server. */
   const fromField = (current: { from: string; name: Name; url: string }) => {
-    const summary = say(offered.find((each) => each.id === current.from)?.summary ?? text.addressSummary);
-    if (offered.length === 0) return <p className="soft">{summary}</p>;
+    const summary = say(
+      offered.find((each) => each.id === current.from)?.summary ??
+        (current.from === API ? text.apiSummary : text.addressSummary),
+    );
     return (
       <Field label={say(text.startFrom)} hint={summary}>
         {(props) => (
@@ -181,6 +196,7 @@ export function Services() {
                 {say(each.name)}
               </option>
             ))}
+            <option value={API}>{say(text.byApi)}</option>
             <option value={ADDRESS}>{say(text.byAddress)}</option>
           </Select>
         )}
@@ -312,7 +328,7 @@ export function Services() {
             </Button>
           </>
         ) : null}
-        {service.settings.fields.length > 0 || service.remote ? (
+        {service.settings.fields.length > 0 || service.remote || service.recipe ? (
           <Button look="quiet" onClick={() => setUp(service, false)}>
             {say(text.setUp)}
           </Button>
@@ -446,7 +462,37 @@ export function Services() {
           />
         </Dialog>
       ) : null}
-      {adding && !template ? (
+      {adding?.from === API ? (
+        <Dialog title={say(text.addOwn)} onClose={() => setAdding(undefined)}>
+          <ApiServiceForm
+            kind={kind}
+            picker={fromField(adding)}
+            onCancel={() => setAdding(undefined)}
+            onSaved={async (made) => {
+              await api('PUT', at(`/connectors/${made.id}`), { enabled: true });
+              notify(`${say(made.name)} ${say(text.added)}`);
+              setAdding(undefined);
+              services.reload();
+            }}
+          />
+        </Dialog>
+      ) : null}
+      {editingApi ? (
+        <Dialog title={`${say(text.setUp)}: ${say(editingApi.service.name)}`} onClose={() => setEditingApi(undefined)}>
+          <ApiServiceForm
+            kind={kind}
+            service={editingApi.service}
+            onCancel={() => setEditingApi(undefined)}
+            onSaved={async (saved) => {
+              if (editingApi.thenOn) await api('PUT', at(`/connectors/${saved.id}`), { enabled: true });
+              notify(editingApi.thenOn ? `${say(saved.name)} ${say(text.on)}` : say(text.saved));
+              setEditingApi(undefined);
+              services.reload();
+            }}
+          />
+        </Dialog>
+      ) : null}
+      {adding?.from === ADDRESS ? (
         <Dialog title={say(text.addOwn)} onClose={() => setAdding(undefined)}>
           <Form
             key={ADDRESS}

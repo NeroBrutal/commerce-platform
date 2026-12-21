@@ -6,6 +6,7 @@ export * from './access/permissions.js';
 export * from './audit/audit.js';
 export * from './branding/branding.js';
 export * from './config.js';
+export * from './connectors/api-recipe.js';
 export * from './connectors/connectors.js';
 export * from './connectors/contracts.js';
 export * from './connectors/remote.js';

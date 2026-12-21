@@ -1,0 +1,3 @@
+ALTER TABLE "own_connectors" DROP CONSTRAINT "own_connectors_template_or_address";--> statement-breakpoint
+ALTER TABLE "own_connectors" ADD COLUMN "recipe" jsonb;--> statement-breakpoint
+ALTER TABLE "own_connectors" ADD CONSTRAINT "own_connectors_one_way" CHECK (num_nonnulls("own_connectors"."template", "own_connectors"."url", "own_connectors"."recipe") = 1 and ("own_connectors"."url" is null) = ("own_connectors"."manifest" is null) and ("own_connectors"."url" is null) = ("own_connectors"."signing_key" is null));

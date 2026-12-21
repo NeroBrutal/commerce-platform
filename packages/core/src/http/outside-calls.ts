@@ -60,7 +60,7 @@ export function isPublicAddress(address: string): boolean {
 }
 
 export interface OutsideRequest {
-  method: 'GET' | 'POST';
+  method: 'GET' | 'POST' | 'PUT';
   headers?: Record<string, string>;
   body?: string;
 }

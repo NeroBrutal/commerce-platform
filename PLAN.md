@@ -205,7 +205,7 @@ folded, in English and Arabic.
 - [x] 3.8 A store adds services of its own without code, from templates its apps bring: its own delivery prices by
       country, city and weight with a tracking link, and its own ways to pay (cash on delivery, bank transfer, pay at
       pickup), each as many times as it needs, under its own name
-- [ ] 3.9 A store connects any service that has an API without code: its address and key, and for each step the request
+- [x] 3.9 A store connects any service that has an API without code: its address and key, and for each step the request
       to send and where the answer is, tried with a Test button. Later an agent fills it in from the service's API
       documentation (Phase 4). Calls to private network addresses are refused, with limits on time and size (S.6)
 - [x] 3.10 A developer's service on their own server: it answers the platform's signed calls in the fixed shape of its
@@ -231,6 +231,8 @@ they become the API, the dashboard's actions and an agent's tools at the same ti
 - [ ] 4.7 Agents that run on their own: on a schedule or when something happens ("every morning, list orders not
       shipped"), with the same rules
 - [ ] 4.8 Guides and examples for connecting the common agents
+- [ ] 4.9 An agent fills in the steps of a service with an API (3.9) from the service's API documentation, tries each
+      step with the Test button, and leaves it for a person to check and save
 
 **Done when** an agent connected with one key answers questions and makes changes in every module, within its role,
 and every change shows in the audit log.

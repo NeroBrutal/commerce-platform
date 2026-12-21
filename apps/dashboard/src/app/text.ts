@@ -31,6 +31,7 @@ export const activity: Record<string, Text> = {
   'connector.settings_changed': { en: 'changed the settings of the service', ar: 'عدّل إعدادات الخدمة' },
   'connector.switched_off': { en: 'switched off the service', ar: 'أوقف الخدمة' },
   'connector.switched_on': { en: 'switched on the service', ar: 'شغّل الخدمة' },
+  'connector.steps_changed': { en: 'changed the steps of the service', ar: 'عدّل خطوات الخدمة' },
   'member.added': { en: 'added to the team', ar: 'أضاف إلى الفريق' },
   'member.removed': { en: 'removed from the team', ar: 'أزال من الفريق' },
   'member.role_changed': { en: 'changed the role of', ar: 'غيّر دور' },

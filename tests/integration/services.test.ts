@@ -417,3 +417,156 @@ describe("services on a developer's own server", () => {
     expect((await admin('POST', `/stores/${demo}/connectors/test-courier/key`)).status).toBe(409);
   });
 });
+
+describe('services with an API, connected without code', () => {
+  /** A courier's API: GET /rates with an X-Api-Key header. */
+  let api: Server;
+  let address: string;
+  let seenKey: string | undefined;
+  beforeAll(async () => {
+    api = createServer((request, response) => {
+      seenKey = request.headers['x-api-key'] as string | undefined;
+      if (seenKey !== 'live-key' && seenKey !== 'new-key') return void response.writeHead(401).end('{}');
+      const to = new URL(request.url!, 'http://here').searchParams.get('to');
+      response.end(JSON.stringify({ quotes: to === 'AE' ? [{ id: 'eco', title: 'Economy', amount: 12.5 }] : [] }));
+    });
+    await new Promise<void>((done) => api.listen(0, '127.0.0.1', done));
+    address = `http://127.0.0.1:${(api.address() as AddressInfo).port}`;
+  });
+  afterAll(() => api?.close());
+
+  const recipe = () => ({
+    kind: 'courier',
+    baseUrl: address,
+    auth: { type: 'header', header: 'X-Api-Key' },
+    steps: {
+      rates: {
+        method: 'GET',
+        path: '/rates?to={{to.country}}',
+        answer: { list: 'quotes', price: 'amount', wholeUnits: true, service: 'id', name: 'title' },
+      },
+    },
+  });
+
+  it('are refused until every needed step and the key are there', async () => {
+    const noSteps = await admin('POST', `/stores/${demo}/connectors/api`, {
+      name: { en: 'Quick', ar: '' },
+      recipe: { ...recipe(), steps: {} },
+    });
+    expect(noSteps.status).toBe(422);
+    expect(noSteps.body.error.fields).toEqual({ 'recipe.steps.rates': 'This step is needed' });
+    const noKey = await admin('POST', `/stores/${demo}/connectors/api`, {
+      name: { en: 'Quick', ar: '' },
+      recipe: recipe(),
+    });
+    expect(noKey.body.error.fields).toEqual({ apiKey: 'Fill this in' });
+    expect(
+      (await admin('GET', `/stores/${demo}/connectors?kind=courier`)).body.map(
+        (each: { name: { en: string } }) => each.name.en,
+      ),
+    ).not.toContain('Quick');
+  });
+
+  it('can be tried step by step before they are added, on made-up data in the store’s currency', async () => {
+    const wrongKey = await admin('POST', `/stores/${demo}/connectors/test-step`, {
+      recipe: recipe(),
+      settings: { apiKey: 'nope' },
+      step: 'rates',
+    });
+    expect(wrongKey.status).toBe(200);
+    expect(wrongKey.body).toMatchObject({ problem: 'It answered 401', answer: { status: 401 } });
+    expect(wrongKey.body.request.headers['x-api-key']).toBe('••••••');
+
+    const tried = await admin('POST', `/stores/${demo}/connectors/test-step`, {
+      recipe: recipe(),
+      settings: { apiKey: 'live-key' },
+      step: 'rates',
+      sample: { country: 'AE' },
+    });
+    expect(tried.body.problem).toBeUndefined();
+    expect(tried.body.request.url).toBe(`${address}/rates?to=AE`);
+    expect(tried.body.result).toEqual([
+      { service: 'eco', name: { en: 'Economy', ar: 'Economy' }, price: { amount: 1250, currency: 'AED' } },
+    ]);
+    expect(JSON.stringify(tried.body)).not.toContain('live-key');
+  });
+
+  it('then work like any other service, with the key kept and used', async () => {
+    const made = await admin('POST', `/stores/${demo}/connectors/api`, {
+      name: { en: 'Quick couriers', ar: '' },
+      recipe: recipe(),
+      settings: { apiKey: 'live-key' },
+    });
+    expect(made.status).toBe(201);
+    expect(made.body).toMatchObject({
+      own: true,
+      app: null,
+      ready: true,
+      enabled: false,
+      recipe: { kind: 'courier', baseUrl: address },
+      settings: { secrets: { apiKey: true } },
+    });
+    expect(JSON.stringify(made.body)).not.toContain('live-key');
+    const id = made.body.id as string;
+    await admin('PUT', `/stores/${demo}/connectors/${id}`, { enabled: true });
+
+    const connectors = platform.app.get(Connectors);
+    const quick = (await connectors.use(demo, 'courier')).find((each) => (each as { id: string }).id === id)!;
+    const shipment = {
+      from: { country: 'AE', city: 'Dubai', lines: ['W1'] },
+      to: { country: 'AE', city: 'Sharjah', lines: ['V2'] },
+      parcels: [{ weightGrams: 800 }],
+      value: { amount: 9000, currency: 'AED' },
+    };
+    expect(await quick.rates(shipment)).toMatchObject([{ service: 'eco', price: { amount: 1250 } }]);
+    expect(await quick.rates({ ...shipment, to: { ...shipment.to, country: 'GB' } })).toEqual([]);
+
+    // A test of the saved service uses its saved key when none is typed.
+    const saved = await admin('POST', `/stores/${demo}/connectors/test-step`, { id, recipe: recipe(), step: 'rates' });
+    expect(saved.body.problem).toBeUndefined();
+    expect(seenKey).toBe('live-key');
+
+    const changed = await admin('PUT', `/stores/${demo}/connectors/${id}/steps`, {
+      recipe: { ...recipe(), steps: { rates: { ...recipe().steps.rates, path: '/rates?to=AE' } } },
+    });
+    expect(changed.body.recipe.steps.rates.path).toBe('/rates?to=AE');
+    const kind = await admin('PUT', `/stores/${demo}/connectors/${id}/steps`, {
+      recipe: {
+        ...recipe(),
+        kind: 'messaging',
+        channel: 'sms',
+        steps: { send: { method: 'POST', path: '/s', answer: { id: 'id' } } },
+      },
+    });
+    expect(kind.body.error.fields).toEqual({ 'recipe.kind': 'The kind of a service stays as it is' });
+    await admin('PUT', `/stores/${demo}/connectors/${id}/settings`, { apiKey: 'new-key' });
+    const fresh = (await connectors.use(demo, 'courier')).find((each) => (each as { id: string }).id === id)!;
+    await fresh.rates(shipment);
+    expect(seenKey).toBe('new-key');
+
+    const actions = (await admin('GET', `/stores/${demo}/activity`)).body.items.map(
+      (each: { action: string }) => each.action,
+    );
+    expect(actions).toEqual(expect.arrayContaining(['connector.steps_changed']));
+    expect((await admin('PUT', `/stores/${demo}/connectors/test-courier/steps`, { recipe: recipe() })).status).toBe(
+      409,
+    );
+  });
+
+  it('belong to their store only', async () => {
+    const mine = (
+      await admin('POST', `/stores/${demo}/connectors/api`, {
+        name: { en: 'Mine', ar: '' },
+        recipe: recipe(),
+        settings: { apiKey: 'live-key' },
+      })
+    ).body;
+    expect((await admin('PUT', `/stores/${other}/connectors/${mine.id}/steps`, { recipe: recipe() })).status).toBe(404);
+    expect(
+      (await admin('POST', `/stores/${other}/connectors/test-step`, { id: mine.id, recipe: recipe(), step: 'rates' }))
+        .status,
+    ).toBe(404);
+    expect((await admin('DELETE', `/stores/${other}/connectors/${mine.id}`)).status).toBe(404);
+    expect((await admin('DELETE', `/stores/${demo}/connectors/${mine.id}`)).status).toBe(204);
+  });
+});
