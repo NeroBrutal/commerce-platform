@@ -4,6 +4,7 @@ import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import type { NextFunction, Request, Response } from 'express';
 import { AccessGuard } from './access/access.guard.js';
 import { BrandingController, BrandingService } from './branding/branding.js';
+import { Connectors, ConnectorsController } from './connectors/connectors.js';
 import { Database } from './db/database.js';
 import { ErrorFilter } from './http/error.filter.js';
 import { InputInterceptor } from './http/input.interceptor.js';
@@ -12,6 +13,7 @@ import { Accounts } from './identity/accounts.js';
 import { TokenVerifier } from './identity/token-verifier.js';
 import { ModuleCatalog } from './modules/catalog.js';
 import { SecretBox } from './secrets.js';
+import { ModuleSettings, SettingsController, SettingsStore } from './settings/settings.js';
 import { StoresController } from './stores/stores.controller.js';
 import { StoresService } from './stores/stores.service.js';
 import { TeamController, TeamService } from './team/team.js';
@@ -35,6 +37,8 @@ export class PlatformModule implements NestModule {
         BrandingController,
         StoresController,
         TeamController,
+        SettingsController,
+        ConnectorsController,
         ...parts.modules.all.flatMap((module) => module.controllers ?? []),
       ],
       providers: [
@@ -50,9 +54,12 @@ export class PlatformModule implements NestModule {
         BrandingService,
         StoresService,
         TeamService,
+        SettingsStore,
+        ModuleSettings,
+        Connectors,
         ...parts.modules.all.flatMap((module) => module.providers ?? []),
       ],
-      exports: [Database, StoresService],
+      exports: [Database, StoresService, ModuleSettings, Connectors],
     };
   }
 

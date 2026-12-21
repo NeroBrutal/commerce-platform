@@ -65,6 +65,8 @@ export async function prepareDatabase(options: PrepareOptions): Promise<void> {
     // Two processes may start at once: one migrates, the other waits and finds nothing left to do.
     await owner.query('select pg_advisory_lock(726002)');
     await migrate(drizzle(owner), { migrationsFolder: MIGRATIONS });
+    // A core migration that forgot to protect a new store table is caught here, before any module runs.
+    await owner.query('select protect_store_tables()');
     for (const module of modules) await migrateModule(owner, module.id, module.migrations);
     await assertStoreTables(owner);
   } finally {

@@ -78,6 +78,7 @@ export class StoresController {
         area: z.string(),
         requires: z.array(z.string()),
         enabled: z.boolean(),
+        hasSettings: z.boolean(),
       }),
     ),
   })

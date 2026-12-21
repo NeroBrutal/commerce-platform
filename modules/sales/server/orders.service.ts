@@ -7,6 +7,7 @@ import {
   defineEvent,
   invalid,
   listQuery,
+  ModuleSettings,
   notFound,
   page,
   stores,
@@ -36,8 +37,6 @@ export const NEXT: Record<OrderStatus, OrderStatus[]> = {
   cancelled: [],
 };
 
-const FIRST_NUMBER = 1001;
-
 export interface PlaceOrder {
   customerId: string;
   paymentMethod: (typeof PAYMENT_METHODS)[number];
@@ -50,6 +49,7 @@ export class OrdersService {
   constructor(
     @Inject(Database) private readonly db: Database,
     @Inject(ProductsService) private readonly products: ProductsService,
+    @Inject(ModuleSettings) private readonly settings: ModuleSettings,
   ) {}
 
   /** Prices come from the catalog, never from whoever is ordering. */
@@ -62,9 +62,10 @@ export class OrdersService {
       return { ...line, title: product.title, unitPrice: product.price };
     });
     const [store] = await tx.select({ currency: stores.currency }).from(stores).where(eq(stores.id, tx.storeId));
+    const { firstNumber } = await this.settings.of(tx, 'sales');
     const [counter] = await tx
       .insert(orderNumbers)
-      .values({ storeId: tx.storeId, last: FIRST_NUMBER })
+      .values({ storeId: tx.storeId, last: Number(firstNumber) })
       .onConflictDoUpdate({ target: orderNumbers.storeId, set: { last: sql`${orderNumbers.last} + 1` } })
       .returning();
     const [order] = await tx

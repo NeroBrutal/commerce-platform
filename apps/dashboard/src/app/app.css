@@ -548,3 +548,23 @@ main.narrow .page {
     background: rgb(0 0 0 / 60%);
   }
 }
+
+/* Settings and services */
+.badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  margin-top: 0.25rem;
+}
+.rows .badges .badge {
+  margin-top: 0;
+}
+.secret-field {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+}
+.secret-field input {
+  flex: 1;
+  min-width: 0;
+}

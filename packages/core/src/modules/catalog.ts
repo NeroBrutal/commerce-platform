@@ -3,6 +3,8 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { CORE_PERMISSIONS, PermissionCatalog } from '../access/permissions.js';
+import { CONNECTOR_KINDS, type Connector, type ConnectorKind } from '../connectors/contracts.js';
+import { checkFields } from '../settings/fields.js';
 import type { ModuleDefinition } from './module.js';
 
 /** The installed modules, each after the ones it requires. */
@@ -11,6 +13,7 @@ export class ModuleCatalog {
   readonly permissions: PermissionCatalog;
   private readonly byId: Map<string, ModuleDefinition>;
   private readonly byController = new Map<unknown, ModuleDefinition>();
+  private readonly connectorsById = new Map<string, { connector: Connector; module: ModuleDefinition }>();
 
   constructor(modules: readonly ModuleDefinition[]) {
     this.byId = new Map(modules.map((module) => [module.id, module]));
@@ -22,7 +25,31 @@ export class ModuleCatalog {
     ]);
     for (const module of modules) {
       for (const controller of module.controllers ?? []) this.byController.set(controller, module);
+      if (module.settings) checkFields(`module "${module.id}"`, module.settings.fields);
+      for (const connector of module.connectors ?? []) this.addConnector(connector, module);
     }
+  }
+
+  /** An outside service, and the module that brings it. */
+  connector(id: string): { connector: Connector; module: ModuleDefinition } | undefined {
+    return this.connectorsById.get(id);
+  }
+
+  /** Every installed service of one kind, by name. */
+  connectorsOf(kind: ConnectorKind): { connector: Connector; module: ModuleDefinition }[] {
+    return [...this.connectorsById.values()]
+      .filter((each) => each.connector.kind === kind)
+      .sort((a, b) => a.connector.name.en.localeCompare(b.connector.name.en));
+  }
+
+  private addConnector(connector: Connector, module: ModuleDefinition): void {
+    const where = `Service "${connector.id}" of module "${module.id}"`;
+    if (!/^[a-z][a-z0-9-]{0,39}$/.test(connector.id)) throw new Error(`${where}: use lower-case letters and dashes`);
+    if (this.connectorsById.has(connector.id)) throw new Error(`${where}: another module has a service with this id`);
+    if (!CONNECTOR_KINDS.includes(connector.kind))
+      throw new Error(`${where}: "${connector.kind as string}" is no kind`);
+    checkFields(where, connector.settings ?? []);
+    this.connectorsById.set(connector.id, { connector, module });
   }
 
   get(id: string): ModuleDefinition | undefined {

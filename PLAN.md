@@ -194,9 +194,10 @@ folded, in English and Arabic.
 
 - [x] 3.1 `defineModule`, the registry, and the on/off switch per store (done in Phase 1)
 - [x] 3.2 The dashboard builds its menu from the modules (done in Phase 1)
-- [ ] 3.3 Settings screens made from what a module declares
+- [x] 3.3 Settings screens made from what a module declares
 - [x] 3.4 The check on imports between modules (done in Phase 1)
-- [ ] 3.5 Provider registration for payments, couriers and messaging
+- [x] 3.5 Provider registration for payments, couriers and messaging: services a module brings, set up and put in
+      order by each store, with test ones to try
 - [ ] 3.6 The module kit on npm, open licence: `defineModule`, the types, the screen building blocks and a test
       helper, plus `npm create` to start a new module with it. Never the core. Needs the product's name (0.2) first
 - [ ] 3.7 Modules loaded into the closed core: from a plugins folder at start, or from npm, each one checked

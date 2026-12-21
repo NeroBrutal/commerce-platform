@@ -4,7 +4,8 @@
 npm run new:module -- loyalty "Loyalty" "الولاء"
 ```
 
-This makes a module that already works: one table, two endpoints, two permissions and a screen, in English and Arabic.
+This makes a module that already works: one table, two endpoints, two permissions, one setting and a screen, in English
+and Arabic.
 Nothing outside its folder changes. Change it from there.
 
 ```
@@ -66,6 +67,57 @@ states, light and dark, phones, and right-to-left. `useDashboard()` gives the st
 `can(permission)` and `at(path)` for API addresses. Hiding a button is for convenience only; the API decides.
 
 Every text has English and Arabic. Leaving one out does not compile.
+
+## Settings
+
+Declare what a store can set in `module.ts`. The dashboard makes the form from it (Apps, then the app's Settings), the
+API checks every save against it, and each change goes into the activity log.
+
+```ts
+settings: {
+  fields: [
+    {
+      key: 'firstNumber',
+      kind: 'number',
+      whole: true,
+      min: 1,
+      default: 1001,
+      label: { en: 'First order number', ar: 'رقم أول طلب' },
+    },
+  ],
+},
+```
+
+- Kinds: `text`, `number`, `money` (the smallest unit of the store's currency), `yes-no`, `choice` (with `options`)
+  and `secret`. A secret is stored encrypted and never sent back: the dashboard only shows that it is set.
+- `required: true` means it must have a value before saving. `permission` names who may change them; it is
+  `store.edit` when left out.
+- Read them inside a store's transaction: inject `ModuleSettings` from `@commerce/core`, then
+  `const { firstNumber } = await this.settings.of(tx, 'sales')`. Defaults are filled in. Read only your own.
+
+## Outside services
+
+A payment gateway, a courier or a message service is a **service** a module brings, in its `connectors` list. Each kind
+has a fixed shape in `packages/core/src/connectors/contracts.ts`:
+
+| Kind        | What it does                                                                     |
+| ----------- | -------------------------------------------------------------------------------- |
+| `payment`   | starts a payment on the service's own page, its status, refunds, signed webhooks |
+| `courier`   | delivery prices for a shipment, and where a parcel is                            |
+| `messaging` | sends an email, SMS or WhatsApp message                                          |
+
+A service declares the settings it needs (its keys) the same way as a module, and may `check` them: a key the service
+refuses is never saved. Staff set it up and switch it on under **Services**, and put the ones in use in order.
+
+Code that needs one never names it, and never holds its keys:
+
+```ts
+const [pay] = await this.connectors.use(storeId, 'payment', { country: 'AE', currency: 'AED' });
+const { redirectUrl } = await pay!.start({ reference: '1042', amount, returnUrl, idempotencyKey });
+```
+
+`use` gives the store's switched-on services of that kind that are set up and work there, in the store's order, each
+with its settings already in place. `modules/test-services` has one of each kind, to copy from.
 
 ## Working with other modules
 

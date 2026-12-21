@@ -10,6 +10,7 @@ import {
   Menu,
   PanelLeftClose,
   PanelLeftOpen,
+  Plug,
   Plus,
   Settings2,
   UsersRound,
@@ -22,6 +23,7 @@ import { Activity } from './screens/Activity.js';
 import { Apps } from './screens/Apps.js';
 import { Home } from './screens/Home.js';
 import { NewStoreForm } from './screens/NewStore.js';
+import { Services } from './screens/Services.js';
 import { Settings } from './screens/Settings.js';
 import { Team } from './screens/Team.js';
 import { areas } from './text.js';
@@ -37,6 +39,7 @@ const text = {
   team: { en: 'Team', ar: 'الفريق' },
   activity: { en: 'Activity', ar: 'النشاط' },
   apps: { en: 'Apps', ar: 'التطبيقات' },
+  services: { en: 'Services', ar: 'الخدمات' },
   settings: { en: 'Settings', ar: 'الإعدادات' },
   newStore: { en: 'New store', ar: 'متجر جديد' },
   stores: { en: 'Your stores', ar: 'متاجرك' },
@@ -72,12 +75,9 @@ function useScreens() {
   const core: Item[] = [
     ...(can('team.view') ? [{ path: '/team', label: text.team, icon: UsersRound, component: Team }] : []),
     ...(can('activity.view') ? [{ path: '/activity', label: text.activity, icon: History, component: Activity }] : []),
-    ...(can('store.edit')
-      ? [
-          { path: '/apps', label: text.apps, icon: Blocks, component: Apps },
-          { path: '/settings', label: text.settings, icon: Settings2, component: Settings },
-        ]
-      : []),
+    ...(can('store.edit') ? [{ path: '/apps', label: text.apps, icon: Blocks, component: Apps }] : []),
+    ...(can('connectors.edit') ? [{ path: '/services', label: text.services, icon: Plug, component: Services }] : []),
+    ...(can('store.edit') ? [{ path: '/settings', label: text.settings, icon: Settings2, component: Settings }] : []),
   ];
   if (core.length > 0) groups.push({ label: text.store, items: core });
   return { groups, modules: on.map((module): ModuleDashboard => module.dashboard) };

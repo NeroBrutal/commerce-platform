@@ -39,6 +39,21 @@ export default defineModule({
     { id: '${id}.view', label: { en: ${quote(`See ${id}`)}, ar: ${quote(`عرض ${id}`)} } },
     { id: '${id}.edit', label: { en: ${quote(`Change ${id}`)}, ar: ${quote(`تعديل ${id}`)} } },
   ],
+  // The store sets these under Apps; the dashboard makes the form. Read them with ModuleSettings (server/items.ts).
+  settings: {
+    fields: [
+      {
+        key: 'maxItems',
+        kind: 'number',
+        whole: true,
+        min: 1,
+        max: 100000,
+        default: 1000,
+        label: { en: 'Most items', ar: 'الحد الأقصى للعناصر' },
+        hint: { en: 'Adding stops at this many.', ar: 'تتوقف الإضافة عند هذا العدد.' },
+      },
+    ],
+  },
   controllers: [${Pascal}Controller],
   providers: [${Pascal}Service],
 });
@@ -66,12 +81,14 @@ export const ${camel}Items = pgTable('${table}', {
 `,
   'server/items.ts': `import {
   audit,
+  conflict,
   contains,
   CurrentStaff,
   Database,
   Endpoint,
   Input,
   listQuery,
+  ModuleSettings,
   page,
   pageOf,
   type ListQuery,
@@ -79,7 +96,7 @@ export const ${camel}Items = pgTable('${table}', {
 } from '@commerce/core';
 import { Controller, Get, Inject, Injectable, Post } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
-import { and, desc, ilike, lt } from 'drizzle-orm';
+import { and, count, desc, ilike, lt } from 'drizzle-orm';
 import { z } from 'zod';
 import { ${camel}Items } from './tables.js';
 
@@ -88,7 +105,10 @@ const itemView = itemInput.extend({ id: z.string(), createdAt: z.date() });
 
 @Injectable()
 export class ${Pascal}Service {
-  constructor(@Inject(Database) private readonly db: Database) {}
+  constructor(
+    @Inject(Database) private readonly db: Database,
+    @Inject(ModuleSettings) private readonly settings: ModuleSettings,
+  ) {}
 
   list(storeId: string, { search, limit, after }: ListQuery) {
     return this.db.inStore(storeId, async (tx) => {
@@ -109,6 +129,9 @@ export class ${Pascal}Service {
 
   add(by: Staff, input: z.output<typeof itemInput>) {
     return this.db.inStore(by.storeId, async (tx) => {
+      const { maxItems } = await this.settings.of(tx, '${id}');
+      const [{ total } = { total: 0 }] = await tx.select({ total: count() }).from(${camel}Items);
+      if (total >= Number(maxItems)) throw conflict('TOO_MANY_ITEMS', \`This store already has \${total} items.\`);
       const [item] = await tx
         .insert(${camel}Items)
         .values({ ...input, storeId: by.storeId })

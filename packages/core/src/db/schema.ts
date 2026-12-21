@@ -162,3 +162,35 @@ export const events = pgTable(
       .where(sql`${t.sentAt} is null`),
   ],
 );
+
+/**
+ * A store's settings for one module (`owner` is its id) or one outside service (`connector:<id>`), as the module or
+ * service declares them. Secrets are kept apart, each one encrypted (packages/core/src/settings).
+ */
+export const settings = pgTable(
+  'settings',
+  {
+    storeId: storeId(),
+    owner: text().notNull(),
+    values: jsonb().$type<Record<string, string | number | boolean>>().notNull().default({}),
+    /** Each secret's key, and its locked value. */
+    secrets: jsonb().$type<Record<string, string>>().notNull().default({}),
+    updatedAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.storeId, t.owner] })],
+);
+
+/** The outside services a store has switched on, such as a payment gateway, and the order it prefers them in. */
+export const storeConnectors = pgTable(
+  'store_connectors',
+  {
+    storeId: storeId(),
+    connector: text().notNull(),
+    kind: text().notNull(),
+    enabled: boolean().notNull(),
+    /** Lower comes first. */
+    position: integer().notNull(),
+    changedAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.storeId, t.connector] }), index().on(t.storeId, t.kind)],
+);

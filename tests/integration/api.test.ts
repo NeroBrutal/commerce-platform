@@ -211,7 +211,7 @@ describe('apps', () => {
 
   it('bring what they need when switched on again, with their data', async () => {
     await admin('PUT', `${store}/apps/sales`, { enabled: true });
-    expect((await enabled()).sort()).toEqual(['ai', 'catalog', 'customers', 'sales']);
+    expect((await enabled()).sort()).toEqual(['ai', 'catalog', 'customers', 'sales', 'test-services']);
     expect((await admin('GET', `${store}/orders?limit=100`)).body.items).toHaveLength(24);
   });
 });

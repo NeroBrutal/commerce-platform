@@ -15,6 +15,13 @@
       "when": 1797840667046,
       "tag": "0001_store_separation",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797854226428,
+      "tag": "0002_settings_and_connectors",
+      "breakpoints": true
     }
   ]
 }

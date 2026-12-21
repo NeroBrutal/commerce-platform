@@ -10,6 +10,10 @@ export const CORE_PERMISSIONS: Permission[] = [
   { id: 'team.view', label: { en: 'See the team and its roles', ar: 'عرض الفريق وأدواره' } },
   { id: 'team.edit', label: { en: 'Add people and change roles', ar: 'إضافة أشخاص وتعديل الأدوار' } },
   { id: 'activity.view', label: { en: 'See the activity log', ar: 'عرض سجل النشاط' } },
+  {
+    id: 'connectors.edit',
+    label: { en: 'Set up payment, delivery and message services', ar: 'إعداد خدمات الدفع والتوصيل والرسائل' },
+  },
 ];
 
 /** Held only by the built-in Owner role: every permission, including ones added later. */

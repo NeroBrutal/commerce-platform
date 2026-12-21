@@ -136,13 +136,14 @@ export class StoresService {
   apps(storeId: string) {
     return this.db.inStore(storeId, async (tx) => {
       const enabled = await this.enabled(tx);
-      return this.modules.all.map(({ id, name, summary, area, requires }) => ({
+      return this.modules.all.map(({ id, name, summary, area, requires, settings }) => ({
         id,
         name,
         summary,
         area,
         requires: requires ?? [],
         enabled: enabled.includes(id),
+        hasSettings: !!settings,
       }));
     });
   }

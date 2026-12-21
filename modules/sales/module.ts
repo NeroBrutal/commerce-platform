@@ -15,6 +15,23 @@ export default defineModule({
     { id: 'orders.view', label: { en: 'See orders', ar: 'عرض الطلبات' } },
     { id: 'orders.edit', label: { en: 'Move orders along', ar: 'تحديث حالة الطلبات' } },
   ],
+  settings: {
+    fields: [
+      {
+        key: 'firstNumber',
+        kind: 'number',
+        whole: true,
+        min: 1,
+        max: 999_999_999,
+        default: 1001,
+        label: { en: 'First order number', ar: 'رقم أول طلب' },
+        hint: {
+          en: 'The number of the store’s first order. Later orders count up from it, so changing it later does nothing.',
+          ar: 'رقم أول طلب في المتجر. تتسلسل الطلبات التالية بعده، لذا لا أثر لتغييره بعد ذلك.',
+        },
+      },
+    ],
+  },
   controllers: [OrdersController],
   providers: [OrdersService],
   subscriptions,

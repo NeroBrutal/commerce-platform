@@ -1,7 +1,9 @@
 import type { Provider, Type } from '@nestjs/common';
 import type { Permission } from '../access/permissions.js';
+import type { Connector } from '../connectors/contracts.js';
 import type { StoreTx } from '../db/database.js';
 import type { Subscription } from '../events/events.js';
+import type { SettingField } from '../settings/fields.js';
 
 type Text = Record<'en' | 'ar', string>;
 
@@ -41,6 +43,13 @@ export interface ModuleDefinition {
   /** Whether a new store starts with it on. */
   onByDefault?: boolean;
   permissions?: Permission[];
+  /**
+   * What a store can set for this module. The dashboard makes the settings screen from it; the module reads the values
+   * with `ModuleSettings`. Changing them needs `permission`, or `store.edit` when it is left out.
+   */
+  settings?: { fields: SettingField[]; permission?: string };
+  /** Outside services this module brings: payment gateways, couriers, message services (see connectors/contracts.ts). */
+  connectors?: Connector[];
   controllers?: Type[];
   providers?: Provider[];
   subscriptions?: Subscription[];

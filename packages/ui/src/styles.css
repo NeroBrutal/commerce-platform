@@ -203,6 +203,17 @@ code {
     inset 0 -1px 0 1px rgb(0 0 0 / 30%),
     inset 0 0.5px 0 1.5px rgb(255 255 255 / 20%);
 }
+/* A link that looks like a button: it has no :enabled, so it gets its own hover. */
+a.button {
+  color: inherit;
+  text-decoration: none;
+}
+a.button-plain:hover {
+  background: var(--sunken);
+}
+a.button-quiet:hover {
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+}
 .button-danger:hover:enabled {
   background: light-dark(#a3081d, #c70a24);
 }
