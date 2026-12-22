@@ -210,6 +210,23 @@ folded, in English and Arabic.
       documentation (Phase 4). Calls to private network addresses are refused, with limits on time and size (S.6)
 - [x] 3.10 A developer's service on their own server: it answers the platform's signed calls in the fixed shape of its
       kind, and is registered with its address and secret, so it shows under Services like any other
+- [ ] 3.11 Files in a bucket, never in the database: any S3-compatible storage (Cloudflare R2, AWS S3, Backblaze, MinIO;
+      MinIO beside Postgres and Redis for local work). The database keeps only each file's key, such as
+      `stores/<store id>/products/<product id>/<random>.webp`, never an address, bucket or host: the address is built
+      when it is shown, so moving to another bucket or provider is copying the files and changing settings, with no
+      change to the data. Every key starts with its store and is new for each upload; a file is never overwritten.
+      Public files (product pictures, logos) in a public bucket; anything with personal or business data (invoices,
+      exports, attachments) in a private one, opened only through a link that stops working after 5 minutes. Modules
+      use it through one storage service, never a storage SDK
+- [ ] 3.12 Pictures become WebP when uploaded, in a few sizes (small for lists, large for the product page), with
+      location and camera details removed. A file is checked by what it is, not by its name, with limits on size and
+      on width and height. Needs one new package, `sharp`, which waits for the owner's ok
+- [ ] 3.13 A media library for each store: every file, with where it is used. Taking a picture off a product or a
+      banner ends only that use; the file is deleted from the library, on purpose, and only while nothing uses it.
+      Product pictures and the store's logo move from an address to a file from the library; addresses saved before
+      keep working
+- [ ] 3.14 A store can keep its files in its own bucket, set up under Services like a payment or delivery service, and
+      move back to the platform's. The platform's bucket is used until it does
 
 **Done when** a sample module is added by creating one folder, and no existing file changes.
 
@@ -285,7 +302,8 @@ question in under a minute.
 
 ### Phase 9: selling
 
-- [ ] 9.1 Catalog: products, options, prices per country and currency, pictures, languages including right to left
+- [ ] 9.1 Catalog: products, options, prices per country and currency, pictures (from the media library, 3.13),
+      languages including right to left
 - [ ] 9.2 Cart, checkout, delivery, tax and discounts
 - [ ] 9.3 Payments: cash on delivery first, then gateways for the Gulf and India (S.4, S.5)
 - [ ] 9.4 Orders, shipments, returns and refunds
