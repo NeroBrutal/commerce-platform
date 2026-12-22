@@ -8,22 +8,13 @@ import { audit } from '../audit/audit.js';
 import { Database } from '../db/database.js';
 import { AppError } from '../errors.js';
 import { CurrentStaff, Endpoint, Input, type CommerceRequest } from '../http/endpoint.js';
+import { MediaLibrary, PICTURE_WIDTHS, pictureView } from './media-library.js';
 import { Storage } from './storage.js';
 
-/** The widths every picture is kept in: thumbnails, lists, and a product's own page. */
-export const PICTURE_WIDTHS = [160, 480, 1200] as const;
 export const MAX_PICTURE_BYTES = 20 * 1024 * 1024;
 /** More than this is refused before it is decoded: a small file can claim a picture too large to hold in memory. */
 export const MAX_PICTURE_PIXELS = 40_000_000;
 const QUALITY = 82;
-
-export interface Picture {
-  /** What the database keeps: `stores/<store id>/pictures/<random id>`. Each size is `<key>/<width>.webp`. */
-  key: string;
-  /** Of the largest size. */
-  width: number;
-  height: number;
-}
 
 const notAPicture = () =>
   new AppError(415, 'NOT_A_PICTURE', 'Send a JPEG, PNG, WebP, AVIF or GIF picture. SVG and other files are not taken.');
@@ -94,8 +85,10 @@ export class Pictures {
   constructor(
     @Inject(Storage) private readonly storage: Storage,
     @Inject(Database) private readonly db: Database,
+    @Inject(MediaLibrary) private readonly library: MediaLibrary,
   ) {}
 
+  /** Keeps a picture in each width and adds it to the store's media library. */
   async upload(by: Staff, input: Uint8Array, name?: string) {
     const sizes = await pictureSizes(input);
     const key = `stores/${by.storeId}/pictures/${randomUUID()}`;
@@ -108,38 +101,26 @@ export class Pictures {
       ),
     );
     const largest = sizes[sizes.length - 1]!;
-    await this.db.inStore(by.storeId, (tx) =>
-      audit(tx, by, {
-        storeId: by.storeId,
-        action: 'picture.uploaded',
-        subject: name ?? `${largest.width} × ${largest.height}`,
-        details: { key },
-      }),
-    );
-    return this.view({ key, width: largest.width, height: largest.height });
-  }
-
-  /** A picture with the address of each width. */
-  view(picture: Picture) {
-    return {
-      ...picture,
-      sizes: PICTURE_WIDTHS.map((width) => ({
-        width,
-        url: this.storage.publicUrl(`${picture.key}/${width}.webp`),
-      })),
-    };
+    const shown = name ?? `${largest.width} × ${largest.height}`;
+    return this.db.inStore(by.storeId, async (tx) => {
+      const row = await this.library.add(tx, by, {
+        kind: 'picture',
+        key,
+        name: shown,
+        contentType: 'image/webp',
+        bytes: sizes.reduce((total, size) => total + size.body.byteLength, 0),
+        width: largest.width,
+        height: largest.height,
+      });
+      await audit(tx, by, { storeId: by.storeId, action: 'picture.uploaded', subject: shown, details: { key } });
+      return this.library.picture(row);
+    });
   }
 }
 
 const uploadQuery = z.object({
   /** The file's name on the person's computer, to show in Activity. */
   name: z.string().trim().min(1).max(200).optional(),
-});
-export const pictureView = z.object({
-  key: z.string(),
-  width: z.number(),
-  height: z.number(),
-  sizes: z.array(z.object({ width: z.number(), url: z.string() })),
 });
 
 @ApiTags('Pictures')

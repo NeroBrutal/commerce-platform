@@ -3,11 +3,19 @@ import { settings } from './settings.js';
 export type Language = 'en' | 'ar';
 export type Texts = Partial<Record<Language, string>>;
 
+/** A picture from the store's media library, in each width it is kept in. */
+export interface Picture {
+  width: number | null;
+  height: number | null;
+  sizes: { width: number; url: string }[];
+}
 export interface Shop {
   name: string;
   currency: string;
   languages: Language[];
   brand: { logoUrl: string | null; color: string; tagline: Texts };
+  /** Shown instead of `brand.logoUrl` when set. */
+  logo: Picture | null;
 }
 export interface Product {
   id: string;
@@ -15,7 +23,19 @@ export interface Product {
   title: Texts;
   description: Texts;
   price: number;
+  /** The largest width of `picture`, or an older address. */
   pictureUrl: string | null;
+  picture: Picture | null;
+}
+
+/** Every width, for an `<img srcset>`: the browser takes the one that fills the place sharply. */
+export const srcSetOf = (picture: Picture | null) =>
+  picture ? picture.sizes.map((size) => `${size.url} ${size.width}w`).join(', ') : undefined;
+
+/** The smallest width that fills `shown` CSS pixels on a sharp screen, or the address. */
+export function pictureFor(picture: Picture | null, shown: number, address: string | null): string | null {
+  if (!picture) return address;
+  return (picture.sizes.find((size) => size.width >= shown * 2) ?? picture.sizes.at(-1))!.url;
 }
 
 /** Reads the store from the API with this website's key. Null when there is no such thing. */

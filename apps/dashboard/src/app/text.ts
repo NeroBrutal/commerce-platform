@@ -38,6 +38,8 @@ export const activity: Record<string, Text> = {
   'connector.switched_on': { en: 'switched on the service', ar: 'شغّل الخدمة' },
   'connector.steps_changed': { en: 'changed the steps of the service', ar: 'عدّل خطوات الخدمة' },
   'picture.uploaded': { en: 'uploaded the picture', ar: 'رفع الصورة' },
+  'media.renamed': { en: 'renamed the picture', ar: 'أعاد تسمية الصورة' },
+  'media.deleted': { en: 'deleted the picture', ar: 'حذف الصورة' },
   'member.added': { en: 'added to the team', ar: 'أضاف إلى الفريق' },
   'member.removed': { en: 'removed from the team', ar: 'أزال من الفريق' },
   'member.role_changed': { en: 'changed the role of', ar: 'غيّر دور' },

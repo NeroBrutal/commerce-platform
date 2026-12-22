@@ -321,3 +321,58 @@ export const agentRequests = pgTable(
     check('agent_requests_risk', sql`${t.risk} in ('money', 'final')`),
   ],
 );
+
+/** Every picture and file a store keeps, in its media library. The file itself is in the bucket, under `key`. */
+export const media = pgTable(
+  'media',
+  {
+    id: id(),
+    storeId: storeId(),
+    /** `picture` for now; documents later. */
+    kind: text().notNull(),
+    /** A picture's folder (`stores/<store id>/pictures/<random id>`), with a file per width; a file's own key. */
+    key: text().notNull().unique(),
+    /** What people call it, such as the file's name on their computer. */
+    name: text().notNull(),
+    contentType: text().notNull(),
+    /** All its files together. */
+    bytes: bigint({ mode: 'number' }).notNull(),
+    width: integer(),
+    height: integer(),
+    /** The person or agent who uploaded it, as they were named then. */
+    uploadedBy: text().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique().on(t.storeId, t.id),
+    index().on(t.storeId, t.id),
+    check('media_kind', sql`${t.kind} in ('picture')`),
+  ],
+);
+
+/**
+ * Where each of a store's files is used, such as a product's picture or the store's logo. A file is deleted only while
+ * nothing uses it, so a page never loses its picture.
+ */
+export const mediaUses = pgTable(
+  'media_uses',
+  {
+    storeId: storeId(),
+    mediaId: uuid().notNull(),
+    /** The app that uses it (its id), or `core` for the platform's own. */
+    owner: text().notNull(),
+    /** What uses it, in the owner's words: `product:<id>`, `store`. */
+    subject: text().notNull(),
+    /** Where on it: `main`, `logo`. */
+    place: text().notNull(),
+    /** The subject's name when it was used, for people: "Stoneware mug". */
+    label: text().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.mediaId, t.owner, t.subject, t.place] }),
+    index().on(t.storeId, t.owner, t.subject),
+    // A store's use of a store's own file. Deleting a file that is used is refused here too.
+    foreignKey({ columns: [t.storeId, t.mediaId], foreignColumns: [media.storeId, media.id] }),
+  ],
+);

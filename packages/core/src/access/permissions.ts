@@ -19,8 +19,12 @@ export const CORE_PERMISSIONS: Permission[] = [
     label: { en: 'Approve what agents ask to do', ar: 'الموافقة على ما يطلبه الوكلاء' },
   },
   {
+    id: 'media.view',
+    label: { en: 'See pictures and files', ar: 'عرض الصور والملفات' },
+  },
+  {
     id: 'media.edit',
-    label: { en: 'Upload pictures and files', ar: 'رفع الصور والملفات' },
+    label: { en: 'Upload, rename and delete pictures and files', ar: 'رفع الصور والملفات وإعادة تسميتها وحذفها' },
   },
   {
     id: 'connectors.edit',

@@ -146,6 +146,7 @@ const NOWHERE: StoreInfo = {
   currency: 'AED',
   languages: ['en'],
   brand: { logoUrl: null, color: '#000000', tagline: {} },
+  logo: null,
   role: '',
   permissions: [],
   modules: [],

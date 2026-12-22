@@ -52,7 +52,9 @@ that asked for them, and tries again when one fails.
 
 Pictures and documents are kept in a bucket (S3-compatible: SeaweedFS on this machine, R2 or S3 on a server), and the
 database keeps only their keys, each starting with its store. Public files have an address anyone can open; private
-ones open only through a link that works for 5 minutes. See [files.md](files.md).
+ones open only through a link that works for 5 minutes. Pictures become WebP in three widths when uploaded. Each store
+has a media library that knows where every file is used, and refuses to delete one that something still uses. See
+[files.md](files.md).
 
 ## Secrets
 

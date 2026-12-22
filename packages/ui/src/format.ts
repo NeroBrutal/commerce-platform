@@ -42,3 +42,19 @@ export const countryName = (code: string, language: Language) =>
 /** A store's own text: the dashboard's language when the store has it, or whichever it does have. */
 export const inLanguage = (text: Partial<Record<string, string>>, language: Language) =>
   text[language] || Object.values(text).find(Boolean) || '';
+
+/** 48 230 bytes is "47 kB": one decimal below 10. */
+export function formatBytes(bytes: number, language: Language): string {
+  const [amount, unit] =
+    bytes >= 1024 * 1024
+      ? [bytes / 1024 / 1024, 'megabyte']
+      : bytes >= 1024
+        ? [bytes / 1024, 'kilobyte']
+        : [bytes, 'byte'];
+  return new Intl.NumberFormat(language, {
+    style: 'unit',
+    unit,
+    unitDisplay: 'short',
+    maximumFractionDigits: amount < 10 && unit !== 'byte' ? 1 : 0,
+  }).format(amount);
+}

@@ -1,4 +1,5 @@
 import { createContext, useContext, useMemo } from 'react';
+import type { Picture } from './media.js';
 import { formatDate, formatMoney, formatNumber, formatTime, inLanguage, type Language, type Text } from './format.js';
 
 export interface StoreInfo {
@@ -9,6 +10,8 @@ export interface StoreInfo {
   currency: string;
   languages: Language[];
   brand: { logoUrl: string | null; color: string; tagline: Partial<Text> };
+  /** The logo from the media library. Shown instead of `brand.logoUrl` when set. */
+  logo: Picture | null;
   role: string;
   permissions: string[];
   modules: { id: string; area: string }[];

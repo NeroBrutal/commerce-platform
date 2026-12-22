@@ -1,4 +1,14 @@
-import { Dialog, Empty, Link, useDashboard, type ModuleDashboard, type Screen, type Text } from '@commerce/ui';
+import {
+  Dialog,
+  Empty,
+  Link,
+  sizeFor,
+  useDashboard,
+  type ModuleDashboard,
+  type Screen,
+  type StoreInfo,
+  type Text,
+} from '@commerce/ui';
 import {
   Blocks,
   Bot,
@@ -6,6 +16,7 @@ import {
   ChevronsUpDown,
   History,
   House,
+  Images,
   LifeBuoy,
   LogOut,
   Menu,
@@ -24,6 +35,7 @@ import { Activity } from './screens/Activity.js';
 import { Agents } from './screens/Agents.js';
 import { Apps } from './screens/Apps.js';
 import { Home } from './screens/Home.js';
+import { Media } from './screens/Media.js';
 import { NewStoreForm } from './screens/NewStore.js';
 import { Services } from './screens/Services.js';
 import { Settings } from './screens/Settings.js';
@@ -41,6 +53,7 @@ const text = {
   team: { en: 'Team', ar: 'الفريق' },
   agents: { en: 'Agents', ar: 'الوكلاء' },
   activity: { en: 'Activity', ar: 'النشاط' },
+  files: { en: 'Pictures & files', ar: 'الصور والملفات' },
   apps: { en: 'Apps', ar: 'التطبيقات' },
   services: { en: 'Services', ar: 'الخدمات' },
   settings: { en: 'Settings', ar: 'الإعدادات' },
@@ -80,6 +93,7 @@ function useScreens() {
     ...(can('agents.edit') || can('agents.approve')
       ? [{ path: '/agents', label: text.agents, icon: Bot, component: Agents }]
       : []),
+    ...(can('media.view') ? [{ path: '/files', label: text.files, icon: Images, component: Media }] : []),
     ...(can('activity.view') ? [{ path: '/activity', label: text.activity, icon: History, component: Activity }] : []),
     ...(can('store.edit') ? [{ path: '/apps', label: text.apps, icon: Blocks, component: Apps }] : []),
     ...(can('connectors.edit') ? [{ path: '/services', label: text.services, icon: Plug, component: Services }] : []),
@@ -225,6 +239,10 @@ function Popup({ label, className, children }: { label: ReactNode; className: st
   );
 }
 
+/** The library logo, small, or else the logo's address. */
+const logoOf = (store: Pick<StoreInfo, 'logo' | 'brand'>) =>
+  store.logo ? sizeFor(store.logo, 32) : store.brand.logoUrl;
+
 export function Mark({ name, color, logoUrl }: { name: string; color: string; logoUrl: string | null }) {
   if (logoUrl) return <img className="mark" src={logoUrl} alt="" />;
   // An SVG attribute, because the page's security policy allows no inline styles.
@@ -243,7 +261,7 @@ function StoreSwitcher({ me, openStore }: Preferences) {
   const [adding, setAdding] = useState(false);
   const label = (
     <>
-      <Mark name={store.name} {...store.brand} />
+      <Mark name={store.name} color={store.brand.color} logoUrl={logoOf(store)} />
       <span>{store.name}</span>
     </>
   );
@@ -268,7 +286,7 @@ function StoreSwitcher({ me, openStore }: Preferences) {
             aria-current={each.id === store.id}
             onClick={() => openStore(each.slug)}
           >
-            <Mark name={each.name} {...each.brand} />
+            <Mark name={each.name} color={each.brand.color} logoUrl={logoOf(each)} />
             <span>{each.name}</span>
             {each.id === store.id ? <Check aria-hidden size={16} /> : null}
           </button>

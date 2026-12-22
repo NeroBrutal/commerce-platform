@@ -123,7 +123,15 @@ describe('products', () => {
     await admin('PATCH', `${store}/products/${added.body.id}`, { status: 'active', price: 5500 });
     const shown = await platform.website()('/shop/products/sea-salt-candle-2');
     expect(shown.body.price).toBe(5500);
-    expect(Object.keys(shown.body).sort()).toEqual(['description', 'id', 'pictureUrl', 'price', 'slug', 'title']);
+    expect(Object.keys(shown.body).sort()).toEqual([
+      'description',
+      'id',
+      'picture',
+      'pictureUrl',
+      'price',
+      'slug',
+      'title',
+    ]);
   });
 
   it('have pictures a browser can open, and can be saved again as they are', async () => {

@@ -8,8 +8,9 @@ import { audit, changes } from '../audit/audit.js';
 import { hexColor } from '../config.js';
 import { Database, type StoreTx } from '../db/database.js';
 import { auditLog, memberships, roles, storeModules, stores, websites } from '../db/schema.js';
-import { conflict, notFound } from '../errors.js';
+import { conflict, invalid, notFound } from '../errors.js';
 import { defineEvent, announce } from '../events/events.js';
+import { MediaLibrary, pictureView, type MediaUse } from '../files/media-library.js';
 import { listQuery, page, type ListQuery } from '../http/lists.js';
 import { ModuleCatalog } from '../modules/catalog.js';
 
@@ -36,9 +37,22 @@ export const newStore = storeFields.extend({
   slug: z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, 'Use lower-case letters, digits and dashes'),
 });
 /** The currency stays as it was: every price and order already uses it. */
-export const storeChange = storeFields.omit({ currency: true }).partial();
+export const storeChange = storeFields
+  .omit({ currency: true })
+  .extend({
+    /** A picture from the store's media library, shown instead of `brand.logoUrl`; null takes it off. */
+    logoPictureId: z.uuid().nullable(),
+  })
+  .partial();
 
-export const storeView = newStore.extend({ id: z.string() });
+export const storeView = newStore.extend({
+  id: z.string(),
+  /** The logo from the media library, in each width. When set, it is shown instead of `brand.logoUrl`. */
+  logo: pictureView.nullable(),
+});
+
+/** The store's logo is a use of a library picture: by the platform, for the store, as its logo. */
+const LOGO: MediaUse = { owner: 'core', subject: 'store', place: 'logo', label: 'Store logo' };
 export const websiteView = z.object({
   id: z.string(),
   name: z.string(),
@@ -60,6 +74,7 @@ export class StoresService {
   constructor(
     @Inject(Database) private readonly db: Database,
     @Inject(ModuleCatalog) private readonly modules: ModuleCatalog,
+    @Inject(MediaLibrary) private readonly library: MediaLibrary,
   ) {}
 
   /** The stores a person works in, each with what they may do there. */
@@ -74,15 +89,17 @@ export class StoresService {
         .orderBy(asc(stores.name)),
     );
     return Promise.all(
-      mine.map(async ({ store, role, permissions }) => ({
-        ...store,
-        role,
-        permissions,
-        modules: (await this.db.inStore(store.id, (tx) => this.enabled(tx))).flatMap((id) => {
-          const module = this.modules.get(id);
-          return module ? [{ id, area: module.area }] : [];
-        }),
-      })),
+      mine.map(({ store, role, permissions }) =>
+        this.db.inStore(store.id, async (tx) => ({
+          ...(await this.view(tx, store)),
+          role,
+          permissions,
+          modules: (await this.enabled(tx)).flatMap((id) => {
+            const module = this.modules.get(id);
+            return module ? [{ id, area: module.area }] : [];
+          }),
+        })),
+      ),
     );
   }
 
@@ -107,27 +124,36 @@ export class StoresService {
       }
       await audit(tx, by, { storeId: id, action: 'store.created', subject: store.name });
       await announce(tx, storeCreated, { storeId: id });
-      return store;
+      return { ...store, logo: null };
     });
   }
 
   read(storeId: string) {
-    return this.db.inStore(storeId, (tx) => this.readIn(tx));
+    return this.db.inStore(storeId, async (tx) => this.view(tx, await this.readIn(tx)));
   }
 
   change(by: Staff, input: z.output<typeof storeChange>) {
     return this.db.inStore(by.storeId, async (tx) => {
+      const { logoPictureId, ...fields } = input;
       const before = await this.readIn(tx);
+      const logoBefore = await this.logoOf(tx);
       const [after] = await tx
         .update(stores)
-        .set({ ...input, updatedAt: new Date() })
+        .set({ ...fields, updatedAt: new Date() })
         .where(eq(stores.id, by.storeId))
         .returning();
-      const details = changes(before, input);
+      const details: Record<string, unknown> = changes(before, fields);
+      if (logoPictureId !== undefined && logoPictureId !== (logoBefore?.id ?? null)) {
+        if (logoPictureId === null) await this.library.release(tx, LOGO);
+        else if (!(await this.library.use(tx, logoPictureId, LOGO))) {
+          throw invalid({ logoPictureId: 'Choose a picture from this store' });
+        }
+        details.logo = { from: logoBefore?.name ?? null, to: (await this.logoOf(tx))?.name ?? null };
+      }
       if (Object.keys(details).length > 0) {
         await audit(tx, by, { storeId: by.storeId, action: 'store.changed', subject: after!.name, details });
       }
-      return after!;
+      return this.view(tx, after!);
     });
   }
 
@@ -244,6 +270,14 @@ export class StoresService {
         .limit(limit + 1);
       return page(rows, limit);
     });
+  }
+
+  private async view(tx: StoreTx, store: typeof stores.$inferSelect) {
+    return { ...store, logo: (await this.logoOf(tx)) ?? null };
+  }
+
+  private async logoOf(tx: StoreTx) {
+    return this.library.usedAt(tx, LOGO);
   }
 
   private async readIn(tx: StoreTx) {

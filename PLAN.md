@@ -221,10 +221,11 @@ folded, in English and Arabic.
 - [x] 3.12 Pictures become WebP when uploaded, in a few sizes (small for lists, large for the product page), with
       location and camera details removed. A file is checked by what it is, not by its name, with limits on size and
       on width and height. With `sharp` (approved 2026-12-22)
-- [ ] 3.13 A media library for each store: every file, with where it is used. Taking a picture off a product or a
+- [x] 3.13 A media library for each store: every file, with where it is used. Taking a picture off a product or a
       banner ends only that use; the file is deleted from the library, on purpose, and only while nothing uses it.
       Product pictures and the store's logo move from an address to a file from the library; addresses saved before
-      keep working
+      keep working. Screens: "Pictures & files" under Store, and one picture chooser (pick or upload) for products
+      and the logo
 - [ ] 3.14 A store can keep its files in its own bucket, set up under Services like a payment or delivery service, and
       move back to the platform's. The platform's bucket is used until it does
 

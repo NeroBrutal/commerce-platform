@@ -64,6 +64,13 @@
       "when": 1797927323142,
       "tag": "0008_media_permission",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1797928136141,
+      "tag": "0009_media_library",
+      "breakpoints": true
     }
   ]
 }

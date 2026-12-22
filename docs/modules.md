@@ -59,12 +59,14 @@ add(@CurrentStaff() staff: Staff, @Input('body') input: z.output<typeof pointsIn
 
 ## Screens
 
-`dashboard/index.tsx` exports `defineDashboard({ screens, home, activity })`:
+`dashboard/index.tsx` exports `defineDashboard({ screens, home, activity, media })`:
 
 - `screens`: each has a `path`, `label`, `icon`, `permission` and `component`. The menu puts them under the module's
   business area.
 - `home`: a part of the store's home page.
 - `activity`: what your audit actions mean, in both languages.
+- `media`: where your uses of library pictures are shown (`link(subject)`) and what their places are called. See
+  [files.md](files.md).
 
 Use the parts in `@commerce/ui` (`Page`, `Panel`, `List`, `Form`, `Field`, `Dialog`…). They bring loading, empty and error
 states, light and dark, phones, and right-to-left. `useDashboard()` gives the store, `say(text)`, `money()`, `date()`,

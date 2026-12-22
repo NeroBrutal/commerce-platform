@@ -1,7 +1,15 @@
 ---
 import Layout from '../../../lib/Layout.astro';
 import { settings } from '../../../lib/settings.js';
-import { decimalPrice, formatPrice, inLanguage, readProduct, readShop, type Language } from '../../../lib/shop.js';
+import {
+  decimalPrice,
+  formatPrice,
+  inLanguage,
+  readProduct,
+  readShop,
+  srcSetOf,
+  type Language,
+} from '../../../lib/shop.js';
 import { words } from '../../../lib/words.js';
 
 const language = Astro.params.language as Language;
@@ -30,7 +38,16 @@ const facts = JSON.stringify({
 <Layout shop={shop} language={language} path={path} title={title} description={description} image={product.pictureUrl}>
   <article class="product">
     <div class="picture">
-      {product.pictureUrl && <img src={product.pictureUrl} alt={title} width="900" height="900" />}
+      {product.pictureUrl && (
+        <img
+          src={product.pictureUrl}
+          srcset={srcSetOf(product.picture)}
+          sizes="(max-width: 48rem) 100vw, 46rem"
+          alt={title}
+          width="900"
+          height="900"
+        />
+      )}
     </div>
     <div>
       <a class="back" href={`/${language}`}>

@@ -784,3 +784,42 @@ main.narrow .page {
     grid-column: 1;
   }
 }
+
+/* Pictures & files */
+.media-drop {
+  border-bottom: 1px solid var(--line);
+}
+.media-preview {
+  display: grid;
+  place-items: center;
+  min-height: 12rem;
+  background: repeating-conic-gradient(var(--sunken) 0 25%, var(--surface) 0 50%) 0 0 / 1.25rem 1.25rem;
+  border-radius: var(--radius);
+}
+.media-preview img {
+  display: block;
+  max-width: 100%;
+  max-height: 70vh;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+}
+.media-uses,
+.media-widths {
+  display: grid;
+  gap: 0.375rem;
+}
+.media-uses li {
+  overflow-wrap: anywhere;
+}
+.media-uses-note {
+  margin-top: 0.75rem;
+}
+.media-widths {
+  margin-top: 0.5rem;
+}
+.media-widths a {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}

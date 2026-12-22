@@ -12,13 +12,16 @@ import {
   moneyToInput,
   Page,
   Panel,
+  PictureChooser,
   queryOf,
   Ready,
   SearchBox,
   Select,
+  sizeFor,
   useApi,
   useDashboard,
   useList,
+  type Picture,
   type Text,
   type Tone,
 } from '@commerce/ui';
@@ -34,6 +37,7 @@ interface Product {
   price: number;
   status: Status;
   imageUrl: string | null;
+  picture: Picture | null;
   pictureUrl: string | null;
   updatedAt: string;
 }
@@ -55,10 +59,10 @@ const text = {
   },
   noMatch: { en: 'No product matches', ar: 'لا يوجد منتج مطابق' },
   noMatchNote: { en: 'Try another word or status.', ar: 'جرّب كلمة أو حالة أخرى.' },
-  picture: { en: 'Picture address', ar: 'رابط الصورة' },
+  picture: { en: 'Picture', ar: 'الصورة' },
   pictureNote: {
-    en: 'An https address of a picture that is already online.',
-    ar: 'رابط https لصورة منشورة على الإنترنت.',
+    en: 'From the store’s pictures, or upload a new one. The website shows the right size on every screen.',
+    ar: 'من صور المتجر، أو ارفع صورة جديدة. يعرض الموقع المقاس المناسب على كل شاشة.',
   },
   badPrice: { en: 'Enter an amount such as 49.00', ar: 'أدخل مبلغاً مثل 49.00' },
   statusNote: { en: 'Only active products are on the website.', ar: 'تظهر المنتجات المفعّلة فقط في الموقع.' },
@@ -116,7 +120,15 @@ function ProductList() {
               label: say(text.name),
               show: (product) => (
                 <span className="thumb">
-                  {product.pictureUrl ? <img src={product.pictureUrl} alt="" loading="lazy" /> : <i />}
+                  {product.picture || product.pictureUrl ? (
+                    <img
+                      src={product.picture ? sizeFor(product.picture, 40) : product.pictureUrl!}
+                      alt=""
+                      loading="lazy"
+                    />
+                  ) : (
+                    <i />
+                  )}
                   {own(product.title)}
                 </span>
               ),
@@ -164,7 +176,10 @@ function ProductPage({ product }: { product?: Product }) {
   const [description, setDescription] = useState(product?.description ?? {});
   const [price, setPrice] = useState(product ? moneyToInput(product.price, store.currency) : '');
   const [status, setStatus] = useState<Status>(product?.status ?? 'draft');
-  const [imageUrl, setImageUrl] = useState(product?.imageUrl ?? '');
+  const [imageUrl, setImageUrl] = useState(product?.imageUrl ?? null);
+  const [picture, setPicture] = useState(product?.picture ?? null);
+  // An older product's picture, from its address, until a library picture replaces it.
+  const shownFrom = imageUrl && product && !product.picture ? product.pictureUrl : null;
   const [badPrice, setBadPrice] = useState(false);
   const readOnly = !can('products.edit');
 
@@ -172,7 +187,7 @@ function ProductPage({ product }: { product?: Product }) {
     const amount = moneyFromInput(price, store.currency);
     setBadPrice(amount === null);
     if (amount === null) return;
-    const input = { title, description, price: amount, status, imageUrl: imageUrl.trim() || null };
+    const input = { title, description, price: amount, status, imageUrl, pictureId: picture?.id ?? null };
     if (product) {
       await api('PATCH', at(`/products/${product.id}`), input);
       notify(say(text.saved));
@@ -255,16 +270,19 @@ function ProductPage({ product }: { product?: Product }) {
                     )}
                   </Field>
                 </div>
-                <Field label={say(text.picture)} hint={say(text.pictureNote)} error={errors['imageUrl']}>
-                  {(props) => (
-                    <input
-                      {...props}
-                      dir="ltr"
-                      value={imageUrl}
-                      onChange={(event) => setImageUrl(event.target.value)}
-                    />
-                  )}
-                </Field>
+                <PictureChooser
+                  label={say(text.picture)}
+                  hint={say(text.pictureNote)}
+                  value={picture}
+                  shownFrom={shownFrom}
+                  disabled={readOnly}
+                  error={errors['pictureId'] ?? errors['imageUrl']}
+                  onChange={(chosen) => {
+                    setPicture(chosen);
+                    // Taking the picture off takes off an older address too.
+                    if (!chosen) setImageUrl(null);
+                  }}
+                />
               </>
             )}
           </Form>
@@ -278,6 +296,10 @@ export default defineDashboard({
   screens: [
     { path: '/products', label: text.products, icon: Package, permission: 'products.view', component: Products },
   ],
+  media: {
+    link: (subject) => (subject.startsWith('product:') ? `/products/${subject.slice('product:'.length)}` : undefined),
+    places: { main: { en: 'Main picture', ar: 'الصورة الرئيسية' } },
+  },
   activity: {
     'product.added': { en: 'added the product', ar: 'أضاف المنتج' },
     'product.changed': { en: 'changed the product', ar: 'عدّل المنتج' },

@@ -19,6 +19,11 @@ export interface ModuleDashboard {
   home?: { permission: string; component: ComponentType };
   /** What its audit actions mean, for the activity page: { 'order.moved': … }. */
   activity?: Record<string, Text>;
+  /**
+   * Its uses of library pictures, for the "Pictures & files" screen: the screen that shows each one (from the use's
+   * subject, such as "product:<id>") and what its places are called.
+   */
+  media?: { link: (subject: string) => string | undefined; places: Record<string, Text> };
 }
 
 /** A module's side of the dashboard: the default export of its dashboard/index.tsx. */

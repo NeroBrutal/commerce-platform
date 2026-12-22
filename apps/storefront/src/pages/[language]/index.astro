@@ -1,6 +1,6 @@
 ---
 import Layout from '../../lib/Layout.astro';
-import { formatPrice, inLanguage, readProducts, readShop, type Language } from '../../lib/shop.js';
+import { formatPrice, inLanguage, readProducts, readShop, srcSetOf, type Language } from '../../lib/shop.js';
 import { words } from '../../lib/words.js';
 
 const language = Astro.params.language as Language;
@@ -27,7 +27,15 @@ const tagline = inLanguage(shop.brand.tagline, language);
             <a href={`/${language}/products/${product.slug}`}>
               <span class="picture">
                 {product.pictureUrl && (
-                  <img src={product.pictureUrl} alt="" width="600" height="600" loading={i < 4 ? 'eager' : 'lazy'} />
+                  <img
+                    src={product.pictureUrl}
+                    srcset={srcSetOf(product.picture)}
+                    sizes="(max-width: 34rem) 42vw, 16rem"
+                    alt=""
+                    width="600"
+                    height="600"
+                    loading={i < 4 ? 'eager' : 'lazy'}
+                  />
                 )}
               </span>
               <strong>{inLanguage(product.title, language)}</strong>

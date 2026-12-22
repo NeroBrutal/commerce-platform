@@ -13,17 +13,32 @@ export class ApiError extends Error {
 }
 
 /** Calls the API through the dashboard's own server, which adds the sign-in. The browser never holds a token. */
-export async function api<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
+export function api<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
+  return send<T>(path, {
+    method,
+    signal: signal ?? null,
+    headers: body === undefined ? {} : { 'content-type': 'application/json' },
+    body: body === undefined ? null : JSON.stringify(body),
+  });
+}
+
+/** Sends a file as the request's body, as it is, with its own type. Its name goes in the address. */
+export function upload<T>(path: string, file: File, signal?: AbortSignal): Promise<T> {
+  const address = `${path}${path.includes('?') ? '&' : '?'}name=${encodeURIComponent(file.name.slice(0, 200))}`;
+  return send<T>(address, {
+    method: 'POST',
+    signal: signal ?? null,
+    headers: { 'content-type': file.type || 'application/octet-stream' },
+    body: file,
+  });
+}
+
+async function send<T>(path: string, init: RequestInit): Promise<T> {
   let response: Response;
   try {
-    response = await fetch(`/api${path}`, {
-      method,
-      signal: signal ?? null,
-      headers: body === undefined ? {} : { 'content-type': 'application/json' },
-      body: body === undefined ? null : JSON.stringify(body),
-    });
+    response = await fetch(`/api${path}`, init);
   } catch (error) {
-    if (signal?.aborted) throw error;
+    if (init.signal?.aborted) throw error;
     throw new ApiError(0, 'OFFLINE', 'The server cannot be reached. Check your connection.');
   }
   if (response.status === 401) {

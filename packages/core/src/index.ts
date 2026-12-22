@@ -19,6 +19,7 @@ export * from './db/prepare.js';
 export * from './db/schema.js';
 export * from './errors.js';
 export * from './events/events.js';
+export * from './files/media-library.js';
 export * from './files/pictures.js';
 export * from './files/s3-storage.js';
 export * from './files/storage.js';

@@ -1,6 +1,20 @@
-import { api, Button, Dialog, Field, Form, Page, Panel, Ready, useApi, useDashboard, type Text } from '@commerce/ui';
+import {
+  api,
+  Button,
+  Dialog,
+  Field,
+  Form,
+  Page,
+  Panel,
+  PictureChooser,
+  Ready,
+  useApi,
+  useDashboard,
+  type Picture,
+  type Text,
+} from '@commerce/ui';
 import { Plus } from 'lucide-react';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { usePreferences } from '../preferences.js';
 import { languageNames } from '../text.js';
 import type { Branding } from '../types.js';
@@ -19,6 +33,11 @@ const text = {
   tagline: { en: 'Tagline', ar: 'الشعار النصي' },
   color: { en: 'Colour', ar: 'اللون' },
   logo: { en: 'Logo address', ar: 'رابط الشعار' },
+  storeLogo: { en: 'Logo', ar: 'الشعار' },
+  storeLogoNote: {
+    en: 'Shown in the dashboard and on the store’s websites. Without one, the first letter of the name is shown.',
+    ar: 'يظهر في لوحة التحكم وفي مواقع المتجر. بدونه يظهر الحرف الأول من الاسم.',
+  },
   logoNote: {
     en: 'An https address of a picture. Leave it empty to show the first letter of the name.',
     ar: 'رابط https لصورة. اتركه فارغاً لعرض الحرف الأول من الاسم.',
@@ -71,6 +90,7 @@ function StoreSettings() {
   const { say, at, store, notify, refresh } = useDashboard();
   const { name, country, languages, brand } = store;
   const [value, setValue] = useState({ name, country, languages, brand });
+  const [logo, setLogo] = useState<Picture | null>(store.logo);
   const setBrand = (change: Partial<typeof brand>) => setValue({ ...value, brand: { ...value.brand, ...change } });
   return (
     <Panel title={say(text.store)}>
@@ -78,7 +98,7 @@ function StoreSettings() {
         <Form
           saveLabel={say(text.save)}
           save={async () => {
-            await api('PATCH', at(''), value);
+            await api('PATCH', at(''), { ...value, logoPictureId: logo?.id ?? null });
             notify(say(text.saved));
             refresh();
           }}
@@ -111,6 +131,20 @@ function StoreSettings() {
                 logoUrl={value.brand.logoUrl}
                 onChange={setBrand}
                 errors={{ color: errors['brand.color'], logoUrl: errors['brand.logoUrl'] }}
+                chooser={
+                  <PictureChooser
+                    label={say(text.storeLogo)}
+                    hint={say(text.storeLogoNote)}
+                    value={logo}
+                    shownFrom={value.brand.logoUrl}
+                    error={errors['logoPictureId'] ?? errors['brand.logoUrl']}
+                    onChange={(picture) => {
+                      setLogo(picture);
+                      // Taking the logo off takes off an older address too.
+                      if (!picture) setBrand({ logoUrl: null });
+                    }}
+                  />
+                }
               />
             </>
           )}
@@ -125,11 +159,14 @@ function LookFields({
   logoUrl,
   onChange,
   errors,
+  chooser,
 }: {
   color: string;
   logoUrl: string | null;
   onChange: (change: { color?: string; logoUrl?: string | null }) => void;
   errors: { color: string | undefined; logoUrl: string | undefined };
+  /** Shown in place of the address field: the store's logo comes from its media library. */
+  chooser?: ReactNode;
 }) {
   const { say } = useDashboard();
   return (
@@ -139,16 +176,18 @@ function LookFields({
           <input {...props} type="color" value={color} onChange={(event) => onChange({ color: event.target.value })} />
         )}
       </Field>
-      <Field label={say(text.logo)} hint={say(text.logoNote)} error={errors.logoUrl}>
-        {(props) => (
-          <input
-            {...props}
-            dir="ltr"
-            value={logoUrl ?? ''}
-            onChange={(event) => onChange({ logoUrl: event.target.value.trim() || null })}
-          />
-        )}
-      </Field>
+      {chooser ?? (
+        <Field label={say(text.logo)} hint={say(text.logoNote)} error={errors.logoUrl}>
+          {(props) => (
+            <input
+              {...props}
+              dir="ltr"
+              value={logoUrl ?? ''}
+              onChange={(event) => onChange({ logoUrl: event.target.value.trim() || null })}
+            />
+          )}
+        </Field>
+      )}
     </>
   );
 }

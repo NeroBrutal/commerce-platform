@@ -3,7 +3,7 @@ import '@fontsource-variable/instrument-sans/wght.css';
 import '@fontsource-variable/noto-sans-arabic/index.css';
 import './shop.css';
 import { settings } from './settings.js';
-import { inLanguage, type Language, type Shop } from './shop.js';
+import { inLanguage, pictureFor, type Language, type Shop } from './shop.js';
 import { words } from './words.js';
 
 interface Props {
@@ -18,9 +18,12 @@ interface Props {
 const { shop, language, title, image, path } = Astro.props;
 const { API_URL, SITE_URL } = settings();
 const word = words[language];
+// About 36 pixels high: a logo is rarely more than three times as wide.
+const logo = pictureFor(shop.logo, 120, shop.brand.logoUrl);
 const description = Astro.props.description ?? inLanguage(shop.brand.tagline, language);
 const other = shop.languages.find((each) => each === word.other.language);
-Astro.csp?.insertDirective(`img-src 'self' https: data: ${API_URL}`);
+// Pictures come from the store's files over https; a local copy served over http may show them from http too.
+Astro.csp?.insertDirective(`img-src 'self' https: data: ${API_URL}${Astro.url.protocol === 'http:' ? ' http:' : ''}`);
 ---
 
 <!doctype html>
@@ -46,7 +49,7 @@ Astro.csp?.insertDirective(`img-src 'self' https: data: ${API_URL}`);
     </a>
     <header class="bar">
       <a class="name" href={`/${language}`}>
-        {shop.brand.logoUrl ? <img src={shop.brand.logoUrl} alt={shop.name} height="36" /> : shop.name}
+        {logo ? <img src={logo} alt={shop.name} height="36" /> : shop.name}
       </a>
       {other && (
         <a href={`/${other}${path}`} hreflang={other} lang={other}>
