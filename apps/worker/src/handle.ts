@@ -1,9 +1,21 @@
-import { storeModules, type Database, type ModuleCatalog } from '@commerce/core';
+import { MOVE_FILES, storeModules, type Database, type ModuleCatalog, type StoreStorage } from '@commerce/core';
 import { eq } from 'drizzle-orm';
 import type { EventJob } from './relay.js';
 
-/** Runs one subscription inside its store, unless the store has that module switched off. */
-export async function handleEvent(db: Database, modules: ModuleCatalog, job: EventJob): Promise<void> {
+/**
+ * Runs one job: the platform's own work, or an app's subscription inside its store, unless the store has that app
+ * switched off.
+ */
+export async function handleEvent(
+  db: Database,
+  modules: ModuleCatalog,
+  files: Pick<StoreStorage, 'moveAll'>,
+  job: EventJob,
+): Promise<void> {
+  if (job.subscription === MOVE_FILES) {
+    await files.moveAll(job.storeId);
+    return;
+  }
   const module = modules.all.find((each) => each.subscriptions?.some((s) => s.name === job.subscription));
   const subscription = module?.subscriptions?.find((s) => s.name === job.subscription);
   if (!module || !subscription) return; // The module was uninstalled after the event.

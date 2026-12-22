@@ -23,6 +23,7 @@ export * from './files/media-library.js';
 export * from './files/pictures.js';
 export * from './files/s3-storage.js';
 export * from './files/storage.js';
+export * from './files/store-storage.js';
 export * from './http/endpoint.js';
 export * from './http/lists.js';
 export * from './http/outside-calls.js';

@@ -5,7 +5,7 @@ import {
   loadModules,
   OutsideCalls,
   PublicAddress,
-  S3Storage,
+  storageFrom,
   SecretBox,
   TokenVerifier,
   type CoreParts,
@@ -33,17 +33,4 @@ export async function connect(config: z.output<typeof apiConfig>): Promise<CoreP
     outside: new OutsideCalls({ allowLocal: config.OUTSIDE_CALLS_ALLOW_LOCAL }),
     storage: storageFrom(config),
   };
-}
-
-export function storageFrom(config: z.output<typeof apiConfig>): S3Storage {
-  return new S3Storage({
-    ...(config.STORAGE_ENDPOINT ? { endpoint: config.STORAGE_ENDPOINT } : {}),
-    ...(config.STORAGE_URL ? { linkEndpoint: config.STORAGE_URL } : {}),
-    region: config.STORAGE_REGION,
-    accessKey: config.STORAGE_ACCESS_KEY,
-    secret: config.STORAGE_SECRET,
-    buckets: { public: config.STORAGE_PUBLIC_BUCKET, private: config.STORAGE_PRIVATE_BUCKET },
-    publicUrl: config.STORAGE_PUBLIC_URL,
-    pathStyle: config.STORAGE_PATH_STYLE,
-  });
 }

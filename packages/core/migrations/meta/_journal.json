@@ -71,6 +71,13 @@
       "when": 1797928136141,
       "tag": "0009_media_library",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797943858949,
+      "tag": "0010_store_storage",
+      "breakpoints": true
     }
   ]
 }

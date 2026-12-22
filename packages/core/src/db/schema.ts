@@ -12,6 +12,7 @@ import {
   text,
   timestamp,
   unique,
+  uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
 import type { SettingValue } from '../settings/fields.js';
@@ -195,7 +196,14 @@ export const storeConnectors = pgTable(
     position: integer().notNull(),
     changedAt: createdAt(),
   },
-  (t) => [primaryKey({ columns: [t.storeId, t.connector] }), index().on(t.storeId, t.kind)],
+  (t) => [
+    primaryKey({ columns: [t.storeId, t.connector] }),
+    index().on(t.storeId, t.kind),
+    // A store keeps its files in one place: at most one storage is switched on.
+    uniqueIndex('store_connectors_one_storage')
+      .on(t.storeId)
+      .where(sql`${t.kind} = 'storage' and ${t.enabled}`),
+  ],
 );
 
 /** Services a store made for itself from a module's template, such as its own delivery prices. */
@@ -219,6 +227,8 @@ export const ownConnectors = pgTable(
   },
   (t) => [
     index().on(t.storeId, t.kind),
+    // For a store's files kept in its own bucket (`media.storage_id`).
+    unique().on(t.storeId, t.id),
     // Exactly one way: a template, a developer's own server, or an API's steps.
     check(
       'own_connectors_one_way',
@@ -341,12 +351,20 @@ export const media = pgTable(
     height: integer(),
     /** The person or agent who uploaded it, as they were named then. */
     uploadedBy: text().notNull(),
+    /**
+     * Where the file is: the store's own storage service (a row of `own_connectors`), or null for the platform's bucket.
+     * Changed only once the file is copied to its new place.
+     */
+    storageId: uuid(),
     createdAt: createdAt(),
   },
   (t) => [
     unique().on(t.storeId, t.id),
     index().on(t.storeId, t.id),
+    index().on(t.storeId, t.storageId),
     check('media_kind', sql`${t.kind} in ('picture')`),
+    // A store's file in a store's own storage. A storage that still holds files cannot be removed.
+    foreignKey({ columns: [t.storeId, t.storageId], foreignColumns: [ownConnectors.storeId, ownConnectors.id] }),
   ],
 );
 

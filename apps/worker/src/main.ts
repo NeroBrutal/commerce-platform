@@ -2,7 +2,17 @@ import { join } from 'node:path';
 import { writeFile } from 'node:fs/promises';
 import { setTimeout as wait } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
-import { Database, loadModules, readConfig } from '@commerce/core';
+import {
+  Database,
+  loadModules,
+  OutsideCalls,
+  readConfig,
+  SecretBox,
+  SettingsStore,
+  storageConfig,
+  storageFrom,
+  StoreStorage,
+} from '@commerce/core';
 import { Queue, Worker } from 'bullmq';
 import { Redis } from 'ioredis';
 import { z } from 'zod';
@@ -10,10 +20,13 @@ import { handleEvent } from './handle.js';
 import { forgetOldEvents, relayEvents, type EventJob } from './relay.js';
 
 const config = readConfig(
-  z.object({
+  storageConfig.extend({
     DATABASE_URL: z.url(),
     DATABASE_WORKER_URL: z.url(),
     REDIS_URL: z.url(),
+    /** To open a store's own storage keys, when it moves its files. The API's. */
+    ENCRYPTION_KEY: z.string().min(1),
+    OUTSIDE_CALLS_ALLOW_LOCAL: z.stringbool().default(false),
     /** Touched after every round, so the container's health check can tell a stuck worker from a quiet one. */
     HEARTBEAT_FILE: z.string().default('/tmp/worker-alive'),
   }),
@@ -22,6 +35,13 @@ const config = readConfig(
 const modules = await loadModules(join(fileURLToPath(new URL('../../../modules', import.meta.url)), 'dist'));
 const db = new Database(config.DATABASE_URL);
 const everyStore = new Database(config.DATABASE_WORKER_URL, { max: 2 });
+// Moves a store's files when it changes where it keeps them: through its own store's rows only, like the API.
+const files = new StoreStorage(
+  db,
+  storageFrom(config),
+  new SettingsStore(new SecretBox(config.ENCRYPTION_KEY)),
+  new OutsideCalls({ allowLocal: config.OUTSIDE_CALLS_ALLOW_LOCAL }),
+);
 const connection = new Redis(config.REDIS_URL, { maxRetriesPerRequest: null });
 
 const queue = new Queue<EventJob>('events', {
@@ -33,7 +53,7 @@ const queue = new Queue<EventJob>('events', {
     removeOnFail: { age: 14 * 24 * 60 * 60 },
   },
 });
-const worker = new Worker<EventJob>('events', (job) => handleEvent(db, modules, job.data), {
+const worker = new Worker<EventJob>('events', (job) => handleEvent(db, modules, files, job.data), {
   connection,
   concurrency: 5,
 });

@@ -8,8 +8,8 @@ import { audit } from '../audit/audit.js';
 import { Database } from '../db/database.js';
 import { AppError } from '../errors.js';
 import { CurrentStaff, Endpoint, Input, type CommerceRequest } from '../http/endpoint.js';
-import { MediaLibrary, PICTURE_WIDTHS, pictureView } from './media-library.js';
-import { Storage } from './storage.js';
+import { MediaLibrary, pictureView } from './media-library.js';
+import { PICTURE_WIDTHS, StoreStorage } from './store-storage.js';
 
 export const MAX_PICTURE_BYTES = 20 * 1024 * 1024;
 /** More than this is refused before it is decoded: a small file can claim a picture too large to hold in memory. */
@@ -83,18 +83,20 @@ export async function readUpload(request: CommerceRequest, maxBytes: number): Pr
 @Injectable()
 export class Pictures {
   constructor(
-    @Inject(Storage) private readonly storage: Storage,
+    @Inject(StoreStorage) private readonly storage: StoreStorage,
     @Inject(Database) private readonly db: Database,
     @Inject(MediaLibrary) private readonly library: MediaLibrary,
   ) {}
 
-  /** Keeps a picture in each width and adds it to the store's media library. */
+  /** Keeps a picture in each width, where the store keeps its files now, and adds it to its media library. */
   async upload(by: Staff, input: Uint8Array, name?: string) {
     const sizes = await pictureSizes(input);
     const key = `stores/${by.storeId}/pictures/${randomUUID()}`;
+    // If the store moves its files meanwhile, the record says where this one went, and the worker moves it after.
+    const { storageId, storage } = await this.storage.forUpload(by.storeId);
     await Promise.all(
       sizes.map((size, i) =>
-        this.storage.save(by.storeId, 'public', `${key}/${PICTURE_WIDTHS[i]}.webp`, {
+        storage.save(by.storeId, 'public', `${key}/${PICTURE_WIDTHS[i]}.webp`, {
           body: size.body,
           contentType: 'image/webp',
         }),
@@ -111,9 +113,10 @@ export class Pictures {
         bytes: sizes.reduce((total, size) => total + size.body.byteLength, 0),
         width: largest.width,
         height: largest.height,
+        storageId,
       });
       await audit(tx, by, { storeId: by.storeId, action: 'picture.uploaded', subject: shown, details: { key } });
-      return this.library.picture(row);
+      return this.library.picture(tx, row);
     });
   }
 }

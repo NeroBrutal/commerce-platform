@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { CORE_PERMISSIONS, PermissionCatalog } from '../access/permissions.js';
-import { CONNECTOR_KINDS, type Connector, type ConnectorKind } from '../connectors/contracts.js';
+import { BUCKET_TEMPLATE, CONNECTOR_KINDS, type Connector, type ConnectorKind } from '../connectors/contracts.js';
 import { checkFields } from '../settings/fields.js';
 import type { ModuleDefinition } from './module.js';
 
@@ -55,12 +55,16 @@ export class ModuleCatalog {
 
   private addConnector(connector: Connector, module: ModuleDefinition): void {
     const where = this.checkService('Service', connector, module);
+    if (connector.kind === 'storage') throw new Error(`${where}: only the platform offers storage`);
     if (this.connectorsById.has(connector.id)) throw new Error(`${where}: another module has a service with this id`);
     this.connectorsById.set(connector.id, { connector, module });
   }
 
   private addTemplate(template: Connector, module: ModuleDefinition): void {
     const where = this.checkService('Template', template, module);
+    if (template.id === BUCKET_TEMPLATE) throw new Error(`${where}: this id is the platform's own`);
+    // Where a store keeps its files is the platform's: an app that could be switched off would take them away.
+    if (template.kind === 'storage') throw new Error(`${where}: only the platform offers storage`);
     if (this.templatesById.has(template.id)) throw new Error(`${where}: another module has a template with this id`);
     this.templatesById.set(template.id, { template, module });
   }

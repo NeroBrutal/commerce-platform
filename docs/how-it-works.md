@@ -46,15 +46,16 @@ public data only. Remove the website under Settings and the key stops at once.
 ## Events
 
 A change and its event are saved together, so neither exists without the other. The worker passes events to the modules
-that asked for them, and tries again when one fails.
+that asked for them, and to the platform's own work (such as moving a store's files), and tries again when one fails.
 
 ## Files
 
 Pictures and documents are kept in a bucket (S3-compatible: SeaweedFS on this machine, R2 or S3 on a server), and the
 database keeps only their keys, each starting with its store. Public files have an address anyone can open; private
 ones open only through a link that works for 5 minutes. Pictures become WebP in three widths when uploaded. Each store
-has a media library that knows where every file is used, and refuses to delete one that something still uses. See
-[files.md](files.md).
+has a media library that knows where every file is used, and refuses to delete one that something still uses. A store
+may keep its files in a bucket of its own, set up under Services; the worker moves them there, and back when it is
+switched off. See [files.md](files.md).
 
 ## Secrets
 

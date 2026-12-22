@@ -8,8 +8,19 @@ export interface Money {
   currency: string;
 }
 
-export const CONNECTOR_KINDS = ['payment', 'courier', 'messaging'] as const;
+/** The kinds business code calls: a service with an API or on a developer's own server can be one of these. */
+export const SERVICE_KINDS = ['payment', 'courier', 'messaging'] as const;
+export type ServiceKind = (typeof SERVICE_KINDS)[number];
+/** Every kind, with `storage`: a bucket of the store's own, which the platform keeps its files in (files/store-storage.ts). */
+export const CONNECTOR_KINDS = [...SERVICE_KINDS, 'storage'] as const;
 export type ConnectorKind = (typeof CONNECTOR_KINDS)[number];
+
+/** A store's own services are called own-<their row's id>. */
+export const OWN_SERVICE = 'own-';
+/** A service's settings live in the `settings` table beside the modules', under this owner. */
+export const serviceSettings = (id: string) => `connector:${id}`;
+/** The platform's own template for a bucket of the store's own: no app may use this id. */
+export const BUCKET_TEMPLATE = 'storage-bucket';
 
 /**
  * What every outside service has. Each method's first argument is the store's settings for the service, keys
@@ -137,12 +148,21 @@ export interface MessageConnector extends ConnectorBase<'messaging'> {
   send(settings: SettingValues, message: OutgoingMessage): Promise<{ id: string }>;
 }
 
+// Files -------------------------------------------------------------------------------------------------------------
+
+/**
+ * A bucket of the store's own, for its files. Only the platform uses it, through the store's files
+ * (files/store-storage.ts): business code never calls it. At most one is switched on in a store.
+ */
+export type StorageConnector = ConnectorBase<'storage'>;
+
 // ---------------------------------------------------------------------------------------------------------------------
 
 export interface ConnectorOf {
   payment: PaymentConnector;
   courier: CourierConnector;
   messaging: MessageConnector;
+  storage: StorageConnector;
 }
 export type Connector = ConnectorOf[ConnectorKind];
 

@@ -1,5 +1,5 @@
 import { fileURLToPath } from 'node:url';
-import { hexColor } from '@commerce/core';
+import { hexColor, storageConfig } from '@commerce/core';
 import { z } from 'zod';
 
 const secret = (length: number) => z.string().min(length, `Use at least ${length} characters`);
@@ -7,7 +7,7 @@ const secret = (length: number) => z.string().min(length, `Use at least ${length
 export const MODULES_FOLDER = fileURLToPath(new URL('../../../modules', import.meta.url));
 
 /** What the API needs to run. */
-export const apiConfig = z.object({
+export const apiConfig = storageConfig.extend({
   PORT: z.coerce.number().int().default(5100),
   /** Where people and websites reach this API. */
   API_URL: z.url(),
@@ -22,18 +22,6 @@ export const apiConfig = z.object({
   API_DOCS: z.stringbool().default(false),
   /** Only for trying services on this machine: lets the platform call local and private addresses. */
   OUTSIDE_CALLS_ALLOW_LOCAL: z.stringbool().default(false),
-  /** Files: any S3-compatible storage. Where this server reaches it; left out for AWS S3 itself. */
-  STORAGE_ENDPOINT: z.url().optional(),
-  /** Where people reach it, for private files' links, when that differs from the endpoint. */
-  STORAGE_URL: z.url().optional(),
-  /** The public bucket's address as people see it: a file is at `<STORAGE_PUBLIC_URL>/<key>`. */
-  STORAGE_PUBLIC_URL: z.url(),
-  STORAGE_REGION: z.string().default('us-east-1'),
-  STORAGE_ACCESS_KEY: z.string().min(1),
-  STORAGE_SECRET: z.string().min(1),
-  STORAGE_PUBLIC_BUCKET: z.string().min(3).default('commerce-public'),
-  STORAGE_PRIVATE_BUCKET: z.string().min(3).default('commerce-private'),
-  STORAGE_PATH_STYLE: z.stringbool().default(true),
   /** Only for storage on this machine: the first start makes the buckets. */
   STORAGE_MAKE_BUCKETS: z.stringbool().default(false),
 });

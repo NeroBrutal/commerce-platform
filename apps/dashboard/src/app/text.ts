@@ -40,6 +40,7 @@ export const activity: Record<string, Text> = {
   'picture.uploaded': { en: 'uploaded the picture', ar: 'رفع الصورة' },
   'media.renamed': { en: 'renamed the picture', ar: 'أعاد تسمية الصورة' },
   'media.deleted': { en: 'deleted the picture', ar: 'حذف الصورة' },
+  'files.moving': { en: 'started moving the files again to', ar: 'بدأ نقل الملفات من جديد إلى' },
   'member.added': { en: 'added to the team', ar: 'أضاف إلى الفريق' },
   'member.removed': { en: 'removed from the team', ar: 'أزال من الفريق' },
   'member.role_changed': { en: 'changed the role of', ar: 'غيّر دور' },

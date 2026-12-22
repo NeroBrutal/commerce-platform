@@ -15,12 +15,8 @@ x-app: &app
   logging: &logging
     options: { max-size: 10m, max-file: '3' }
 
-x-api-settings: &api-settings
-  API_URL: ${API_URL:?Run ./setup first}
-  DATABASE_URL: postgres://commerce_api:${DATABASE_API_PASSWORD}@database:5432/commerce
-  AUTH_ISSUER: ${AUTH_URL}/realms/commerce
-  AUTH_INTERNAL_URL: http://identity:8080/realms/commerce
-  AUTH_ACCOUNTS_SECRET: ${AUTH_ACCOUNTS_SECRET}
+# What both the API and the worker need for files: the worker moves a store's files to its own bucket and back.
+x-file-settings: &file-settings
   ENCRYPTION_KEY: ${ENCRYPTION_KEY}
   OUTSIDE_CALLS_ALLOW_LOCAL: ${OUTSIDE_CALLS_ALLOW_LOCAL:-false}
   # Files. Unless STORAGE_ENDPOINT says otherwise, the storage below on this machine, whose buckets the first start makes.
@@ -32,6 +28,14 @@ x-api-settings: &api-settings
   STORAGE_SECRET: ${STORAGE_SECRET}
   STORAGE_PUBLIC_BUCKET: ${STORAGE_PUBLIC_BUCKET:-commerce-public}
   STORAGE_PRIVATE_BUCKET: ${STORAGE_PRIVATE_BUCKET:-commerce-private}
+
+x-api-settings: &api-settings
+  <<: *file-settings
+  API_URL: ${API_URL:?Run ./setup first}
+  DATABASE_URL: postgres://commerce_api:${DATABASE_API_PASSWORD}@database:5432/commerce
+  AUTH_ISSUER: ${AUTH_URL}/realms/commerce
+  AUTH_INTERNAL_URL: http://identity:8080/realms/commerce
+  AUTH_ACCOUNTS_SECRET: ${AUTH_ACCOUNTS_SECRET}
   STORAGE_MAKE_BUCKETS: ${STORAGE_MAKE_BUCKETS:-true}
 
 services:
@@ -186,6 +190,7 @@ services:
     <<: *app
     command: node apps/worker/dist/main.js
     environment:
+      <<: *file-settings
       DATABASE_URL: postgres://commerce_api:${DATABASE_API_PASSWORD}@database:5432/commerce
       DATABASE_WORKER_URL: postgres://commerce_worker:${DATABASE_WORKER_PASSWORD}@database:5432/commerce
       REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
@@ -197,6 +202,7 @@ services:
     depends_on:
       bootstrap: { condition: service_completed_successfully }
       redis: { condition: service_healthy }
+      storage: { condition: service_healthy }
     mem_limit: 256m
 
   dashboard:

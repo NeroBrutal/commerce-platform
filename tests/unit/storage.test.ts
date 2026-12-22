@@ -1,4 +1,22 @@
-import { fileKey, LINK_SECONDS, MAX_FILE_BYTES, MemoryStorage, storeOfKey, type StoredFile } from '@commerce/core';
+import {
+  BUCKET_TEMPLATE,
+  defineModule,
+  fileKey,
+  LINK_SECONDS,
+  MAX_FILE_BYTES,
+  MemoryStorage,
+  ModuleCatalog,
+  OutsideCalls,
+  S3Storage,
+  SecretBox,
+  SettingsStore,
+  StorageTrialError,
+  StoreStorage,
+  storeOfKey,
+  type Database,
+  type SettingValues,
+  type StoredFile,
+} from '@commerce/core';
 import { describe, expect, it } from 'vitest';
 
 const A = '01900000-0000-7000-8000-00000000000a';
@@ -76,5 +94,105 @@ describe('storage', () => {
       status: 413,
       code: 'FILE_TOO_BIG',
     });
+  });
+});
+
+describe('a store’s own bucket', () => {
+  // Trying settings reaches no database: only the storage they name.
+  const storage = new StoreStorage(
+    {} as Database,
+    new MemoryStorage(),
+    new SettingsStore(new SecretBox(Buffer.alloc(32).toString('base64'))),
+    new OutsideCalls(),
+  );
+  const good = {
+    endpoint: 'https://account.r2.cloudflarestorage.com',
+    region: 'auto',
+    accessKey: 'key',
+    secretKey: 'secret',
+    publicBucket: 'shop-public',
+    publicUrl: 'https://files.shop.example',
+    privateBucket: 'shop-private',
+    pathStyle: true,
+  };
+  const fieldsOf = (settings: SettingValues) =>
+    storage.template.check!(settings).then(
+      () => ({}),
+      (error: { fields?: Record<string, string> }) => error.fields ?? {},
+    );
+
+  it('is only ever at a public https address', async () => {
+    expect(await fieldsOf({ ...good, endpoint: 'http://account.r2.cloudflarestorage.com' })).toEqual({
+      endpoint: 'Use an address starting with https://',
+    });
+    for (const inside of ['https://127.0.0.1:8333', 'https://10.0.0.5', 'https://[::1]', 'https://storage.localhost']) {
+      expect(await fieldsOf({ ...good, endpoint: inside })).toEqual({ endpoint: 'Use a public address' });
+    }
+    expect(await fieldsOf({ ...good, publicUrl: 'https://192.168.1.10/files' })).toEqual({
+      publicUrl: 'Use a public address',
+    });
+  });
+
+  it('names its buckets as S3 does, and keeps private files out of the public one', async () => {
+    for (const name of ['ab', 'Shop', 'shop_files', '-shop', 'a'.repeat(64)]) {
+      expect(Object.keys(await fieldsOf({ ...good, publicBucket: name }))).toEqual(['publicBucket']);
+    }
+    expect(Object.keys(await fieldsOf({ ...good, privateBucket: 'shop-public' }))).toEqual(['privateBucket']);
+  });
+
+  it('connects through the lookup it is given, so a name leading inside a network gets nowhere', async () => {
+    const asked: string[] = [];
+    const guarded = new S3Storage({
+      endpoint: 'https://storage.example',
+      region: 'auto',
+      accessKey: 'key',
+      secret: 'secret',
+      buckets: { public: 'shop-public', private: 'shop-private' },
+      publicUrl: 'https://files.example',
+      pathStyle: true,
+      guard: {
+        lookup: (hostname, _options, callback) => {
+          asked.push(hostname);
+          callback(new Error('is not on a public address'), '', 4);
+        },
+        timeoutMs: 1000,
+      },
+    });
+    const trial = guarded.trial();
+    await expect(trial).rejects.toBeInstanceOf(StorageTrialError);
+    await expect(trial).rejects.toMatchObject({ setting: 'endpoint' });
+    expect(asked).toContain('storage.example');
+  });
+
+  it('knows two storages of the same bucket as one place', () => {
+    const at = (endpoint: string, bucket: string) =>
+      new S3Storage({
+        endpoint,
+        region: 'auto',
+        accessKey: 'a',
+        secret: 'b',
+        buckets: { public: bucket, private: `${bucket}-private` },
+        publicUrl: 'https://files.example',
+        pathStyle: true,
+      }).placeOf('public');
+    expect(at('https://r2.example/', 'shop')).toBe(at('https://r2.example', 'shop'));
+    expect(at('https://r2.example', 'shop')).not.toBe(at('https://r2.example', 'other'));
+    expect(at('https://r2.example', 'shop')).not.toBe(at('https://s3.example', 'shop'));
+    expect(new MemoryStorage().placeOf('public')).not.toBe(new MemoryStorage().placeOf('public'));
+  });
+
+  it('is offered by the platform only: no app brings storage', () => {
+    const app = (template: { id: string; kind: 'storage' | 'courier' }) =>
+      defineModule({
+        id: 'files-app',
+        name: { en: 'Files', ar: 'Files' },
+        summary: { en: 'Files', ar: 'Files' },
+        area: 'tools',
+        templates: [
+          { ...template, name: { en: 'x', ar: 'x' }, summary: { en: 'x', ar: 'x' }, rates: () => Promise.resolve([]) },
+        ] as never,
+      });
+    expect(() => new ModuleCatalog([app({ id: 'my-bucket', kind: 'storage' })])).toThrow('only the platform');
+    expect(() => new ModuleCatalog([app({ id: BUCKET_TEMPLATE, kind: 'courier' })])).toThrow("platform's own");
   });
 });

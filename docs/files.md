@@ -109,21 +109,55 @@ const pictures = await this.library.pictures(tx, ids); // to show them, with eve
 On the screens, `PictureChooser` from `@commerce/ui` picks a library picture or uploads one, and the module tells the
 "Pictures & files" screen where its uses are: `defineDashboard({ media: { link, places } })`.
 
+## A store's own bucket
+
+A store can keep its files in a bucket of its own account instead of the platform's: under **Services → Files**, it adds
+"Your own bucket" (any S3-compatible storage: Cloudflare R2, AWS S3, Backblaze B2, MinIO) and switches it on. Until then,
+and again once it is switched off, the platform's buckets are used. The template is the platform's own, never an app's,
+so switching an app off can never take a store's files away.
+
+**Its settings:** the storage address, region, access key and secret (stored encrypted, never sent back), a public and a
+private bucket, the public bucket's address (such as the store's own CDN), and whether the bucket is in the path. They
+are tried before they are saved: both buckets must take a small file and give it back, and the public one must show it
+at the public address. The addresses must be public `https://` ones (the S3 client looks names up through the same guard
+as every outside call, with its time limits), so a store cannot point the platform at its own servers.
+
+**Where each file is.** Every item in the media library records where it is kept (`media.storage_id`: the store's own
+storage, or null for the platform's), and its addresses are built from that storage's public address when it is shown.
+Keys never change: only where they are.
+
+**Moving.** At most one storage is on in a store (the database allows no more). Switching one on, or off, announces
+`files.moving`; the worker then moves every file that is not where new files go, one at a time: copied, then its record
+changed, then the old copy removed. A file is held while it moves, so two runs never move the same one, and pictures keep
+showing from where they are until they have moved. New uploads go to the new place at once. Two storages that are the
+same bucket (one added again with new keys) are seen as one place: nothing is copied or deleted between them.
+
+**Safety.** A storage that still keeps files cannot be removed (`409 STORAGE_HOLDS_FILES`), and its address and buckets
+cannot change, only its keys and public address: to use another bucket, add it and switch it on, and the files move
+there. The database refuses a file kept in another store's storage.
+
+| Endpoint                                                                   | Permission        | For agents |
+| -------------------------------------------------------------------------- | ----------------- | ---------- |
+| `GET /stores/:storeId/storage` (where files go, how many are still moving) | `media.view`      | yes        |
+| `POST /stores/:storeId/storage/move` (start moving again)                  | `connectors.edit` | yes        |
+
+The storage itself is set up with the Services endpoints (`/connectors?kind=storage`, template `storage-bucket`), and
+each storage there says how many files it keeps (`files`). The worker needs the platform's `STORAGE_*` settings and
+`ENCRYPTION_KEY`, like the API, to reach both places.
+
 ## On a server
 
 Set in `.env`:
 
-| Setting                                           | What                                                                                                                                                                   |
-| ------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `STORAGE_ENDPOINT`                                | Where the API reaches the storage, such as `https://<account>.r2.cloudflarestorage.com` or `https://s3.eu-central-1.amazonaws.com`. Empty: the storage on this machine |
-| `STORAGE_URL`                                     | Where people reach it, for private files' links, if not the endpoint                                                                                                   |
-| `STORAGE_PUBLIC_URL`                              | The public bucket's address, or a CDN in front of it                                                                                                                   |
-| `STORAGE_REGION`                                  | Such as `auto` for R2, `eu-central-1` for S3                                                                                                                           |
-| `STORAGE_ACCESS_KEY`, `STORAGE_SECRET`            | A key for these two buckets only                                                                                                                                       |
-| `STORAGE_PUBLIC_BUCKET`, `STORAGE_PRIVATE_BUCKET` | The buckets' names                                                                                                                                                     |
-| `STORAGE_MAKE_BUCKETS=false`                      | Make the buckets by hand at the provider instead                                                                                                                       |
+| Setting                                           | What                                                                                                                                                                                |
+| ------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `STORAGE_ENDPOINT`                                | Where the API and the worker reach the storage, such as `https://<account>.r2.cloudflarestorage.com` or `https://s3.eu-central-1.amazonaws.com`. Empty: the storage on this machine |
+| `STORAGE_URL`                                     | Where people reach it, for private files' links, if not the endpoint                                                                                                                |
+| `STORAGE_PUBLIC_URL`                              | The public bucket's address, or a CDN in front of it                                                                                                                                |
+| `STORAGE_REGION`                                  | Such as `auto` for R2, `eu-central-1` for S3                                                                                                                                        |
+| `STORAGE_ACCESS_KEY`, `STORAGE_SECRET`            | A key for these two buckets only                                                                                                                                                    |
+| `STORAGE_PUBLIC_BUCKET`, `STORAGE_PRIVATE_BUCKET` | The buckets' names                                                                                                                                                                  |
+| `STORAGE_MAKE_BUCKETS=false`                      | Make the buckets by hand at the provider instead                                                                                                                                    |
 
 At the provider, make both buckets, let anyone read the public one's files (never list them), and keep the private one
 closed. The API checks both buckets when it starts, and does not start without them.
-
-What comes next: a store keeping its files in its own bucket (3.14).

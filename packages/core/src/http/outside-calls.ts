@@ -86,6 +86,19 @@ export class OutsideCalls {
     this.maxBytes = options.maxBytes ?? 1_000_000;
   }
 
+  /**
+   * How a client that makes its own connections, such as a storage SDK, looks names up: refusing any that leads inside
+   * a network. Undefined where local addresses are allowed.
+   */
+  get lookup(): typeof publicLookup | undefined {
+    return this.allowLocal ? undefined : publicLookup;
+  }
+
+  /** How long a call may take. */
+  get timeout(): number {
+    return this.timeoutMs;
+  }
+
   /** Whether an address may be called at all, before trying. Null when it may; otherwise what is wrong with it. */
   refuses(address: string): string | null {
     let url: URL;
@@ -158,7 +171,7 @@ export class OutsideCalls {
 }
 
 /** Looks a name up and refuses it when any of its addresses is inside a network. The connection uses what it found. */
-function publicLookup(
+export function publicLookup(
   hostname: string,
   options: LookupOptions,
   callback: (error: NodeJS.ErrnoException | null, address: string | LookupAddress[], family?: number) => void,

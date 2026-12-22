@@ -786,8 +786,27 @@ main.narrow .page {
 }
 
 /* Pictures & files */
-.media-drop {
+.media-drop,
+.media-moving {
   border-bottom: 1px solid var(--line);
+}
+/* Where files are kept, and how a move is going: one line on wide screens, wrapping on phones. */
+.files-kept {
+  display: grid;
+  gap: 0.75rem;
+}
+.files-kept > p {
+  margin: 0;
+}
+.files-moving {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.5rem 0.75rem;
+}
+.files-moving > p {
+  flex: 1 1 16rem;
+  margin: 0;
 }
 .media-preview {
   display: grid;

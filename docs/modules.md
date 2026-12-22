@@ -112,6 +112,9 @@ has a fixed shape in `packages/core/src/connectors/contracts.ts`:
 | `courier`   | delivery prices for a shipment, and where a parcel is                            |
 | `messaging` | sends an email, SMS or WhatsApp message                                          |
 
+A fourth kind, `storage` (a bucket of the store's own for its files), is offered by the platform only, never by a module:
+see [files.md](files.md#a-stores-own-bucket).
+
 A service declares the settings it needs (its keys) the same way as a module, and may `check` them: a key the service
 refuses is never saved. Staff set it up and switch it on under **Services**, and put the ones in use in order.
 

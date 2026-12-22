@@ -29,6 +29,7 @@ import {
 import { ExternalLink, Upload } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { dashboards } from '../modules.js';
+import { FilesMoving, useStorageState } from './StorageState.js';
 
 interface Use {
   owner: string;
@@ -38,6 +39,8 @@ interface Use {
 }
 interface MediaDetail extends MediaItem {
   usedBy: Use[];
+  /** The store's own storage it is kept in, or null for the platform's. */
+  storage: { id: string; name: Text } | null;
 }
 type Used = '' | 'used' | 'unused';
 
@@ -69,6 +72,8 @@ const text = {
   webp: { en: 'WebP picture', ar: 'صورة WebP' },
   uploadedBy: { en: 'Uploaded by', ar: 'رفعها' },
   uploadedOn: { en: 'Uploaded', ar: 'تاريخ الرفع' },
+  keptIn: { en: 'Kept in', ar: 'محفوظة في' },
+  platform: { en: 'Platform storage', ar: 'تخزين المنصة' },
   widths: { en: 'Sizes', ar: 'المقاسات' },
   widthsNote: {
     en: 'Kept in these widths, so each page loads only what it shows.',
@@ -121,6 +126,7 @@ function Library() {
   });
   const picker = useRef<HTMLInputElement>(null);
   const mayEdit = can('media.edit');
+  const kept = useStorageState();
 
   const action = mayEdit ? (
     <>
@@ -153,6 +159,11 @@ function Library() {
               busy={uploads.busy}
               problems={uploads.problems}
             />
+          </div>
+        ) : null}
+        {kept.data?.moving ? (
+          <div className="panel-body media-moving">
+            <FilesMoving state={kept.data} />
           </div>
         ) : null}
         <div className="toolbar">
@@ -313,6 +324,7 @@ function FilePage({ file, changed }: { file: MediaDetail; changed: (file: MediaD
                   [say(text.kind), say(text.webp)],
                   [say(text.uploadedBy), <bdi key="by">{file.uploadedBy}</bdi>],
                   [say(text.uploadedOn), date(file.createdAt)],
+                  [say(text.keptIn), <bdi key="kept">{say(file.storage?.name ?? text.platform)}</bdi>],
                 ]}
               />
             </div>

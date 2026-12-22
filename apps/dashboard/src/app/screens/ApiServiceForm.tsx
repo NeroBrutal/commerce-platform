@@ -1,7 +1,7 @@
 import { api, Button, Field, Form, Select, Switch, useDashboard, type ApiError, type Text } from '@commerce/ui';
 import { Play, Plus, Trash2 } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
-import type { Kind, Service } from './Services.js';
+import type { ServiceKind as Kind, Service } from './Services.js';
 
 /**
  * Connects a service that has an API, without code: where it is, how it signs in, and for each step of its kind the

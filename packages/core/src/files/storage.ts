@@ -64,6 +64,11 @@ export abstract class Storage {
   protected abstract addressOf(key: string): string;
   /** Throws when the storage does not answer, or a bucket is missing. Run at start. */
   abstract check(): Promise<void>;
+  /**
+   * Which real bucket this is, such as `https://storage.example.com/shop-files`: two storages with the same place hold
+   * the same files, so moving files between them must not delete any.
+   */
+  abstract placeOf(bucket: Bucket): string;
 
   async save(storeId: string, bucket: Bucket, key: string, file: StoredFile): Promise<void> {
     this.owned(storeId, key);
@@ -106,6 +111,7 @@ export abstract class Storage {
 /** Files kept in memory, for tests and trying things out. Its links are made-up addresses. */
 export class MemoryStorage extends Storage {
   private readonly files = new Map<string, StoredFile>();
+  private readonly id = randomUUID();
 
   constructor(private readonly base = 'https://files.test') {
     super();
@@ -135,5 +141,9 @@ export class MemoryStorage extends Storage {
 
   check(): Promise<void> {
     return Promise.resolve();
+  }
+
+  placeOf(bucket: Bucket): string {
+    return `memory:${this.id}/${bucket}`;
   }
 }

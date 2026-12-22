@@ -188,7 +188,7 @@ describe('orders', () => {
     while ((await relayEvents(platform.everyStore, queue as never, platform.modules)) > 0);
     expect(jobs.length).toBeGreaterThanOrEqual(24);
     expect(await relayEvents(platform.everyStore, queue as never, platform.modules)).toBe(0);
-    for (const job of [...jobs, ...jobs]) await handleEvent(platform.db, platform.modules, job);
+    for (const job of [...jobs, ...jobs]) await handleEvent(platform.db, platform.modules, platform.files, job);
 
     const customers = (await admin('GET', `${store}/customers?limit=100`)).body.items;
     const orders = (await admin('GET', `${store}/orders?limit=100`)).body.items;

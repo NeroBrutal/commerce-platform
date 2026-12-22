@@ -226,8 +226,9 @@ folded, in English and Arabic.
       Product pictures and the store's logo move from an address to a file from the library; addresses saved before
       keep working. Screens: "Pictures & files" under Store, and one picture chooser (pick or upload) for products
       and the logo
-- [ ] 3.14 A store can keep its files in its own bucket, set up under Services like a payment or delivery service, and
-      move back to the platform's. The platform's bucket is used until it does
+- [x] 3.14 A store can keep its files in its own bucket, set up under Services like a payment or delivery service, and
+      move back to the platform's. The platform's bucket is used until it does. Services → Files; the worker moves the
+      files one at a time, and a storage that keeps files cannot be removed or pointed elsewhere
 
 **Done when** a sample module is added by creating one folder, and no existing file changes.
 

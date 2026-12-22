@@ -8,6 +8,7 @@ import { audit } from '../audit/audit.js';
 import { Database, type StoreTx } from '../db/database.js';
 import { ownConnectors, storeConnectors, stores } from '../db/schema.js';
 import { AppError, conflict, invalid, notFound } from '../errors.js';
+import { BUCKET_FIELDS, StoreStorage } from '../files/store-storage.js';
 import { CurrentStaff, Endpoint, Input } from '../http/endpoint.js';
 import { OutsideCalls } from '../http/outside-calls.js';
 import { ModuleCatalog } from '../modules/catalog.js';
@@ -31,6 +32,9 @@ import {
 } from './api-recipe.js';
 import {
   CONNECTOR_KINDS,
+  OWN_SERVICE,
+  serviceSettings,
+  SERVICE_KINDS,
   withSettings,
   type Connector,
   type ConnectorKind,
@@ -48,10 +52,8 @@ import {
   type RemoteService,
 } from './remote.js';
 
-/** A service's settings live in the `settings` table beside the modules', under this owner. */
-const owner = (id: string) => `connector:${id}`;
-/** A store's own services are called own-<their row's id>. */
-const OWN = 'own-';
+const owner = serviceSettings;
+const OWN = OWN_SERVICE;
 /** Where a service's signing key is locked: copied to another row or store, it does not open. */
 const keyPlace = (storeId: string, rowId: string) => `remote:${storeId}:${rowId}`;
 
@@ -76,13 +78,16 @@ export const connectorView = z.object({
   /** Every required setting has a value, so it can be switched on. */
   ready: z.boolean(),
   settings: settingsView,
+  /** For a storage: how many of the store's files it keeps. Null for other kinds. */
+  files: z.number().nullable(),
 });
 type ConnectorView = z.output<typeof connectorView>;
 
 export const templateView = z.object({
   id: z.string(),
   kind: z.enum(CONNECTOR_KINDS),
-  app: z.string(),
+  /** The app that offers it. Null for the platform's own, such as a bucket of the store's own. */
+  app: z.string().nullable(),
   name: text,
   summary: text,
   fields: z.array(fieldView),
@@ -98,7 +103,7 @@ export const newOwnConnector = z.object({
 });
 
 export const newRemoteConnector = z.object({
-  kind: z.enum(CONNECTOR_KINDS),
+  kind: z.enum(SERVICE_KINDS),
   url: z.string().trim().min(1, 'Fill this in').max(500, 'Use at most 500 characters'),
 });
 export const signingKeyView = z.object({
@@ -132,11 +137,18 @@ export const stepTraceView = z.object({
   result: z.unknown().optional(),
   problem: z.string().optional(),
 });
-const KIND_WORDS: Record<ConnectorKind, string> = { payment: 'payment', courier: 'delivery', messaging: 'message' };
+const KIND_WORDS: Record<ConnectorKind, string> = {
+  payment: 'payment',
+  courier: 'delivery',
+  messaging: 'message',
+  storage: 'file storage',
+};
+/** A storage keeps files at these: while it keeps any, they stay as they are. */
+const STORAGE_PLACE = ['endpoint', 'publicBucket', 'privateBucket'] as const;
 
 interface Found {
   connector: Connector;
-  /** Null for a service on a developer's own server: no app brings it. */
+  /** Null for a service no app brings: on a developer’s own server, or the platform’s own, such as a bucket. */
   module: ModuleDefinition | null;
   own: boolean;
   remote?: RemoteService;
@@ -165,6 +177,7 @@ export class Connectors {
     @Inject(SettingsStore) private readonly settings: SettingsStore,
     @Inject(SecretBox) private readonly box: SecretBox,
     @Inject(OutsideCalls) private readonly outside: OutsideCalls,
+    @Inject(StoreStorage) private readonly files: StoreStorage,
   ) {}
 
   /**
@@ -205,35 +218,41 @@ export class Connectors {
   templates(storeId: string, kind: ConnectorKind) {
     return this.db.inStore(storeId, async (tx) => {
       const on = await this.stores.enabled(tx);
-      return this.modules
-        .templatesOf(kind)
-        .filter(({ module }) => on.includes(module.id))
-        .map(({ template, module }) => ({
-          id: template.id,
-          kind: template.kind,
-          app: module.id,
-          name: template.name,
-          summary: template.summary,
-          fields: template.settings ?? [],
-        }));
+      const offered: { template: Connector; module: ModuleDefinition | null }[] = [
+        ...(kind === 'storage' ? [{ template: this.files.template, module: null }] : []),
+        ...this.modules.templatesOf(kind).filter(({ module }) => on.includes(module.id)),
+      ];
+      return offered.map(({ template, module }) => ({
+        id: template.id,
+        kind: template.kind,
+        app: module?.id ?? null,
+        name: template.name,
+        summary: template.summary,
+        fields: template.settings ?? [],
+      }));
     });
+  }
+
+  /** A template, and the app that offers it: none for the platform's own. */
+  private templateOf(id: string): { template: Connector; module: ModuleDefinition | null } | undefined {
+    return id === this.files.template.id ? { template: this.files.template, module: null } : this.modules.template(id);
   }
 
   /** Makes a service of the store's own from a template, with its settings. It starts switched off. */
   async create(by: Staff, input: z.output<typeof newOwnConnector>): Promise<ConnectorView> {
-    const found = this.modules.template(input.template);
+    const found = this.templateOf(input.template);
     if (!found) throw invalid({ template: 'There is no such template' });
     const { template, module } = found;
     const fields = template.settings ?? [];
     const change = readChange(fields, input.settings);
     const name = bothLanguages(input.name);
     const values = await this.db.inStore(by.storeId, async (tx) => {
-      await this.appMustBeOn(tx, module);
+      if (module) await this.appMustBeOn(tx, module);
       return this.settings.preview(tx, owner(`${OWN}new`), fields, change);
     });
     if (template.check) await template.check(values);
     const id = await this.db.inStore(by.storeId, async (tx) => {
-      await this.appMustBeOn(tx, module);
+      if (module) await this.appMustBeOn(tx, module);
       const [row] = await tx
         .insert(ownConnectors)
         .values({ storeId: by.storeId, template: template.id, kind: template.kind, name })
@@ -420,6 +439,15 @@ export class Connectors {
     await this.db.inStore(by.storeId, async (tx) => {
       const found = await this.foundIn(tx, id);
       if (!found.own) throw conflict('NOT_OWN_SERVICE', 'Only a service this store made can be removed.');
+      if (found.connector.kind === 'storage') {
+        const files = (await this.files.filesIn(tx)).get(id.slice(OWN.length)) ?? 0;
+        if (files > 0) {
+          throw conflict(
+            'STORAGE_HOLDS_FILES',
+            `${found.connector.name.en} still keeps ${files} ${files === 1 ? 'file' : 'files'}. Switch it off, and remove it once they have moved.`,
+          );
+        }
+      }
       await tx.delete(storeConnectors).where(eq(storeConnectors.connector, id));
       await this.settings.remove(tx, owner(id));
       await tx.delete(ownConnectors).where(eq(ownConnectors.id, id.slice(OWN.length)));
@@ -437,6 +465,8 @@ export class Connectors {
       if (await this.turn(tx, connector, on)) {
         const action = on ? 'connector.switched_on' : 'connector.switched_off';
         await audit(tx, by, { storeId: by.storeId, action, subject: connector.name.en });
+        // Files follow the storage: to it when it is switched on, back to the platform's when it is off.
+        if (connector.kind === 'storage') await this.files.startMoving(tx);
       }
     });
     return this.one(by.storeId, id);
@@ -448,6 +478,7 @@ export class Connectors {
     const fields = connector.settings ?? [];
     if (fields.length === 0) throw new AppError(404, 'NO_SETTINGS', `${connector.name.en} has no settings.`);
     const change = readChange(fields, input);
+    if (connector.kind === 'storage') await this.storageStays(by.storeId, id, change);
     if (connector.check) {
       const next = await this.db.inStore(by.storeId, (tx) => this.settings.preview(tx, owner(id), fields, change));
       // Outside any transaction: the service may take a while to answer.
@@ -461,6 +492,26 @@ export class Connectors {
       });
     });
     return this.one(by.storeId, id);
+  }
+
+  /**
+   * A storage that keeps files keeps its address and buckets: its files would be lost there. Its keys and its public
+   * address, such as a new CDN in front of the same bucket, may change.
+   */
+  private async storageStays(storeId: string, id: string, change: ReturnType<typeof readChange>): Promise<void> {
+    await this.db.inStore(storeId, async (tx) => {
+      const files = (await this.files.filesIn(tx)).get(id.slice(OWN.length)) ?? 0;
+      if (files === 0) return;
+      const before = await this.settings.values(tx, owner(id), BUCKET_FIELDS);
+      const after = await this.settings.preview(tx, owner(id), BUCKET_FIELDS, change);
+      const moved = STORAGE_PLACE.find((key) => before[key] !== after[key]);
+      if (moved) {
+        throw conflict(
+          'STORAGE_HOLDS_FILES',
+          `This storage keeps ${files} ${files === 1 ? 'file' : 'files'}, so its address and buckets stay as they are. To use another bucket, add it as a new storage and switch it on: the files move there.`,
+        );
+      }
+    });
   }
 
   /** `ids` is every switched-on service of the kind, once each, the preferred one first. */
@@ -489,11 +540,20 @@ export class Connectors {
     await this.turn(tx, found.connector, true);
   }
 
-  /** True when it changed. A service switched on goes last in the store's order. */
+  /**
+   * True when it changed. A service switched on goes last in the store's order. A storage switched on takes the place
+   * of the one that was: a store keeps its files in one place.
+   */
   private async turn(tx: StoreTx, connector: Connector, on: boolean): Promise<boolean> {
     const rows = await tx.select().from(storeConnectors).where(eq(storeConnectors.kind, connector.kind));
     const row = rows.find((each) => each.connector === connector.id);
     if ((row?.enabled ?? false) === on) return false;
+    if (on && connector.kind === 'storage') {
+      await tx
+        .update(storeConnectors)
+        .set({ enabled: false, position: 0, changedAt: new Date() })
+        .where(and(eq(storeConnectors.kind, 'storage'), eq(storeConnectors.enabled, true)));
+    }
     const position = on ? Math.max(-1, ...rows.filter((each) => each.enabled).map((each) => each.position)) + 1 : 0;
     await tx
       .insert(storeConnectors)
@@ -512,6 +572,7 @@ export class Connectors {
       ...this.modules.connectorsOf(kind).map((each) => ({ ...each, own: false })),
       ...(await this.ownOf(tx, kind)),
     ];
+    const kept = kind === 'storage' ? await this.files.filesIn(tx) : undefined;
     const views: (ConnectorView & { position: number })[] = [];
     for (const { connector, module, own, remote, recipe } of all) {
       if (module && !on.includes(module.id)) continue;
@@ -532,6 +593,7 @@ export class Connectors {
         enabled: row?.enabled ?? false,
         ready: isReady(connector, settings),
         settings,
+        files: kept ? (kept.get(connector.id.slice(OWN.length)) ?? 0) : null,
         position: row?.enabled ? row.position : Number.MAX_SAFE_INTEGER,
       });
     }
@@ -566,7 +628,7 @@ export class Connectors {
         const connector = apiConnector({ id, name: row.name, recipe }, this.outside);
         return [{ connector, module: null, own: true, recipe }];
       }
-      const found = row.template ? this.modules.template(row.template) : undefined;
+      const found = row.template ? this.templateOf(row.template) : undefined;
       if (!found) return [];
       const connector = { ...found.template, id, name: row.name } as Connector;
       return [{ connector, module: found.module, own: true }];
@@ -620,7 +682,8 @@ export class ConnectorsController {
 
   @Get()
   @Endpoint({
-    summary: 'The payment, delivery or message services this store can use, the switched-on ones first, in order',
+    summary:
+      'The payment, delivery, message or file storage services this store can use, the switched-on ones first, in order',
     access: EDIT,
     risk: 'read',
     query: kindQuery,

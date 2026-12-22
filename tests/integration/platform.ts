@@ -14,6 +14,7 @@ import {
   prepareDatabase,
   PublicAddress,
   SecretBox,
+  StoreStorage,
   TokenVerifier,
   type NewAccount,
 } from '@commerce/core';
@@ -134,6 +135,8 @@ export async function startPlatform() {
     db,
     accounts,
     storage,
+    /** Where each store keeps its files, as the worker uses it to move them. */
+    files: app.get(StoreStorage),
     modules,
     token,
     call,

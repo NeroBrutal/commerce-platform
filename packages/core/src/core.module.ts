@@ -13,6 +13,7 @@ import { Database } from './db/database.js';
 import { MediaController, MediaLibrary } from './files/media-library.js';
 import { Pictures, PicturesController } from './files/pictures.js';
 import { Storage } from './files/storage.js';
+import { StoreStorage, StoreStorageController } from './files/store-storage.js';
 import { ErrorFilter } from './http/error.filter.js';
 import { InputInterceptor } from './http/input.interceptor.js';
 import { OutsideCalls } from './http/outside-calls.js';
@@ -54,6 +55,7 @@ export class PlatformModule implements NestModule {
       McpController,
       PicturesController,
       MediaController,
+      StoreStorageController,
       ...parts.modules.all.flatMap((module) => module.controllers ?? []),
     ];
     return {
@@ -81,11 +83,22 @@ export class PlatformModule implements NestModule {
         Connectors,
         AgentKeys,
         AgentRequests,
+        StoreStorage,
         Pictures,
         MediaLibrary,
         ...parts.modules.all.flatMap((module) => module.providers ?? []),
       ],
-      exports: [Database, StoresService, ModuleSettings, Connectors, ActionCatalog, Storage, Pictures, MediaLibrary],
+      exports: [
+        Database,
+        StoresService,
+        ModuleSettings,
+        Connectors,
+        ActionCatalog,
+        Storage,
+        StoreStorage,
+        Pictures,
+        MediaLibrary,
+      ],
     };
   }
 

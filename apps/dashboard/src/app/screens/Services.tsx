@@ -22,9 +22,12 @@ import { ArrowDown, ArrowUp, Copy, Plus } from 'lucide-react';
 import { useState } from 'react';
 import { ApiServiceForm } from './ApiServiceForm.js';
 import { SettingsForm, type SettingField, type SettingsView } from './SettingsForm.js';
+import { FilesMoving, usePlaceName, useStorageState } from './StorageState.js';
 
-const KINDS = ['payment', 'courier', 'messaging'] as const;
+const KINDS = ['payment', 'courier', 'messaging', 'storage'] as const;
 export type Kind = (typeof KINDS)[number];
+/** The kinds a service with an API, or on its own server, can be: not storage, which only the platform offers. */
+export type ServiceKind = Exclude<Kind, 'storage'>;
 
 export interface Service {
   id: string;
@@ -41,6 +44,8 @@ export interface Service {
   enabled: boolean;
   ready: boolean;
   settings: SettingsView;
+  /** For a storage: how many of the store's files it keeps. */
+  files: number | null;
 }
 
 /** What a store can make its own services from. */
@@ -52,6 +57,10 @@ interface Template {
 }
 
 type Name = { en: string; ar: string };
+
+/** A new service's form starts from the defaults its template declares, as a saved one shows them. */
+const defaultsOf = (fields: SettingField[]) =>
+  Object.fromEntries(fields.flatMap((field) => (field.default === undefined ? [] : [[field.key, field.default]])));
 /** In the add form, beside the templates: a service on its own server, connected by its address. */
 const ADDRESS = 'address';
 /** Beside them: a service with an API, connected without code. */
@@ -60,13 +69,31 @@ const API = 'api';
 const text = {
   title: { en: 'Services', ar: 'الخدمات' },
   note: {
-    en: 'The payment, delivery and message services this store works with. Their keys are stored encrypted.',
-    ar: 'خدمات الدفع والتوصيل والرسائل التي يعمل بها هذا المتجر. تُحفظ مفاتيحها مشفّرة.',
+    en: 'The payment, delivery, message and file storage services this store works with. Their keys are stored encrypted.',
+    ar: 'خدمات الدفع والتوصيل والرسائل وتخزين الملفات التي يعمل بها هذا المتجر. تُحفظ مفاتيحها مشفّرة.',
   },
   kind: { en: 'Kind of service', ar: 'نوع الخدمة' },
   payment: { en: 'Payments', ar: 'الدفع' },
   courier: { en: 'Delivery', ar: 'التوصيل' },
   messaging: { en: 'Messages', ar: 'الرسائل' },
+  storage: { en: 'Files', ar: 'الملفات' },
+  keptIn: { en: 'Where files are kept', ar: 'مكان حفظ الملفات' },
+  keptNote: {
+    en: 'Pictures and files are kept in {place}. New ones go there, and switching another storage on moves them all.',
+    ar: 'تُحفظ الصور والملفات في {place}. تذهب الجديدة إليه، وتشغيل تخزين آخر ينقلها كلها.',
+  },
+  platformNote: {
+    en: 'Pictures and files are kept in the platform’s storage. Add a bucket of your own, such as Cloudflare R2 or AWS S3, to keep them in your own account.',
+    ar: 'تُحفظ الصور والملفات في تخزين المنصة. أضف حاوية تخزين خاصة بك، مثل Cloudflare R2 أو AWS S3، لحفظها في حسابك.',
+  },
+  moveAgain: { en: 'Move again', ar: 'إعادة النقل' },
+  movingAgain: { en: 'Moving the files again', ar: 'جارٍ نقل الملفات من جديد' },
+  storageOn: { en: 'is on. Files are moving there.', ar: 'يعمل الآن. يجري نقل الملفات إليه.' },
+  storageOff: {
+    en: 'is off. Files are moving back to the platform’s storage.',
+    ar: 'متوقف الآن. يجري نقل الملفات إلى تخزين المنصة.',
+  },
+  files: { en: 'Files: {count}', ar: 'الملفات: {count}' },
   inUse: { en: 'In use', ar: 'قيد الاستخدام' },
   inUseNote: {
     en: 'The first one that suits is used first, then the next.',
@@ -148,9 +175,12 @@ const text = {
 } satisfies Record<string, Text>;
 
 export function Services() {
-  const { say, at, query, go, notify } = useDashboard();
+  const { say, at, query, go, notify, number } = useDashboard();
   const asked = query.get('kind');
   const kind: Kind = KINDS.find((each) => each === asked) ?? 'payment';
+  const storage = kind === 'storage';
+  const kept = useStorageState(storage);
+  const place = usePlaceName();
   const services = useApi<Service[]>(at(`/connectors?kind=${kind}`));
   const templates = useApi<Template[]>(at(`/connectors/templates?kind=${kind}`));
   const [busy, setBusy] = useState(false);
@@ -196,8 +226,12 @@ export function Services() {
                 {say(each.name)}
               </option>
             ))}
-            <option value={API}>{say(text.byApi)}</option>
-            <option value={ADDRESS}>{say(text.byAddress)}</option>
+            {storage ? null : (
+              <>
+                <option value={API}>{say(text.byApi)}</option>
+                <option value={ADDRESS}>{say(text.byAddress)}</option>
+              </>
+            )}
           </Select>
         )}
       </Field>
@@ -267,11 +301,23 @@ export function Services() {
       setBusy(false);
     }
   };
+  /** What to say once a service is switched: a storage also moves the files. */
+  const switched = (service: Service, on: boolean) =>
+    `${say(service.name)} ${say(service.kind === 'storage' ? (on ? text.storageOn : text.storageOff) : on ? text.on : text.off)}`;
+  const reloadAll = () => {
+    services.reload();
+    if (storage) kept.reload();
+  };
   const switchTo = (service: Service, on: boolean) =>
     run(async () => {
       await api('PUT', at(`/connectors/${service.id}`), { enabled: on });
-      notify(`${say(service.name)} ${say(on ? text.on : text.off)}`);
-      services.reload();
+      notify(switched(service, on));
+      reloadAll();
+    });
+  const moveAgain = () =>
+    run(async () => {
+      kept.set(await api('POST', at('/storage/move')));
+      notify(say(text.movingAgain));
     });
   const check = (service: Service) =>
     run(async () => {
@@ -299,6 +345,7 @@ export function Services() {
         {service.test || service.own || !service.ready ? (
           <p className="badges">
             {service.own ? <Badge>{say(text.yours)}</Badge> : null}
+            {service.files ? <Badge>{say(text.files).replace('{count}', number(service.files))}</Badge> : null}
             {service.remote ? <Badge>{new URL(service.remote.url).host}</Badge> : null}
             {service.test ? <Badge>{say(text.test)}</Badge> : null}
             {service.ready ? null : <Badge tone="waiting">{say(text.needsSetup)}</Badge>}
@@ -357,11 +404,30 @@ export function Services() {
           options={KINDS.map((each) => ({ value: each, label: say(text[each]) }))}
           onChange={(next) => go(`/services?kind=${next}`, { replace: true })}
         />
+        {storage && kept.data ? (
+          <Panel title={say(text.keptIn)}>
+            <div className="panel-body files-kept">
+              <p className="soft">
+                {kept.data.storage ? say(text.keptNote).replace('{place}', place(kept.data)) : say(text.platformNote)}
+              </p>
+              <FilesMoving
+                state={kept.data}
+                action={
+                  <Button look="quiet" disabled={busy} onClick={() => void moveAgain()}>
+                    {say(text.moveAgain)}
+                  </Button>
+                }
+              />
+            </div>
+          </Panel>
+        ) : null}
         <Ready from={services}>
           {(list) => {
             const inUse = list.filter((service) => service.enabled);
             const rest = list.filter((service) => !service.enabled);
             if (list.length === 0) {
+              // The platform's storage needs no panel of its own: the one above says where files are.
+              if (storage) return null;
               return (
                 <Panel>
                   <Empty
@@ -427,9 +493,9 @@ export function Services() {
               }
               await api('PUT', at(`/connectors/${service.id}/settings`), change);
               if (thenOn) await api('PUT', at(`/connectors/${service.id}`), { enabled: true });
-              notify(thenOn ? `${say(service.name)} ${say(text.on)}` : say(text.saved));
+              notify(thenOn ? switched(service, true) : say(text.saved));
               setSetting(undefined);
-              services.reload();
+              reloadAll();
             }}
           />
         </Dialog>
@@ -439,7 +505,7 @@ export function Services() {
           <SettingsForm
             // A new form for each template: what was typed for another does not carry over.
             key={template.id}
-            view={{ fields: template.fields, values: {}, secrets: {} }}
+            view={{ fields: template.fields, values: defaultsOf(template.fields), secrets: {} }}
             saveLabel={say(text.addAndOn)}
             onCancel={() => setAdding(undefined)}
             extra={(errors) => (
@@ -455,14 +521,14 @@ export function Services() {
                 settings: change,
               });
               await api('PUT', at(`/connectors/${made.id}`), { enabled: true });
-              notify(`${say(made.name)} ${say(text.added)}`);
+              notify(made.kind === 'storage' ? switched(made, true) : `${say(made.name)} ${say(text.added)}`);
               setAdding(undefined);
-              services.reload();
+              reloadAll();
             }}
           />
         </Dialog>
       ) : null}
-      {adding?.from === API ? (
+      {adding?.from === API && kind !== 'storage' ? (
         <Dialog title={say(text.addOwn)} onClose={() => setAdding(undefined)}>
           <ApiServiceForm
             kind={kind}
@@ -477,7 +543,7 @@ export function Services() {
           />
         </Dialog>
       ) : null}
-      {editingApi ? (
+      {editingApi && kind !== 'storage' ? (
         <Dialog title={`${say(text.setUp)}: ${say(editingApi.service.name)}`} onClose={() => setEditingApi(undefined)}>
           <ApiServiceForm
             kind={kind}
@@ -587,7 +653,7 @@ export function Services() {
               await api('DELETE', at(`/connectors/${removing.id}`));
               notify(say(text.removed));
               setRemoving(undefined);
-              services.reload();
+              reloadAll();
             }}
           >
             {() => <p>{say(text.removeNote)}</p>}

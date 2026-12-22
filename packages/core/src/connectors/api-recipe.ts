@@ -3,7 +3,7 @@ import { AppError } from '../errors.js';
 import { OutsideCallError, type OutsideCalls } from '../http/outside-calls.js';
 import type { SettingField, SettingValues } from '../settings/fields.js';
 import {
-  CONNECTOR_KINDS,
+  SERVICE_KINDS,
   type Connector,
   type CourierRate,
   type Money,
@@ -155,7 +155,7 @@ const stepSchemas = {
 type Steps = { [S in StepName]?: z.output<(typeof stepSchemas)[S]> };
 
 const recipeShape = z.object({
-  kind: z.enum(CONNECTOR_KINDS),
+  kind: z.enum(SERVICE_KINDS),
   baseUrl: z
     .string()
     .trim()

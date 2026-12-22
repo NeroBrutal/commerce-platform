@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { AppError, invalid } from '../errors.js';
 import { OutsideCallError, type OutsideAnswer, type OutsideCalls } from '../http/outside-calls.js';
 import { checkFields, FIELD_KINDS, type SettingField, type SettingValues } from '../settings/fields.js';
-import { CONNECTOR_KINDS, type Connector, type ConnectorKind, type PaymentState } from './contracts.js';
+import { SERVICE_KINDS, type Connector, type PaymentState, type ServiceKind } from './contracts.js';
 
 /**
  * A developer's service on their own server. The platform reads what it is from `GET <address>/manifest`, then calls
@@ -79,7 +79,7 @@ const field = simpleField
 
 export const remoteManifest = z
   .object({
-    kind: z.enum(CONNECTOR_KINDS),
+    kind: z.enum(SERVICE_KINDS),
     name: words(60),
     summary: words(200).optional(),
     settings: z.array(field).max(30).default([]),
@@ -248,7 +248,7 @@ export function remoteConnector(service: RemoteService, calls: OutsideCalls): Co
       : {}),
   };
 
-  const kind: ConnectorKind = manifest.kind;
+  const kind: ServiceKind = manifest.kind;
   switch (kind) {
     case 'payment':
       return {

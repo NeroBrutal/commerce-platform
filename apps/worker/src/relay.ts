@@ -1,4 +1,4 @@
-import { events, type Database, type ModuleCatalog } from '@commerce/core';
+import { CORE_TASKS, events, type Database, type ModuleCatalog } from '@commerce/core';
 import type { Queue } from 'bullmq';
 import { asc, inArray, isNull, lt } from 'drizzle-orm';
 
@@ -12,7 +12,7 @@ const BATCH = 200;
 const KEEP_FOR = 30 * 24 * 60 * 60 * 1000;
 
 /**
- * Hands stored events to the queue, one job per subscription. If the process stops between the queue and marking the
+ * Hands stored events to the queue, one job per subscription: the apps', and the platform's own (`CORE_TASKS`). If the process stops between the queue and marking the
  * event as sent, the event is handed over again; the job's id makes the queue ignore the repeat.
  */
 export async function relayEvents(db: Database, queue: Pick<Queue<EventJob>, 'addBulk'>, modules: ModuleCatalog) {
@@ -27,7 +27,7 @@ export async function relayEvents(db: Database, queue: Pick<Queue<EventJob>, 'ad
       .for('update', { skipLocked: true });
     if (waiting.length === 0) return 0;
 
-    const subscriptions = modules.all.flatMap((module) => module.subscriptions ?? []);
+    const subscriptions = [...CORE_TASKS, ...modules.all.flatMap((module) => module.subscriptions ?? [])];
     await queue.addBulk(
       waiting.flatMap((event) =>
         subscriptions
