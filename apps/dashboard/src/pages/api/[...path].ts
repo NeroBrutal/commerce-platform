@@ -2,6 +2,9 @@ import type { APIRoute } from 'astro';
 import { settings } from '../../server/settings.js';
 
 const BIGGEST_BODY = 256 * 1024;
+/** A picture sent to the API's upload, which checks it again: as large as the API takes. */
+const BIGGEST_PICTURE = 20 * 1024 * 1024;
+const PICTURE_UPLOAD = /^stores\/[\w-]+\/pictures$/;
 
 const refuse = (status: number, code: string, message: string) =>
   Response.json({ error: { code, message } }, { status });
@@ -12,9 +15,16 @@ export const ALL: APIRoute = async ({ request, params, url, locals }) => {
   if (!/^[\w-]+(\/[\w.-]+)*$/.test(params.path ?? '') || params.path!.includes('..')) {
     return refuse(404, 'NOT_FOUND', 'There is nothing at this address.');
   }
-  const body = request.method === 'GET' ? undefined : await request.arrayBuffer();
-  if (body && body.byteLength > BIGGEST_BODY) return refuse(413, 'TOO_LARGE', 'This is too large to send.');
   const type = request.headers.get('content-type');
+  const limit =
+    request.method === 'POST' && PICTURE_UPLOAD.test(params.path!) && /^image\//i.test(type ?? '')
+      ? BIGGEST_PICTURE
+      : BIGGEST_BODY;
+  const tooLarge = () => refuse(413, 'TOO_LARGE', 'This is too large to send.');
+  // Refused before it is read when it says it is too large.
+  if (Number(request.headers.get('content-length') ?? 0) > limit) return tooLarge();
+  const body = request.method === 'GET' ? undefined : await request.arrayBuffer();
+  if (body && body.byteLength > limit) return tooLarge();
   let answer: Response;
   try {
     answer = await fetch(`${settings().API_INTERNAL_URL}/v1/${params.path}${url.search}`, {

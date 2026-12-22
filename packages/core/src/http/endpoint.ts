@@ -1,5 +1,5 @@
 import { applyDecorators, createParamDecorator, HttpCode, SetMetadata, type ExecutionContext } from '@nestjs/common';
-import { ApiBearerAuth, ApiBody, ApiOperation, ApiQuery, ApiResponse, ApiSecurity } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiBody, ApiConsumes, ApiOperation, ApiQuery, ApiResponse, ApiSecurity } from '@nestjs/swagger';
 import type { Request } from 'express';
 import { z } from 'zod';
 import type { Person, Shop, Staff } from '../access/callers.js';
@@ -42,6 +42,8 @@ export interface EndpointOptions {
   risk?: Risk;
   /** Never for agents, even with approval: it hands out keys or passwords, or changes who has access. */
   peopleOnly?: boolean;
+  /** Takes a file as the request's body, read by the endpoint itself after the access check. Not a tool for agents. */
+  upload?: { maxBytes: number };
 }
 
 export const ENDPOINT = Symbol('endpoint');
@@ -65,6 +67,10 @@ export function Endpoint(options: EndpointOptions): MethodDecorator {
     }),
   );
   if (options.body) add(ApiBody({ schema: jsonSchema(options.body, 'input') }));
+  if (options.upload) {
+    add(ApiConsumes('image/jpeg', 'image/png', 'image/webp', 'image/avif', 'image/gif'));
+    add(ApiBody({ schema: { type: 'string', format: 'binary' } }));
+  }
   if (options.query) {
     for (const [name, schema] of Object.entries(options.query.shape)) {
       add(ApiQuery({ name, required: false, schema: jsonSchema(schema as z.ZodType, 'input') }));

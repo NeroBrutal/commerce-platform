@@ -218,9 +218,9 @@ folded, in English and Arabic.
       Public files (product pictures, logos) in a public bucket; anything with personal or business data (invoices,
       exports, attachments) in a private one, opened only through a link that stops working after 5 minutes. Modules
       use it through one storage service, never a storage SDK
-- [ ] 3.12 Pictures become WebP when uploaded, in a few sizes (small for lists, large for the product page), with
+- [x] 3.12 Pictures become WebP when uploaded, in a few sizes (small for lists, large for the product page), with
       location and camera details removed. A file is checked by what it is, not by its name, with limits on size and
-      on width and height. Needs one new package, `sharp`, which waits for the owner's ok
+      on width and height. With `sharp` (approved 2026-12-22)
 - [ ] 3.13 A media library for each store: every file, with where it is used. Taking a picture off a product or a
       banner ends only that use; the file is deleted from the library, on purpose, and only while nothing uses it.
       Product pictures and the store's logo move from an address to a file from the library; addresses saved before

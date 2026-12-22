@@ -10,6 +10,7 @@ import { McpController } from './agents/mcp.js';
 import { BrandingController, BrandingService } from './branding/branding.js';
 import { Connectors, ConnectorsController } from './connectors/connectors.js';
 import { Database } from './db/database.js';
+import { Pictures, PicturesController } from './files/pictures.js';
 import { Storage } from './files/storage.js';
 import { ErrorFilter } from './http/error.filter.js';
 import { InputInterceptor } from './http/input.interceptor.js';
@@ -50,6 +51,7 @@ export class PlatformModule implements NestModule {
       AgentKeysController,
       AgentRequestsController,
       McpController,
+      PicturesController,
       ...parts.modules.all.flatMap((module) => module.controllers ?? []),
     ];
     return {
@@ -77,9 +79,10 @@ export class PlatformModule implements NestModule {
         Connectors,
         AgentKeys,
         AgentRequests,
+        Pictures,
         ...parts.modules.all.flatMap((module) => module.providers ?? []),
       ],
-      exports: [Database, StoresService, ModuleSettings, Connectors, ActionCatalog, Storage],
+      exports: [Database, StoresService, ModuleSettings, Connectors, ActionCatalog, Storage, Pictures],
     };
   }
 

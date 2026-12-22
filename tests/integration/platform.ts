@@ -81,6 +81,7 @@ export async function startPlatform() {
   const keys = createLocalJWKSet({ keys: [{ ...(await exportJWK(publicKey)), alg: 'RS256' }] });
   const accounts = new FakeAccounts();
   const db = new Database(databaseUrl(url, logins.api, password, database));
+  const storage = new MemoryStorage();
   const parts = {
     db,
     accounts,
@@ -91,7 +92,7 @@ export async function startPlatform() {
     // The tests' pretend services listen on this machine.
     outside: new OutsideCalls({ allowLocal: true, timeoutMs: 2000 }),
     // Files are kept in memory here; tests/integration/storage.test.ts tries the real storage.
-    storage: new MemoryStorage(),
+    storage,
   };
   const app = await createApp(parts, { quiet: true });
   await app.listen(0, '127.0.0.1');
@@ -132,6 +133,7 @@ export async function startPlatform() {
     base,
     db,
     accounts,
+    storage,
     modules,
     token,
     call,

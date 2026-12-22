@@ -19,6 +19,8 @@ export interface Action {
   permission: string | null;
   risk: Risk;
   peopleOnly: boolean;
+  /** Takes a file as its body, which an agent's JSON cannot carry. */
+  upload: boolean;
   /** The app it belongs to, or null for the platform's own. */
   module: string | null;
   body: z.ZodType | undefined;
@@ -39,6 +41,7 @@ const METHODS: Partial<Record<RequestMethod, Action['method']>> = {
  */
 export const allowedToAgents = (action: Action, permissions: readonly string[], appsOn: ReadonlySet<string>) =>
   !action.peopleOnly &&
+  !action.upload &&
   (action.permission === null || can(permissions, action.permission)) &&
   (action.module === null || appsOn.has(action.module));
 
@@ -113,6 +116,7 @@ export class ActionCatalog {
           permission: typeof endpoint.access === 'object' ? endpoint.access.permission : null,
           risk: endpoint.risk,
           peopleOnly: endpoint.peopleOnly ?? false,
+          upload: !!endpoint.upload,
           module: modules.owning(controller)?.id ?? null,
           body: endpoint.body,
           query: endpoint.query,

@@ -21,9 +21,14 @@ export const LINK_SECONDS = 300;
 const STORE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const FOLDER = /^[a-z0-9][a-z0-9-]{0,99}$/;
 const EXTENSION = /^[a-z0-9]{1,8}$/;
-/** `stores/<store id>/<folder>/…/<random id>.<extension>`: the only shape a store's file key has. */
-const KEY =
-  /^stores\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/(?:[a-z0-9][a-z0-9-]{0,99}\/)+[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.[a-z0-9]{1,8}$/;
+const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
+/**
+ * The only shapes a store's file key has: `stores/<store id>/<folder>/…/<random id>.<extension>`, or for a file that is
+ * one of several of the same thing, such as a picture's sizes, `stores/<store id>/<folder>/…/<random id>/<name>.<extension>`.
+ */
+const KEY = new RegExp(
+  `^stores/(${UUID})/(?:[a-z0-9][a-z0-9-]{0,99}/)+${UUID}(?:\\.[a-z0-9]{1,8}|/[a-z0-9-]{1,20}\\.[a-z0-9]{1,8})$`,
+);
 
 /**
  * A new key for a store's file, such as `stores/<store id>/products/<product id>/<random id>.webp`. Every upload has a

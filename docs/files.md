@@ -46,6 +46,30 @@ this.storage.publicUrl(product.imageKey); // a public file's address
 A file can be at most 50 MB (`413 FILE_TOO_BIG`). Public files are sent with a cache time of a year: their key never
 changes, so a browser or CDN can keep them. Tests use `MemoryStorage`, which keeps files in memory.
 
+## Pictures
+
+`POST /v1/stores/:storeId/pictures` takes a picture as the request's body itself (`Content-Type: image/jpeg`, `image/png`,
+`image/webp`, `image/avif` or `image/gif`), not a form, with an optional `?name=` to show in Activity. It needs the
+permission `media.edit` (Owner and Manager have it). The picture is:
+
+- **checked by what it is**, never by its name: SVG, HEIC and anything that is not a picture answer `415 NOT_A_PICTURE`;
+- **limited** to 20 MB (`413 FILE_TOO_BIG`) and 40 million pixels (`422 PICTURE_TOO_LARGE`), checked from its header
+  before it is opened, so a small file cannot claim a huge picture;
+- **turned upright** the way the camera held it, then **kept as WebP** 160, 480 and 1200 pixels wide (never enlarged),
+  with **nothing of its hidden details**: no location, camera, date or colour profile;
+- kept in the public bucket, one folder per picture.
+
+```
+stores/<store id>/pictures/<random id>/160.webp   thumbnails
+stores/<store id>/pictures/<random id>/480.webp   lists
+stores/<store id>/pictures/<random id>/1200.webp  a product's own page
+```
+
+The answer is the picture's key (`stores/<store id>/pictures/<random id>`, what a module keeps), its largest size, and
+the address of each width. In a module, `Pictures.view({ key, width, height })` gives the addresses again. The data is
+read only after the access check, and the dashboard passes pictures on up to the same 20 MB. Uploads are not a tool for
+agents: an agent's JSON cannot carry a file.
+
 ## On a server
 
 Set in `.env`:
@@ -63,5 +87,5 @@ Set in `.env`:
 At the provider, make both buckets, let anyone read the public one's files (never list them), and keep the private one
 closed. The API checks both buckets when it starts, and does not start without them.
 
-What comes next: pictures turned into WebP in a few sizes (3.12), a media library for each store (3.13), and a store
-keeping its files in its own bucket (3.14).
+What comes next: a media library for each store, with screens to upload and choose pictures (3.13), and a store keeping
+its files in its own bucket (3.14).
