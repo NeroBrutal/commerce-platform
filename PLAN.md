@@ -46,7 +46,7 @@ a time, each one finished and easy before the next starts.
 | Dashboard        | Astro server (keeps tokens out of the browser) with a React app                         |
 | Starter store    | Astro                                                                                   |
 | AI voice service | Python, as a separate app that uses the public API like any other app                   |
-| Files            | Any S3-compatible storage                                                               |
+| Files            | Any S3-compatible storage (SeaweedFS on one machine, R2 or S3 on a server)              |
 
 ## One repository
 
@@ -210,7 +210,7 @@ folded, in English and Arabic.
       documentation (Phase 4). Calls to private network addresses are refused, with limits on time and size (S.6)
 - [x] 3.10 A developer's service on their own server: it answers the platform's signed calls in the fixed shape of its
       kind, and is registered with its address and secret, so it shows under Services like any other
-- [ ] 3.11 Files in a bucket, never in the database: any S3-compatible storage (Cloudflare R2, AWS S3, Backblaze, MinIO;
+- [x] 3.11 Files in a bucket, never in the database: any S3-compatible storage (Cloudflare R2, AWS S3, Backblaze, MinIO;
       MinIO beside Postgres and Redis for local work). The database keeps only each file's key, such as
       `stores/<store id>/products/<product id>/<random>.webp`, never an address, bucket or host: the address is built
       when it is shown, so moving to another bucket or provider is copying the files and changing settings, with no

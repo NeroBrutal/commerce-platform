@@ -13,6 +13,18 @@ command -v openssl >/dev/null || fail 'openssl is needed to make the secrets.'
 
 random() { openssl rand -hex 24; }
 
+# A line of .env.example as .env starts it: every empty secret filled in.
+fill() {
+  case $1 in
+    ENCRYPTION_KEY=) printf '%s\n' "ENCRYPTION_KEY=$(openssl rand -base64 32)" ;;
+    ADMIN_PASSWORD=) printf '%s\n' "ADMIN_PASSWORD=$(openssl rand -hex 8 | sed 's/..../&-/g; s/-$//')" ;;
+    DEMO_WEBSITE_KEY=) printf '%s\n' "DEMO_WEBSITE_KEY=web_$(random)" ;;
+    STORAGE_ACCESS_KEY=) printf '%s\n' "STORAGE_ACCESS_KEY=$(openssl rand -hex 10)" ;;
+    *_PASSWORD= | *_SECRET=) printf '%s\n' "$1$(random)" ;;
+    *) printf '%s\n' "$1" ;;
+  esac
+}
+
 if [ ! -f .env ]; then
   if docker volume inspect commerce-platform_database >/dev/null 2>&1; then
     fail 'There is data from an earlier setup, but its .env file is gone, and the data cannot be opened without it.
@@ -20,17 +32,19 @@ Put the old .env back. To start over and DELETE that data:
   API_URL=x DATABASE_ADMIN_PASSWORD=x REDIS_PASSWORD=x docker compose down --volumes'
   fi
   umask 077
-  while IFS= read -r line || [ -n "$line" ]; do
-    case $line in
-      ENCRYPTION_KEY=) line="ENCRYPTION_KEY=$(openssl rand -base64 32)" ;;
-      ADMIN_PASSWORD=) line="ADMIN_PASSWORD=$(openssl rand -hex 8 | sed 's/..../&-/g; s/-$//')" ;;
-      DEMO_WEBSITE_KEY=) line="DEMO_WEBSITE_KEY=web_$(random)" ;;
-      *_PASSWORD= | *_SECRET=) line="$line$(random)" ;;
-    esac
-    printf '%s\n' "$line"
-  done < .env.example > .env.new
+  while IFS= read -r line || [ -n "$line" ]; do fill "$line"; done < .env.example > .env.new
   mv .env.new .env
   echo 'Made .env with new secrets.'
+else
+  # Settings added to the platform since .env was made are added to it, with their secrets, and nothing else changes.
+  added=''
+  [ -z "$(tail -c 1 .env)" ] || printf '\n' >> .env
+  while IFS= read -r line || [ -n "$line" ]; do
+    case $line in '#'* | '') continue ;; esac
+    name=${line%%=*}
+    grep -q "^$name=" .env || { fill "$line" >> .env; added="$added $name"; }
+  done < .env.example
+  [ -z "$added" ] || echo "Added new settings to .env:$added"
 fi
 
 setting() { sed -n "s/^$1=//p" .env | tail -1; }

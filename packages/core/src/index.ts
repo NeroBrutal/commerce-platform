@@ -19,6 +19,8 @@ export * from './db/prepare.js';
 export * from './db/schema.js';
 export * from './errors.js';
 export * from './events/events.js';
+export * from './files/s3-storage.js';
+export * from './files/storage.js';
 export * from './http/endpoint.js';
 export * from './http/lists.js';
 export * from './http/outside-calls.js';

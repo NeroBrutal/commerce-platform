@@ -23,6 +23,16 @@ x-api-settings: &api-settings
   AUTH_ACCOUNTS_SECRET: ${AUTH_ACCOUNTS_SECRET}
   ENCRYPTION_KEY: ${ENCRYPTION_KEY}
   OUTSIDE_CALLS_ALLOW_LOCAL: ${OUTSIDE_CALLS_ALLOW_LOCAL:-false}
+  # Files. Unless STORAGE_ENDPOINT says otherwise, the storage below on this machine, whose buckets the first start makes.
+  STORAGE_ENDPOINT: ${STORAGE_ENDPOINT:-http://storage:8333}
+  STORAGE_URL: ${STORAGE_URL}
+  STORAGE_PUBLIC_URL: ${STORAGE_PUBLIC_URL}
+  STORAGE_REGION: ${STORAGE_REGION:-us-east-1}
+  STORAGE_ACCESS_KEY: ${STORAGE_ACCESS_KEY}
+  STORAGE_SECRET: ${STORAGE_SECRET}
+  STORAGE_PUBLIC_BUCKET: ${STORAGE_PUBLIC_BUCKET:-commerce-public}
+  STORAGE_PRIVATE_BUCKET: ${STORAGE_PRIVATE_BUCKET:-commerce-private}
+  STORAGE_MAKE_BUCKETS: ${STORAGE_MAKE_BUCKETS:-true}
 
 services:
   database:
@@ -54,6 +64,32 @@ services:
       timeout: 3s
       retries: 30
     mem_limit: 128m
+    restart: unless-stopped
+    logging: *logging
+
+  # Files, on this machine: S3-compatible storage (SeaweedFS). The platform has a key that may do anything; anyone may
+  # read the public bucket's files, but not list them. On a server, the STORAGE_ settings point at R2, S3 or another.
+  storage:
+    image: chrislusf/seaweedfs:4.59
+    entrypoint:
+      - sh
+      - -c
+      - |
+        printf '{"identities":[{"name":"platform","credentials":[{"accessKey":"%s","secretKey":"%s"}],"actions":["Admin","Read","Write","List","Tagging"]},{"name":"anonymous","actions":["Read:%s"]}]}' \
+          "$$STORAGE_ACCESS_KEY" "$$STORAGE_SECRET" "$$STORAGE_PUBLIC_BUCKET" > /tmp/s3.json
+        exec weed server -dir=/data -s3 -s3.port=8333 -s3.config=/tmp/s3.json -master.volumeSizeLimitMB=1024 -volume.max=0
+    environment:
+      STORAGE_ACCESS_KEY: ${STORAGE_ACCESS_KEY:?Run ./setup first}
+      STORAGE_SECRET: ${STORAGE_SECRET:?Run ./setup first}
+      STORAGE_PUBLIC_BUCKET: ${STORAGE_PUBLIC_BUCKET:-commerce-public}
+    volumes: ['storage:/data']
+    ports: ['127.0.0.1:${STORAGE_PORT:-5400}:8333']
+    healthcheck:
+      test: ['CMD-SHELL', 'wget -qO /dev/null http://127.0.0.1:8333/healthz']
+      interval: 3s
+      timeout: 3s
+      retries: 40
+    mem_limit: 384m
     restart: unless-stopped
     logging: *logging
 
@@ -128,6 +164,7 @@ services:
       STOREFRONT_URL: ${STOREFRONT_URL}
     depends_on:
       identity: { condition: service_healthy }
+      storage: { condition: service_healthy }
 
   api:
     <<: *app
@@ -142,6 +179,7 @@ services:
       retries: 30
     depends_on:
       bootstrap: { condition: service_completed_successfully }
+      storage: { condition: service_healthy }
     mem_limit: 384m
 
   worker:
@@ -202,3 +240,4 @@ services:
 volumes:
   database:
   redis:
+  storage:

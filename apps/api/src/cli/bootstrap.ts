@@ -2,9 +2,10 @@ import { readConfig } from '@commerce/core';
 import { createApp } from '../app.js';
 import { bootstrap } from '../bootstrap.js';
 import { bootstrapConfig } from '../config.js';
-import { connect } from '../parts.js';
+import { connect, storageFrom } from '../parts.js';
 
 const config = readConfig(bootstrapConfig);
+if (config.STORAGE_MAKE_BUCKETS) await storageFrom(config).makeBuckets();
 const parts = await connect(config);
 const app = await createApp(parts, { quiet: true });
 await app.init();

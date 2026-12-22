@@ -9,6 +9,7 @@ import {
   databaseUrl,
   loadModules,
   makeWebsiteKey,
+  MemoryStorage,
   OutsideCalls,
   prepareDatabase,
   PublicAddress,
@@ -89,6 +90,8 @@ export async function startPlatform() {
     address: new PublicAddress('https://api.test'),
     // The tests' pretend services listen on this machine.
     outside: new OutsideCalls({ allowLocal: true, timeoutMs: 2000 }),
+    // Files are kept in memory here; tests/integration/storage.test.ts tries the real storage.
+    storage: new MemoryStorage(),
   };
   const app = await createApp(parts, { quiet: true });
   await app.listen(0, '127.0.0.1');

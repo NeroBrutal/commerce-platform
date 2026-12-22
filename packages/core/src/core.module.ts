@@ -10,6 +10,7 @@ import { McpController } from './agents/mcp.js';
 import { BrandingController, BrandingService } from './branding/branding.js';
 import { Connectors, ConnectorsController } from './connectors/connectors.js';
 import { Database } from './db/database.js';
+import { Storage } from './files/storage.js';
 import { ErrorFilter } from './http/error.filter.js';
 import { InputInterceptor } from './http/input.interceptor.js';
 import { OutsideCalls } from './http/outside-calls.js';
@@ -32,6 +33,8 @@ export interface CoreParts {
   address: PublicAddress;
   /** Calls to the addresses stores and developers give, such as their own services. */
   outside: OutsideCalls;
+  /** Files, in a bucket: modules use this and never a storage SDK. */
+  storage: Storage;
 }
 
 /** The platform with its installed modules. Every endpoint passes the same gate, checks and error answers. */
@@ -60,6 +63,7 @@ export class PlatformModule implements NestModule {
         { provide: SecretBox, useValue: parts.secrets },
         { provide: PublicAddress, useValue: parts.address },
         { provide: OutsideCalls, useValue: parts.outside },
+        { provide: Storage, useValue: parts.storage },
         // Read here, so a staff endpoint without a risk mark stops the start.
         { provide: ActionCatalog, useValue: new ActionCatalog(controllers, parts.modules) },
         { provide: APP_GUARD, useClass: AccessGuard },
@@ -75,7 +79,7 @@ export class PlatformModule implements NestModule {
         AgentRequests,
         ...parts.modules.all.flatMap((module) => module.providers ?? []),
       ],
-      exports: [Database, StoresService, ModuleSettings, Connectors, ActionCatalog],
+      exports: [Database, StoresService, ModuleSettings, Connectors, ActionCatalog, Storage],
     };
   }
 

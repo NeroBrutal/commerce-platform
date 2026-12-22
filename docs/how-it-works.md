@@ -48,6 +48,12 @@ public data only. Remove the website under Settings and the key stops at once.
 A change and its event are saved together, so neither exists without the other. The worker passes events to the modules
 that asked for them, and tries again when one fails.
 
+## Files
+
+Pictures and documents are kept in a bucket (S3-compatible: SeaweedFS on this machine, R2 or S3 on a server), and the
+database keeps only their keys, each starting with its store. Public files have an address anyone can open; private
+ones open only through a link that works for 5 minutes. See [files.md](files.md).
+
 ## Secrets
 
 `./setup` makes them all in `.env`, which only you can read and Git ignores.
@@ -55,6 +61,8 @@ that asked for them, and tries again when one fails.
 - **`ENCRYPTION_KEY`** locks the credentials stores save, such as AI keys. Without it they cannot be read, so keep a copy
   apart from the database backup.
 - The database passwords are set again from `.env` on every start.
+- `STORAGE_ACCESS_KEY` and `STORAGE_SECRET` are the key the platform reaches its files with. On this machine `./setup`
+  makes them; on a server they are the storage provider's.
 - `ADMIN_PASSWORD` and the sign-in service's secrets are used on the first start only. After that, change them in Keycloak
   (http://localhost:5180, user `identity-admin`).
 

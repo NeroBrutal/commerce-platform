@@ -12,7 +12,8 @@ You need [Docker](https://docs.docker.com/get-docker/), running.
 ```
 
 The first run makes the secrets, the database, the first admin and a demo store, then prints the addresses and the
-sign-in. Run it again after any change: it keeps your data and applies what is new.
+sign-in. Run it again after any change: it keeps your data and applies what is new, including settings added to
+`.env.example` since your `.env` was made.
 
 Your own name, colour and admin email: change the top of `.env.example` before the first run. The name and colour can
 also be changed later in the dashboard, under Settings.
@@ -22,6 +23,7 @@ also be changed later in the dashboard, under Settings.
 | Dashboard    | http://localhost:5200        |
 | Demo website | http://localhost:5300        |
 | API docs     | http://localhost:5100/docs   |
+| Files        | http://localhost:5400        |
 | Stop         | `docker compose stop`        |
 | Logs         | `docker compose logs -f api` |
 
