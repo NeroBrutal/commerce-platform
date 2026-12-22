@@ -1,6 +1,6 @@
 import { AppError, audit, Database, invalid, SecretBox, type Staff } from '@commerce/core';
 import { Inject, Injectable } from '@nestjs/common';
-import { AiProviders, type AiQuestion } from './providers.js';
+import { AiProviders, type AiChat, type AiQuestion } from './providers.js';
 import { aiConnections, type AiProviderId } from './tables.js';
 
 const place = (storeId: string) => `ai:${storeId}`;
@@ -18,11 +18,29 @@ export class AiService {
   ) {}
 
   async ask(storeId: string, question: AiQuestion): Promise<string> {
+    const { provider, key, model } = await this.account(storeId);
+    // No database transaction is open here: an answer can take a minute.
+    return provider.ask(key, model, question);
+  }
+
+  /** Answers the last turn of a conversation, using the tools as the AI needs them. */
+  async converse(storeId: string, chat: AiChat): Promise<string> {
+    const { provider, key, model } = await this.account(storeId);
+    return provider.converse(key, model, chat);
+  }
+
+  async mustBeConnected(storeId: string): Promise<void> {
+    await this.account(storeId);
+  }
+
+  private async account(storeId: string) {
     const connection = await this.find(storeId);
     if (!connection) throw new AppError(409, 'AI_NOT_CONNECTED', 'Connect an AI account first.');
-    const key = this.secrets.open(connection.lockedKey, place(storeId));
-    // No database transaction is open here: an answer can take a minute.
-    return this.providers.get(connection.provider).ask(key, connection.model, question);
+    return {
+      provider: this.providers.get(connection.provider),
+      key: this.secrets.open(connection.lockedKey, place(storeId)),
+      model: connection.model,
+    };
   }
 
   async read(storeId: string) {

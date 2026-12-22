@@ -33,7 +33,45 @@ export function upload<T>(path: string, file: File, signal?: AbortSignal): Promi
   });
 }
 
+/**
+ * Sends a body and reads the answer as it comes, one JSON line at a time, such as an assistant's steps and then its
+ * answer. Ends when the answer does.
+ */
+export async function stream<T>(
+  path: string,
+  body: unknown,
+  onLine: (line: T) => void,
+  signal?: AbortSignal,
+): Promise<void> {
+  const response = await reach(path, {
+    method: 'POST',
+    signal: signal ?? null,
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  if (!response.ok) throw failure(response.status, parse(await response.text()));
+  const reader = response.body!.pipeThrough(new TextDecoderStream()).getReader();
+  let waiting = '';
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    waiting += value;
+    for (let end = waiting.indexOf('\n'); end >= 0; end = waiting.indexOf('\n')) {
+      const line = parse(waiting.slice(0, end));
+      waiting = waiting.slice(end + 1);
+      if (line !== null) onLine(line as T);
+    }
+  }
+}
+
 async function send<T>(path: string, init: RequestInit): Promise<T> {
+  const response = await reach(path, init);
+  const json = parse(await response.text());
+  if (response.ok) return json as T;
+  throw failure(response.status, json);
+}
+
+async function reach(path: string, init: RequestInit): Promise<Response> {
   let response: Response;
   try {
     response = await fetch(`/api${path}`, init);
@@ -44,16 +82,17 @@ async function send<T>(path: string, init: RequestInit): Promise<T> {
   if (response.status === 401) {
     // The sign-in ended: sign in again and come back to this very screen.
     window.location.assign(`/auth/login?to=${encodeURIComponent(location.pathname + location.search)}`);
-    return new Promise<T>(() => undefined);
+    return new Promise<Response>(() => undefined);
   }
-  const text = await response.text();
-  const json = parse(text);
-  if (response.ok) return json as T;
+  return response;
+}
+
+function failure(status: number, json: unknown): ApiError {
   const error = (
     json as { error?: { code: string; message: string; fields?: Record<string, string>; requestId?: string } } | null
   )?.error;
-  throw new ApiError(
-    response.status,
+  return new ApiError(
+    status,
     error?.code ?? 'UNEXPECTED',
     error?.message ?? 'Something went wrong. Try again in a moment.',
     error?.fields,

@@ -1,6 +1,7 @@
 import { defineModule } from '@commerce/core';
 import { AiController } from './server/ai.controller.js';
 import { AiService } from './server/ai.service.js';
+import { Assistant } from './server/assistant.js';
 import { AiProviders } from './server/providers.js';
 
 export default defineModule({
@@ -17,5 +18,5 @@ export default defineModule({
     { id: 'ai.connect', label: { en: 'Connect the AI account', ar: 'ربط حساب الذكاء الاصطناعي' } },
   ],
   controllers: [AiController],
-  providers: [AiProviders, AiService],
+  providers: [AiProviders, AiService, Assistant],
 });

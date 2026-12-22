@@ -59,7 +59,7 @@ add(@CurrentStaff() staff: Staff, @Input('body') input: z.output<typeof pointsIn
 
 ## Screens
 
-`dashboard/index.tsx` exports `defineDashboard({ screens, home, activity, media })`:
+`dashboard/index.tsx` exports `defineDashboard({ screens, home, activity, media, corner })`:
 
 - `screens`: each has a `path`, `label`, `icon`, `permission` and `component`. The menu puts them under the module's
   business area.
@@ -67,6 +67,8 @@ add(@CurrentStaff() staff: Staff, @Input('body') input: z.output<typeof pointsIn
 - `activity`: what your audit actions mean, in both languages.
 - `media`: where your uses of library pictures are shown (`link(subject)`) and what their places are called. See
   [files.md](files.md).
+- `corner`: something shown in a corner of every screen while the app is on, for people with its `permission`, such as
+  the AI app's assistant bubble. It is given the screens this person can open.
 
 Use the parts in `@commerce/ui` (`Page`, `Panel`, `List`, `Form`, `Field`, `Dialog`…). They bring loading, empty and error
 states, light and dark, phones, and right-to-left. `useDashboard()` gives the store, `say(text)`, `money()`, `date()`,
@@ -158,6 +160,9 @@ values are, each tried with a Test button. See [api-services.md](api-services.md
 
 The `ai` module holds the store's own Anthropic or OpenAI key, pasted once in the dashboard. Require `ai`, inject
 `AiService` from `../ai/public.js`, and call `ask`. Your module never sees the key.
+
+Your module's staff endpoints are also what the dashboard's assistant reads with ([agents.md](agents.md)): a clear
+`summary` and good list filters help it answer.
 
 ## Business areas
 

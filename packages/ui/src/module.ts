@@ -24,7 +24,15 @@ export interface ModuleDashboard {
    * subject, such as "product:<id>") and what its places are called.
    */
   media?: { link: (subject: string) => string | undefined; places: Record<string, Text> };
+  /**
+   * Shown in a corner of every screen while the app is on, such as the assistant's bubble. It is given the screens this
+   * person can open, to link to them.
+   */
+  corner?: { permission: string; component: ComponentType<{ screens: ScreenLink[] }> };
 }
+
+/** A screen as a link: its address and its name. */
+export type ScreenLink = Pick<Screen, 'path' | 'label'>;
 
 /** A module's side of the dashboard: the default export of its dashboard/index.tsx. */
 export const defineDashboard = (dashboard: ModuleDashboard): ModuleDashboard => dashboard;

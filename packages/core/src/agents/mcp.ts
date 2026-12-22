@@ -21,7 +21,7 @@ import {
   ActionCatalog,
   fillPath,
   needsApproval,
-  ownUrl,
+  takeAction,
   type Action,
 } from './actions.js';
 import { AgentRequests, WAITING_DAYS } from './agent-requests.js';
@@ -156,29 +156,17 @@ export class McpController {
     input: Record<string, unknown>,
     request: CommerceRequest,
   ): Promise<CallToolResult> {
-    const filled = fillPath(action, agent.storeId, input);
-    if ('bad' in filled) return failed(`Give ${filled.bad} as an id.`);
-    const url = ownUrl(request.socket.localPort, filled.path, action.query ? input['query'] : undefined);
-    const body = action.body ? JSON.stringify(input['body'] ?? {}) : undefined;
-    let answer: globalThis.Response;
-    try {
-      answer = await fetch(url, {
-        method: action.method,
-        headers: {
-          authorization: request.header('authorization')!,
-          ...(body === undefined ? {} : { 'content-type': 'application/json' }),
-        },
-        ...(body === undefined ? {} : { body }),
-        redirect: 'manual',
-        // An AI answer can take a while.
-        signal: AbortSignal.timeout(130_000),
-      });
-    } catch {
+    const taken = await takeAction(action, agent.storeId, input, {
+      port: request.socket.localPort,
+      authorization: request.header('authorization')!,
+      // An AI answer can take a while.
+      timeoutMs: 130_000,
+    });
+    if ('bad' in taken) return failed(`Give ${taken.bad} as an id.`);
+    if ('late' in taken)
       return failed('The action did not finish in time. Check whether it was done before trying again.');
-    }
-    const text = await answer.text();
-    if (answer.ok) return { content: [{ type: 'text', text: text || 'Done.' }] };
-    return { isError: true, content: [{ type: 'text', text }] };
+    if (taken.status >= 200 && taken.status < 300) return { content: [{ type: 'text', text: taken.text || 'Done.' }] };
+    return { isError: true, content: [{ type: 'text', text: taken.text }] };
   }
 }
 

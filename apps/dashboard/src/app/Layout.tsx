@@ -106,7 +106,7 @@ function useScreens() {
 const isUnder = (path: string, screen: string) => path === screen || path.startsWith(`${screen}/`);
 
 export function Layout(preferences: Preferences) {
-  const { say, path, store, language } = useDashboard();
+  const { say, path, store, language, can } = useDashboard();
   const { groups, modules } = useScreens();
   const [menuOpen, setMenuOpen] = useState(false);
   const place = store.id + path;
@@ -138,6 +138,8 @@ export function Layout(preferences: Preferences) {
     </li>
   );
   const Component = screen?.component;
+  const screens = groups.flatMap((group) => group.items.map(({ path, label }) => ({ path, label })));
+  const corners = modules.flatMap((module) => (module.corner && can(module.corner.permission) ? [module.corner] : []));
 
   return (
     <div className="app" data-folded={folded || undefined}>
@@ -200,6 +202,10 @@ export function Layout(preferences: Preferences) {
           <Empty title={say(text.notHere)}>{say(text.notHereNote)}</Empty>
         )}
       </main>
+      {corners.map((corner, index) => (
+        // A new store starts each corner afresh.
+        <corner.component key={`${store.id} ${index}`} screens={screens} />
+      ))}
     </div>
   );
 }

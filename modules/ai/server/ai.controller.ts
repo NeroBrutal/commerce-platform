@@ -1,8 +1,9 @@
-import { CurrentStaff, Endpoint, Input, type Staff } from '@commerce/core';
-import { Controller, Delete, Get, Inject, Post, Put } from '@nestjs/common';
+import { AppError, CurrentStaff, Endpoint, Input, type CommerceRequest, type Staff } from '@commerce/core';
+import { Controller, Delete, Get, Inject, Logger, Post, Put, Req, Res } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { z } from 'zod';
 import { AiService } from './ai.service.js';
+import { ANSWER_MS, Assistant, assistantQuestion, type AssistantLine, type AssistantQuestion } from './assistant.js';
 import { AI_PROVIDERS } from './tables.js';
 
 const key = z.string().trim().min(8, 'This is too short to be a key').max(500).regex(/^\S+$/, 'A key has no spaces');
@@ -19,7 +20,12 @@ const CONNECT = { permission: 'ai.connect' };
 @ApiTags('AI')
 @Controller('stores/:storeId/ai')
 export class AiController {
-  constructor(@Inject(AiService) private readonly ai: AiService) {}
+  private readonly logger = new Logger('Assistant');
+
+  constructor(
+    @Inject(AiService) private readonly ai: AiService,
+    @Inject(Assistant) private readonly assistant: Assistant,
+  ) {}
 
   @Get()
   @Endpoint({
@@ -77,5 +83,52 @@ export class AiController {
       input: input.question,
     });
     return { answer };
+  }
+
+  @Post('assistant')
+  @Endpoint({
+    summary:
+      'Ask the assistant about the store’s data. It looks things up with the asking person’s own permissions and only reads. The answer is one JSON line per step, then the answer',
+    access: { permission: 'ai.use' },
+    risk: 'read',
+    // For the dashboard: an agent asks the store's actions itself.
+    peopleOnly: true,
+    body: assistantQuestion,
+    status: 200,
+  })
+  async askAssistant(
+    @CurrentStaff() staff: Staff,
+    @Input('body') input: AssistantQuestion,
+    @Req() request: CommerceRequest,
+    @Res() response: NonNullable<CommerceRequest['res']>,
+  ) {
+    // Still a plain error answer when there is no AI account.
+    await this.assistant.ready(staff);
+    response.status(200).set({
+      'content-type': 'application/x-ndjson; charset=utf-8',
+      'cache-control': 'no-store',
+      'x-accel-buffering': 'no',
+    });
+    response.flushHeaders();
+    // The person closed the chat: stop asking the AI, and stop looking things up.
+    const stop = new AbortController();
+    response.on('close', () => stop.abort());
+    const say = (line: AssistantLine) => {
+      if (!stop.signal.aborted) response.write(`${JSON.stringify(line)}\n`);
+    };
+    try {
+      const from = { port: request.socket.localPort, authorization: request.header('authorization')! };
+      const signal = AbortSignal.any([stop.signal, AbortSignal.timeout(ANSWER_MS)]);
+      say({ type: 'answer', text: await this.assistant.answer(staff, input, from, say, signal) });
+    } catch (error) {
+      if (error instanceof AppError) say({ type: 'error', code: error.code, message: error.message });
+      else {
+        if (!stop.signal.aborted) {
+          this.logger.error(`${request.method} ${request.path} [${request.requestId}] ${(error as Error).stack}`);
+        }
+        say({ type: 'error', code: 'UNEXPECTED', message: 'Something went wrong. Try again in a moment.' });
+      }
+    }
+    response.end();
   }
 }

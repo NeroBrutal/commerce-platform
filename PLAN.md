@@ -250,8 +250,11 @@ they become the API, the dashboard's actions and an agent's tools at the same ti
       key, when it is made
 - [ ] 4.5 Every agent action in the audit log and on an Agents screen: who, what, when, and the result. Done so far:
       an agent's changes are in Activity under the key's name, marked as an agent's
-- [ ] 4.6 An assistant inside the dashboard: ask or ask it to do, using the same actions, with the store's own AI key
-      (1.9)
+- [x] 4.6 An assistant inside the dashboard: ask, using the same actions, with the store's own AI key (1.9). A bubble in
+      the corner of every screen for people with `ai.use`; it reads with the asking person's own access, shows each
+      step, links to the records it names, and only reads ([docs/agents.md](docs/agents.md#the-assistant-in-the-dashboard))
+- [ ] 4.10 Ask the assistant to do things: it proposes the change and a person confirms it; money and final actions
+      still need approval as in 4.4 (after: 4.6)
 - [ ] 4.7 Agents that run on their own: on a schedule or when something happens ("every morning, list orders not
       shipped"), with the same rules
 - [ ] 4.8 Guides and examples for connecting the common agents

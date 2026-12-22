@@ -79,6 +79,42 @@ export function ownUrl(port: number | undefined, path: string, query: unknown): 
   return url;
 }
 
+/** What came back from an action taken through the API: its status and its answer as text. */
+export type Taken = { status: number; text: string } | { bad: string } | { late: true };
+
+/**
+ * Takes an action through the API itself, on the same server, with the caller's own sign-in or key: it passes exactly
+ * the checks a direct call does (the caller, the role, the app being on, the input and the store). `bad` names a path
+ * blank that is not an id; `late` means it did not answer in time.
+ */
+export async function takeAction(
+  action: Action,
+  storeId: string,
+  input: Record<string, unknown>,
+  from: { port: number | undefined; authorization: string; timeoutMs: number; signal?: AbortSignal },
+): Promise<Taken> {
+  const filled = fillPath(action, storeId, input);
+  if ('bad' in filled) return { bad: String(filled.bad) };
+  const url = ownUrl(from.port, filled.path, action.query ? input['query'] : undefined);
+  const body = action.body ? JSON.stringify(input['body'] ?? {}) : undefined;
+  const timeout = AbortSignal.timeout(from.timeoutMs);
+  try {
+    const answer = await fetch(url, {
+      method: action.method,
+      headers: {
+        authorization: from.authorization,
+        ...(body === undefined ? {} : { 'content-type': 'application/json' }),
+      },
+      ...(body === undefined ? {} : { body }),
+      redirect: 'manual',
+      signal: from.signal ? AbortSignal.any([timeout, from.signal]) : timeout,
+    });
+    return { status: answer.status, text: await answer.text() };
+  } catch {
+    return { late: true };
+  }
+}
+
 /**
  * Every staff endpoint of the running platform, read once at start. A staff endpoint without a risk mark stops the
  * start, so a new endpoint can never reach agents without someone deciding how careful to be with it.

@@ -11,6 +11,33 @@ export interface AiQuestion {
   input: string;
 }
 
+/** Something the AI may look up while it answers: one of the store's actions. */
+export interface AiTool {
+  name: string;
+  description: string;
+  /** Its input, as a JSON schema. */
+  input: Record<string, unknown>;
+}
+
+export interface AiTurn {
+  role: 'user' | 'assistant';
+  text: string;
+}
+
+/** A conversation in which the AI may use tools before it answers. */
+export interface AiChat {
+  instructions: string;
+  /** Earlier questions and answers, ending with the question to answer now. */
+  turns: AiTurn[];
+  tools: AiTool[];
+  /** Runs a tool the AI asked for. Never throws: what went wrong goes back to the AI as the tool's answer. */
+  use(name: string, input: Record<string, unknown>): Promise<{ text: string; failed?: boolean }>;
+  /** After this many rounds of tools, or after `until` (a time), the AI must answer with what it has. */
+  rounds: number;
+  until: number;
+  signal?: AbortSignal;
+}
+
 export interface AiProvider {
   name: string;
   /** Preselected when the key can use it. */
@@ -18,7 +45,12 @@ export interface AiProvider {
   /** The models a key can use. Costs nothing, so it is also how a key is checked. */
   models(key: string): Promise<string[]>;
   ask(key: string, model: string, question: AiQuestion): Promise<string>;
+  /** Answers the last turn, using the tools as it needs them. */
+  converse(key: string, model: string, chat: AiChat): Promise<string>;
 }
+
+/** Whether a conversation must be answered now, without more tools. */
+const mustAnswer = (chat: AiChat, round: number) => round >= chat.rounds || Date.now() > chat.until;
 
 const TIMEOUT = 90_000;
 const MAX_TOKENS = 16_000;
@@ -54,6 +86,44 @@ export class AnthropicProvider implements AiProvider {
     });
   }
 
+  converse(key: string, model: string, chat: AiChat): Promise<string> {
+    return this.guarded(async () => {
+      const client = this.client(key);
+      const messages: Anthropic.MessageParam[] = chat.turns.map((turn) => ({ role: turn.role, content: turn.text }));
+      const tools = chat.tools.map((tool): Anthropic.Tool => ({
+        name: tool.name,
+        description: tool.description,
+        input_schema: tool.input as Anthropic.Tool.InputSchema,
+      }));
+      for (let round = 0; ; round += 1) {
+        const message = await client.messages.create(
+          {
+            model,
+            max_tokens: MAX_TOKENS,
+            system: chat.instructions,
+            messages,
+            ...(tools.length > 0 ? { tools, tool_choice: { type: mustAnswer(chat, round) ? 'none' : 'auto' } } : {}),
+          },
+          chat.signal ? { signal: chat.signal } : {},
+        );
+        if (message.stop_reason === 'refusal') throw declined();
+        if (message.stop_reason === 'max_tokens') throw cutShort();
+        const calls = message.content.filter((block) => block.type === 'tool_use');
+        if (message.stop_reason !== 'tool_use' || calls.length === 0) {
+          return message.content.map((block) => (block.type === 'text' ? block.text : '')).join('');
+        }
+        messages.push({ role: 'assistant', content: message.content as Anthropic.ContentBlockParam[] });
+        const results = await Promise.all(
+          calls.map(async (call): Promise<Anthropic.ToolResultBlockParam> => {
+            const { text, failed } = await chat.use(call.name, (call.input ?? {}) as Record<string, unknown>);
+            return { type: 'tool_result', tool_use_id: call.id, content: text, ...(failed ? { is_error: true } : {}) };
+          }),
+        );
+        messages.push({ role: 'user', content: results });
+      }
+    });
+  }
+
   private client(apiKey: string) {
     // `authToken: null`: only the store's own key is ever used, never credentials this server may hold.
     return new Anthropic({
@@ -75,6 +145,18 @@ export class AnthropicProvider implements AiProvider {
       if (error instanceof Anthropic.APIError) throw unavailable(this.name, error);
       throw error;
     }
+  }
+}
+
+/** OpenAI's models that think before they answer, whose thinking must be sent back with the tools' answers. */
+const REASONING = /^(o\d|gpt-5)/;
+
+function parseArguments(text: string): Record<string, unknown> {
+  try {
+    const parsed: unknown = JSON.parse(text);
+    return parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : {};
+  } catch {
+    return {};
   }
 }
 
@@ -111,6 +193,54 @@ export class OpenAiProvider implements AiProvider {
       }
       if (!response.output_text) throw declined();
       return response.output_text;
+    });
+  }
+
+  converse(key: string, model: string, chat: AiChat): Promise<string> {
+    return this.guarded(async () => {
+      const client = this.client(key);
+      const input: OpenAI.Responses.ResponseInputItem[] = chat.turns.map((turn) => ({
+        role: turn.role,
+        content: turn.text,
+      }));
+      const tools = chat.tools.map((tool): OpenAI.Responses.FunctionTool => ({
+        type: 'function',
+        name: tool.name,
+        description: tool.description,
+        parameters: tool.input,
+        strict: false,
+      }));
+      for (let round = 0; ; round += 1) {
+        const response = await client.responses.create(
+          {
+            model,
+            instructions: chat.instructions,
+            input,
+            ...(tools.length > 0 ? { tools, tool_choice: mustAnswer(chat, round) ? 'none' : 'auto' } : {}),
+            max_output_tokens: MAX_TOKENS,
+            // Nothing is kept on OpenAI's side, so a reasoning model's thinking comes back sealed, to be sent again.
+            store: false,
+            ...(REASONING.test(model) ? { include: ['reasoning.encrypted_content'] } : {}),
+          },
+          chat.signal ? { signal: chat.signal } : {},
+        );
+        if (response.status === 'incomplete') {
+          throw response.incomplete_details?.reason === 'content_filter' ? declined() : cutShort();
+        }
+        const calls = response.output.filter((item) => item.type === 'function_call');
+        if (calls.length === 0) {
+          if (!response.output_text) throw declined();
+          return response.output_text;
+        }
+        input.push(...(response.output as OpenAI.Responses.ResponseInputItem[]));
+        const results = await Promise.all(
+          calls.map(async (call): Promise<OpenAI.Responses.ResponseInputItem> => {
+            const { text } = await chat.use(call.name, parseArguments(call.arguments));
+            return { type: 'function_call_output', call_id: call.call_id, output: text };
+          }),
+        );
+        input.push(...results);
+      }
     });
   }
 

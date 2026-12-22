@@ -38,6 +38,25 @@ signing key). They answer `PEOPLE_ONLY`.
 A key works only in its own store. A key of another store, a stopped or ended key and a made-up one all get the same
 answer: `401 AGENT_KEY_NOT_ACCEPTED`.
 
+## The assistant in the dashboard
+
+With the AI app on and an AI account connected, a bubble sits in the corner of every screen for people whose role has
+`ai.use`. Ask it about the store in plain words ("which products are low on stock?") and it looks things up with the
+same actions an agent uses, showing each step as it goes, then answers with lists, tables and links to the records it
+names.
+
+- **It reads as you.** Each look-up is sent to the API with the asking person's own sign-in, so it sees only what their
+  role sees, in this store only. It is offered only reading actions (`risk: 'read'`, `GET`), and never the AI app's own.
+- **It only reads.** Nothing it is told, nor anything written in the data (a customer's note, say), can make it change
+  the store. Doing things through it, with a person confirming, is planned (4.10).
+- **It stops.** At most 8 rounds of look-ups and about 45 seconds, then it must answer with what it has; a whole answer
+  ends after 2 minutes. Each look-up's answer is cut to 24,000 characters before the AI sees it.
+- **Nothing is kept.** The conversation lives in the browser tab and is sent with each question; the server keeps no
+  copy. The store's AI account is billed for what it uses.
+
+It is `POST /v1/stores/<store id>/ai/assistant`, for people only, and answers one JSON line per step, then the answer:
+`{"type":"step",…}`, `{"type":"answer","text":…}` or `{"type":"error","code":…,"message":…}`.
+
 ## Approvals
 
 When an agent calls a tool that moves money or cannot be undone, nothing is done yet. The platform saves a request with

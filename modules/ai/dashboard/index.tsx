@@ -16,6 +16,7 @@ import {
 } from '@commerce/ui';
 import { Sparkles } from 'lucide-react';
 import { useState } from 'react';
+import { AssistantCorner } from './assistant.js';
 
 type Provider = 'anthropic' | 'openai';
 interface Ai {
@@ -305,6 +306,7 @@ function Ask() {
 
 export default defineDashboard({
   screens: [{ path: '/ai', label: text.ai, icon: Sparkles, permission: 'ai.use', component: AiPage }],
+  corner: { permission: 'ai.use', component: AssistantCorner },
   activity: {
     'ai.connected': { en: 'connected AI', ar: 'ربط الذكاء الاصطناعي' },
     'ai.disconnected': { en: 'disconnected AI', ar: 'ألغى ربط الذكاء الاصطناعي' },
