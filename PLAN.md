@@ -224,9 +224,11 @@ they become the API, the dashboard's actions and an agent's tools at the same ti
 - [x] 4.2 An MCP server for each store, built from the actions that store has switched on, so Claude, ChatGPT or any
       agent connects with one address and one key
 - [x] 4.3 Agent keys in the dashboard: made in one click, each with its own role, limits and expiry, cancelled at once.
-      Limits are the role and the end date; a limit on calls per hour comes with 4.4
-- [ ] 4.4 Rules for agents: reading is free; changing data follows the key's role; moving money, refunds, deleting and
-      anything that cannot be undone wait for a person's approval unless the store allows it
+      Limits are the role, the end date and the calls an hour (600 unless set, from 10 to 10,000)
+- [x] 4.4 Rules for agents: reading is free; changing data follows the key's role; moving money, refunds, deleting and
+      anything that cannot be undone wait for a person's approval unless the store allows it. Done as requests a person
+      approves or declines under Agents → Waiting (permission `agents.approve`, and the action's own); allowing is per
+      key, when it is made
 - [ ] 4.5 Every agent action in the audit log and on an Agents screen: who, what, when, and the result. Done so far:
       an agent's changes are in Activity under the key's name, marked as an agent's
 - [ ] 4.6 An assistant inside the dashboard: ask or ask it to do, using the same actions, with the store's own AI key

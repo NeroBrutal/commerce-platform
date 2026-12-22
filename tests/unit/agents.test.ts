@@ -4,10 +4,14 @@ import {
   ActionCatalog,
   AGENT_KEY,
   allowedToAgents,
+  APPROVAL_TOKEN,
   defineModule,
   Endpoint,
+  fillPath,
   makeAgentKey,
   ModuleCatalog,
+  needsApproval,
+  ownUrl,
   type EndpointOptions,
 } from '@commerce/core';
 import { Controller, Delete, Get, Patch, Post } from '@nestjs/common';
@@ -103,12 +107,42 @@ describe('actions', () => {
     });
   });
 
-  it('go to agents only within their role, in apps that are on, and never when a person is needed', () => {
+  it('go to agents only within their role, in apps that are on, and never when only a person may act', () => {
     const allowed = (permissions: string[], on = ['things']) =>
       catalog.all.filter((action) => allowedToAgents(action, permissions, new Set(on))).map((action) => action.name);
-    expect(allowed(['*'])).toEqual(['get_things', 'patch_things_by_id', 'post_things']);
+    expect(allowed(['*'])).toEqual([
+      'delete_things_by_id',
+      'get_things',
+      'patch_things_by_id',
+      'post_things',
+      'post_things_by_id_sell',
+    ]);
     expect(allowed(['things.view'])).toEqual(['get_things']);
     expect(allowed(['*'], [])).toEqual([]);
+  });
+
+  it('wait for a person when they move money or cannot be undone, unless the key may skip that', () => {
+    expect(needsApproval('read')).toBe(false);
+    expect(needsApproval('change')).toBe(false);
+    expect(needsApproval('money')).toBe(true);
+    expect(needsApproval('final')).toBe(true);
+    expect(needsApproval('money', ['money'])).toBe(false);
+    expect(needsApproval('final', ['money'])).toBe(true);
+    // An endpoint without a mark is treated as the most careful kind.
+    expect(needsApproval(undefined, ['money', 'final'])).toBe(true);
+  });
+
+  it('fill their address only with ids, and keep the query', () => {
+    const one = catalog.named('patch_things_by_id')!;
+    expect(fillPath(one, 'store-1', { id: 'abc-1' })).toEqual({
+      path: 'stores/store-1/things/abc-1',
+      params: { id: 'abc-1' },
+    });
+    expect(fillPath(one, 'store-1', { id: '../../other' })).toEqual({ bad: 'id' });
+    expect(fillPath(one, 'store-1', {})).toEqual({ bad: 'id' });
+    expect(ownUrl(5100, 'stores/s/things', { search: 'mug', tag: ['a', 'b'], skip: null }).toString()).toBe(
+      'http://127.0.0.1:5100/v1/stores/s/things?search=mug&tag=a&tag=b',
+    );
   });
 });
 
@@ -117,5 +151,6 @@ describe('agent keys', () => {
     const key = makeAgentKey();
     expect(key).toMatch(AGENT_KEY);
     expect(makeAgentKey()).not.toBe(key);
+    expect(key).not.toMatch(APPROVAL_TOKEN);
   });
 });

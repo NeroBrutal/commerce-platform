@@ -33,12 +33,48 @@ const METHODS: Partial<Record<RequestMethod, Action['method']>> = {
   [RequestMethod.DELETE]: 'DELETE',
 };
 
-/** What an agent may do: what its role allows, in the apps switched on, and nothing that needs a person. */
+/**
+ * What an agent may be given: what its role allows, in the apps switched on, and nothing for people only. Actions
+ * that move money or cannot be undone are given too, but wait for a person's approval (`needsApproval`).
+ */
 export const allowedToAgents = (action: Action, permissions: readonly string[], appsOn: ReadonlySet<string>) =>
   !action.peopleOnly &&
-  (action.risk === 'read' || action.risk === 'change') &&
   (action.permission === null || can(permissions, action.permission)) &&
   (action.module === null || appsOn.has(action.module));
+
+/** Reading and changing are the role's to allow. Money and what cannot be undone wait, unless the key may skip that. */
+export const needsApproval = (risk: Risk | undefined, withoutApproval: readonly string[] = []) =>
+  risk !== 'read' && risk !== 'change' && !(risk !== undefined && withoutApproval.includes(risk));
+
+/** A path blank an agent fills in: an id or a name, never anything that could reach another address. */
+const BLANK = /^[\w-]{1,200}$/;
+
+/** The action's address in a store with the agent's blanks filled in, or the name of the blank that is not an id. */
+export function fillPath(action: Action, storeId: string, input: Record<string, unknown>) {
+  let path = action.path.replace(':storeId', storeId);
+  const params: Record<string, string> = {};
+  for (const param of action.params) {
+    const value = input[param];
+    if (typeof value !== 'string' || !BLANK.test(value)) return { bad: param };
+    params[param] = value;
+    path = path.replace(`:${param}`, value);
+  }
+  return { path, params };
+}
+
+/** The API's own address for an action, on the same server, with its query. */
+export function ownUrl(port: number | undefined, path: string, query: unknown): URL {
+  const url = new URL(`http://127.0.0.1:${port}/v1/${path}`);
+  if (query && typeof query === 'object') {
+    for (const [name, value] of Object.entries(query)) {
+      for (const each of Array.isArray(value) ? value : [value]) {
+        if (each === undefined || each === null) continue;
+        url.searchParams.append(name, typeof each === 'object' ? JSON.stringify(each) : String(each));
+      }
+    }
+  }
+  return url;
+}
 
 /**
  * Every staff endpoint of the running platform, read once at start. A staff endpoint without a risk mark stops the

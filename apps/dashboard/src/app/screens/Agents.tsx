@@ -2,6 +2,7 @@ import {
   api,
   Badge,
   Button,
+  Choices,
   Dialog,
   Empty,
   Field,
@@ -18,6 +19,7 @@ import {
 import { Copy, Plus } from 'lucide-react';
 import { useState } from 'react';
 import { builtInRoles } from '../text.js';
+import { Requests } from './AgentRequests.js';
 
 type State = 'active' | 'expired' | 'cancelled';
 interface Key {
@@ -29,6 +31,8 @@ interface Key {
   expiresAt: string;
   cancelledAt: string | null;
   lastUsedAt: string | null;
+  withoutApproval: string[];
+  callsPerHour: number;
 }
 interface Role {
   id: string;
@@ -43,6 +47,8 @@ interface Agents {
 }
 
 const DAYS = [7, 30, 90, 365] as const;
+const SKIPPABLE = ['money', 'final'] as const;
+type View = 'waiting' | 'past' | 'keys';
 
 const text = {
   title: { en: 'Agents', ar: 'الوكلاء' },
@@ -66,9 +72,27 @@ const text = {
     ar: 'أنشئ مفتاحاً لكل وكيل، ليظهر عمله باسمه.',
   },
   rules: {
-    en: 'An agent can read and change what its role allows. Moving money, anything that cannot be undone, and giving access always need a person.',
-    ar: 'يستطيع الوكيل قراءة وتعديل ما يسمح به دوره. أما تحريك المال وما لا يمكن التراجع عنه ومنح الصلاحيات فتحتاج دائماً إلى شخص.',
+    en: 'An agent can read and change what its role allows. Moving money and anything that cannot be undone wait for a person’s approval. Giving access always needs a person.',
+    ar: 'يستطيع الوكيل قراءة وتعديل ما يسمح به دوره. أما تحريك المال وما لا يمكن التراجع عنه فينتظر موافقة شخص، ومنح الصلاحيات يحتاج دائماً إلى شخص.',
   },
+  views: { en: 'Show', ar: 'عرض' },
+  waiting: { en: 'Waiting', ar: 'بانتظار الموافقة' },
+  past: { en: 'Decided', ar: 'تم البت فيها' },
+  perHour: { en: 'calls an hour', ar: 'طلب في الساعة' },
+  calls: { en: 'Calls an hour', ar: 'الطلبات في الساعة' },
+  callsHint: {
+    en: 'Past this, the key is refused until the next hour. From 10 to 10,000.',
+    ar: 'بعد هذا العدد يُرفض المفتاح حتى الساعة التالية. من 10 إلى 10,000.',
+  },
+  alone: { en: 'Without asking a person', ar: 'دون سؤال شخص' },
+  aloneHint: {
+    en: 'Off unless you choose: the agent then does these at once, with no approval.',
+    ar: 'متوقف ما لم تختره: عندها ينفّذ الوكيل هذه فوراً دون موافقة.',
+  },
+  money: { en: 'Move money', ar: 'تحريك المال' },
+  final: { en: 'Do what cannot be undone', ar: 'تنفيذ ما لا يمكن التراجع عنه' },
+  skipsMoney: { en: 'Moves money without asking', ar: 'يحرّك المال دون سؤال' },
+  skipsFinal: { en: 'Cannot-undo without asking', ar: 'ينفّذ ما لا يُتراجع عنه دون سؤال' },
   active: { en: 'Working', ar: 'يعمل' },
   expired: { en: 'Ended', ar: 'انتهى' },
   cancelled: { en: 'Stopped', ar: 'متوقف' },
@@ -116,10 +140,57 @@ const days: Record<(typeof DAYS)[number], Text> = {
 };
 const tones: Record<State, Tone> = { active: 'good', expired: 'neutral', cancelled: 'neutral' };
 
+/** Agents' keys, and what agents asked to do that waits for a person. Each part shows to whoever may use it. */
 export function Agents() {
-  const { say, at, date, time, notify } = useDashboard();
-  const agents = useApi<Agents>(at('/agents'));
+  const { say, can, query, go } = useDashboard();
+  const views: View[] = [
+    ...(can('agents.approve') ? (['waiting', 'past'] as const) : []),
+    ...(can('agents.edit') ? (['keys'] as const) : []),
+  ];
+  const asked = query.get('show') as View | null;
+  const view = asked && views.includes(asked) ? asked : views[0]!;
   const [making, setMaking] = useState(false);
+  return (
+    <Page
+      title={say(text.title)}
+      note={say(text.note)}
+      actions={
+        can('agents.edit') ? (
+          <Button
+            look="main"
+            onClick={() => {
+              if (view !== 'keys') go('/agents?show=keys', { replace: true });
+              setMaking(true);
+            }}
+          >
+            <Plus aria-hidden size={16} />
+            {say(text.make)}
+          </Button>
+        ) : undefined
+      }
+    >
+      <div className="stack">
+        {views.length > 1 ? (
+          <Choices
+            label={say(text.views)}
+            value={view}
+            options={views.map((each) => ({ value: each, label: say(text[each]) }))}
+            onChange={(next) => go(`/agents?show=${next}`, { replace: true })}
+          />
+        ) : null}
+        {view === 'keys' ? (
+          <Keys making={making} onDone={() => setMaking(false)} />
+        ) : (
+          <Requests key={view} show={view} />
+        )}
+      </div>
+    </Page>
+  );
+}
+
+function Keys({ making, onDone }: { making: boolean; onDone: () => void }) {
+  const { say, at, date, time, number, notify, can } = useDashboard();
+  const agents = useApi<Agents>(at('/agents'));
   const [made, setMade] = useState<string>();
   const [cancelling, setCancelling] = useState<Key>();
   const roleName = (name: string) => (builtInRoles[name] ? say(builtInRoles[name]) : name);
@@ -144,16 +215,7 @@ export function Agents() {
   );
 
   return (
-    <Page
-      title={say(text.title)}
-      note={say(text.note)}
-      actions={
-        <Button look="main" onClick={() => setMaking(true)}>
-          <Plus aria-hidden size={16} />
-          {say(text.make)}
-        </Button>
-      }
-    >
+    <>
       <Ready from={agents}>
         {({ address, keys }) => (
           <>
@@ -176,8 +238,19 @@ export function Agents() {
                           {key.cancelledAt
                             ? `${say(text.stopped)} ${date(key.cancelledAt)}`
                             : `${say(key.state === 'active' ? text.ends : text.ended)} ${date(key.expiresAt)}`}{' '}
-                          · {key.lastUsedAt ? `${say(text.used)} ${time(key.lastUsedAt)}` : say(text.neverUsed)}
+                          · {key.lastUsedAt ? `${say(text.used)} ${time(key.lastUsedAt)}` : say(text.neverUsed)} ·{' '}
+                          {number(key.callsPerHour)} {say(text.perHour)}
                         </p>
+                        {key.withoutApproval.length > 0 ? (
+                          <div className="badges">
+                            {key.withoutApproval.includes('money') ? (
+                              <Badge tone="waiting">{say(text.skipsMoney)}</Badge>
+                            ) : null}
+                            {key.withoutApproval.includes('final') ? (
+                              <Badge tone="waiting">{say(text.skipsFinal)}</Badge>
+                            ) : null}
+                          </div>
+                        ) : null}
                       </div>
                       <Badge tone={tones[key.state]}>{say(text[key.state])}</Badge>
                       {key.state === 'active' ? (
@@ -200,9 +273,10 @@ export function Agents() {
         <MakeKey
           roles={agents.data.roles}
           roleName={roleName}
-          onClose={() => setMaking(false)}
+          mayLetSkip={can('agents.approve')}
+          onClose={onDone}
           onMade={(key) => {
-            setMaking(false);
+            onDone();
             setMade(key);
             agents.reload();
           }}
@@ -243,18 +317,20 @@ export function Agents() {
           </Form>
         </Dialog>
       ) : null}
-    </Page>
+    </>
   );
 }
 
 function MakeKey({
   roles,
   roleName,
+  mayLetSkip,
   onClose,
   onMade,
 }: {
   roles: Role[];
   roleName: (name: string) => string;
+  mayLetSkip: boolean;
   onClose: () => void;
   onMade: (key: string) => void;
 }) {
@@ -264,13 +340,24 @@ function MakeKey({
     name: '',
     roleId: (given.find((role) => role.name === 'Viewer') ?? given[0])?.id ?? '',
     days: 30 as (typeof DAYS)[number],
+    callsPerHour: '600',
+    withoutApproval: [] as (typeof SKIPPABLE)[number][],
   });
   return (
     <Dialog title={say(text.make)} onClose={onClose}>
       <Form
         saveLabel={say(text.make)}
         onCancel={onClose}
-        save={async () => onMade((await api<{ key: string }>('POST', at('/agents'), input)).key)}
+        save={async () =>
+          onMade(
+            (
+              await api<{ key: string }>('POST', at('/agents'), {
+                ...input,
+                callsPerHour: Number(input.callsPerHour),
+              })
+            ).key,
+          )
+        }
       >
         {(errors) => (
           <>
@@ -317,6 +404,43 @@ function MakeKey({
                 </Select>
               )}
             </Field>
+            <Field label={say(text.calls)} hint={say(text.callsHint)} error={errors['callsPerHour']}>
+              {(props) => (
+                <input
+                  {...props}
+                  type="number"
+                  inputMode="numeric"
+                  min={10}
+                  max={10000}
+                  step={10}
+                  value={input.callsPerHour}
+                  onChange={(event) => setInput({ ...input, callsPerHour: event.target.value })}
+                />
+              )}
+            </Field>
+            {mayLetSkip ? (
+              <fieldset className="plain">
+                <legend className="legend">{say(text.alone)}</legend>
+                <p className="soft">{say(text.aloneHint)}</p>
+                {SKIPPABLE.map((risk) => (
+                  <label key={risk} className="check">
+                    <input
+                      type="checkbox"
+                      checked={input.withoutApproval.includes(risk)}
+                      onChange={(event) =>
+                        setInput({
+                          ...input,
+                          withoutApproval: event.target.checked
+                            ? [...input.withoutApproval, risk]
+                            : input.withoutApproval.filter((each) => each !== risk),
+                        })
+                      }
+                    />
+                    {say(text[risk])}
+                  </label>
+                ))}
+              </fieldset>
+            ) : null}
           </>
         )}
       </Form>

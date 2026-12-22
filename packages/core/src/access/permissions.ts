@@ -15,6 +15,10 @@ export const CORE_PERMISSIONS: Permission[] = [
     label: { en: 'Make and cancel agent keys', ar: 'إنشاء مفاتيح الوكلاء وإلغاؤها' },
   },
   {
+    id: 'agents.approve',
+    label: { en: 'Approve what agents ask to do', ar: 'الموافقة على ما يطلبه الوكلاء' },
+  },
+  {
     id: 'connectors.edit',
     label: { en: 'Set up payment, delivery and message services', ar: 'إعداد خدمات الدفع والتوصيل والرسائل' },
   },

@@ -243,11 +243,81 @@ export const agentKeys = pgTable(
     expiresAt: at().notNull(),
     cancelledAt: at(),
     lastUsedAt: at(),
+    /** The risks it may take without a person's approval: none, `money`, `final` or both. Off unless chosen. */
+    withoutApproval: text()
+      .array()
+      .notNull()
+      .default(sql`'{}'`),
+    /** Calls a key may make in one hour, counted in `agent_key_calls`. */
+    callsPerHour: integer().notNull().default(600),
     createdAt: createdAt(),
   },
   (t) => [
     index().on(t.storeId),
+    unique().on(t.storeId, t.id),
     // Both columns together, so a role of one store can never be given in another.
     foreignKey({ columns: [t.storeId, t.roleId], foreignColumns: [roles.storeId, roles.id] }),
+    check('agent_keys_calls_per_hour', sql`${t.callsPerHour} between 1 and 100000`),
+  ],
+);
+
+/** How many calls each key made in each hour. Only the last hours are kept. */
+export const agentKeyCalls = pgTable(
+  'agent_key_calls',
+  {
+    storeId: storeId(),
+    keyId: uuid().notNull(),
+    hour: at().notNull(),
+    calls: integer().notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.keyId, t.hour] }),
+    foreignKey({ columns: [t.storeId, t.keyId], foreignColumns: [agentKeys.storeId, agentKeys.id] }).onDelete(
+      'cascade',
+    ),
+  ],
+);
+
+/**
+ * What an agent asked to do that waits for a person: an action that moves money or cannot be undone. It keeps exactly
+ * what was asked, so an approval runs that and nothing else, once.
+ */
+export const agentRequests = pgTable(
+  'agent_requests',
+  {
+    id: id(),
+    storeId: storeId(),
+    keyId: uuid().notNull(),
+    /** The action's name and summary as they were when asked. */
+    action: text().notNull(),
+    summary: text().notNull(),
+    risk: text().notNull(),
+    method: text().notNull(),
+    /** The address, without the version, with every blank filled in: `stores/<id>/orders/<id>/move`. */
+    path: text().notNull(),
+    params: jsonb().$type<Record<string, string>>().notNull().default({}),
+    query: jsonb().$type<Record<string, unknown>>(),
+    body: jsonb().$type<unknown>(),
+    /** waiting → running → done or failed; or waiting → declined. A waiting one past its end, or whose key stopped, has ended. */
+    status: text().notNull().default('waiting'),
+    /** SHA-256 of the one-time token its approved run is sent with. Cleared when used. */
+    tokenHash: text().unique(),
+    decidedBy: text(),
+    decidedById: uuid(),
+    decidedAt: at(),
+    /** The action's answer: its HTTP status and body, cut to a size an agent can read. */
+    answerStatus: integer(),
+    answer: text(),
+    expiresAt: at().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index().on(t.storeId, t.status),
+    index().on(t.keyId),
+    foreignKey({ columns: [t.storeId, t.keyId], foreignColumns: [agentKeys.storeId, agentKeys.id] }).onDelete(
+      'cascade',
+    ),
+    check('agent_requests_status', sql`${t.status} in ('waiting', 'running', 'done', 'failed', 'declined')`),
+    check('agent_requests_risk', sql`${t.risk} in ('money', 'final')`),
   ],
 );

@@ -77,7 +77,9 @@ function useScreens() {
   });
   const core: Item[] = [
     ...(can('team.view') ? [{ path: '/team', label: text.team, icon: UsersRound, component: Team }] : []),
-    ...(can('agents.edit') ? [{ path: '/agents', label: text.agents, icon: Bot, component: Agents }] : []),
+    ...(can('agents.edit') || can('agents.approve')
+      ? [{ path: '/agents', label: text.agents, icon: Bot, component: Agents }]
+      : []),
     ...(can('activity.view') ? [{ path: '/activity', label: text.activity, icon: History, component: Activity }] : []),
     ...(can('store.edit') ? [{ path: '/apps', label: text.apps, icon: Blocks, component: Apps }] : []),
     ...(can('connectors.edit') ? [{ path: '/services', label: text.services, icon: Plug, component: Services }] : []),

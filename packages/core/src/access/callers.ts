@@ -14,6 +14,12 @@ export interface Staff extends Person {
   storeId: string;
   permissions: string[];
   agentKeyId?: string;
+  /** For an agent: the risks its key may take without a person's approval (`money`, `final`). */
+  withoutApproval?: string[];
+  /** For an agent: the calls its key may make in an hour. */
+  callsPerHour?: number;
+  /** For an action a person approved for an agent: that person's name, kept with the action in Activity. */
+  approvedBy?: string;
 }
 
 /** A store's website, proven by its key. */

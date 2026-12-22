@@ -8,6 +8,7 @@ interface Entry {
   byAgent: boolean;
   action: string;
   subject: string;
+  details: { approvedBy?: string };
   at: string;
 }
 
@@ -20,6 +21,7 @@ const text = {
   none: { en: 'Nothing has changed yet', ar: 'لا توجد تغييرات بعد' },
   more: { en: 'Show more', ar: 'عرض المزيد' },
   agent: { en: 'Agent', ar: 'وكيل' },
+  approvedBy: { en: 'approved by', ar: 'بموافقة' },
 } satisfies Record<string, Text>;
 
 const meanings: Record<string, Text> = Object.assign(
@@ -50,6 +52,12 @@ export function Activity() {
                       {/* An app that is no longer installed leaves its entries: they keep their own word for it. */}
                       {meanings[entry.action] ? say(meanings[entry.action]!) : <code>{entry.action}</code>}{' '}
                       <bdi>{entry.subject}</bdi>
+                      {entry.details.approvedBy ? (
+                        <span className="soft">
+                          {' '}
+                          · {say(text.approvedBy)} <bdi>{entry.details.approvedBy}</bdi>
+                        </span>
+                      ) : null}
                     </p>
                     <time dateTime={entry.at}>{time(entry.at)}</time>
                   </li>

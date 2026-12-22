@@ -36,8 +36,13 @@ afterAll(() => platform?.stop());
 const roleId = async (name: string, store = demo): Promise<string> =>
   (await admin('GET', `/stores/${store}/roles`)).body.find((role: { name: string }) => role.name === name).id;
 
-async function makeKey(name: string, role: string, store = demo) {
-  const made = await admin('POST', `/stores/${store}/agents`, { name, roleId: await roleId(role, store), days: 30 });
+async function makeKey(name: string, role: string, store = demo, options: Record<string, unknown> = {}) {
+  const made = await admin('POST', `/stores/${store}/agents`, {
+    name,
+    roleId: await roleId(role, store),
+    days: 30,
+    ...options,
+  });
   expect(made.status).toBe(201);
   return made.body as { key: string; address: string; agent: { id: string } };
 }
@@ -118,7 +123,7 @@ describe('an agent with a key', () => {
     expect((await viewer('POST', `/stores/${demo}/products`, lamp('Tin lamp'))).status).toBe(403);
   });
 
-  it('is refused what moves money, cannot be undone, or is for people only', async () => {
+  it('is refused, outside its MCP address, what needs a person: what moves money or cannot be undone', async () => {
     const owner = agent((await makeKey('Owner bot', 'Owner')).key);
     const [order] = (await owner('GET', `/stores/${demo}/orders?status=new`)).body.items;
     const moved = await owner('POST', `/stores/${demo}/orders/${order.id}/move`, { status: 'confirmed' });
@@ -180,13 +185,24 @@ describe('an agent with a key', () => {
 });
 
 describe("the store's MCP address", () => {
-  it('offers the actions the key’s role allows in the apps switched on, and nothing that needs a person', async () => {
+  it('offers the actions the key’s role allows in the apps switched on, and nothing for people only', async () => {
     const client = await connect((await makeKey('Claude', 'Manager')).key);
-    const names = (await client.listTools()).tools.map((tool) => tool.name);
-    expect(names).toEqual(expect.arrayContaining(['get_products', 'post_products', 'get_orders', 'get_activity']));
-    for (const refused of ['post_orders_by_id_move', 'post_agents', 'delete_connectors_by_id', 'post_members']) {
+    const offered = (await client.listTools()).tools;
+    const names = offered.map((tool) => tool.name);
+    expect(names).toEqual(
+      expect.arrayContaining(['get_products', 'post_products', 'get_orders', 'get_activity', 'get_approval']),
+    );
+    for (const refused of [
+      'post_agents',
+      'post_members',
+      'get_agents_requests',
+      'post_agents_requests_by_id_approve',
+    ]) {
       expect(names).not.toContain(refused);
     }
+    // What cannot be undone is offered, and says it waits for a person.
+    const move = offered.find((tool) => tool.name === 'post_orders_by_id_move')!;
+    expect(move.description).toContain("waits for a person's approval");
     await client.close();
 
     const viewer = await connect((await makeKey('Reader bot', 'Viewer')).key);
@@ -221,8 +237,8 @@ describe("the store's MCP address", () => {
 
     const escape = await client.callTool({ name: 'get_products_by_id', arguments: { id: '..' } });
     expect(textOf(escape)).toBe('Give id as an id.');
-    const unknown = await client.callTool({ name: 'post_orders_by_id_move', arguments: { id: product.id } });
-    expect(unknown.isError).toBe(true);
+    const unknown = await client.callTool({ name: 'post_agents', arguments: {} });
+    expect(textOf(unknown)).toBe('There is no tool named post_agents for this key.');
     await client.close();
   });
 
@@ -235,5 +251,235 @@ describe("the store's MCP address", () => {
     expect(names).not.toContain('get_orders');
     await client.close();
     await admin('PUT', `/stores/${demo}/apps/sales`, { enabled: true });
+  });
+});
+
+/** One new order, put back to new before each use: orders are only ever made by customers. */
+let theOrder: { id: string; number: number } | undefined;
+const nextOrder = async () => {
+  theOrder ??= (await admin('GET', `/stores/${demo}/orders?status=new`)).body.items[0];
+  await platform.adminQuery(`update orders set status = 'new' where id = '${theOrder!.id}'`);
+  return theOrder!;
+};
+const orderStatus = async (id: string) => (await admin('GET', `/stores/${demo}/orders/${id}`)).body.status;
+const json = (result: Awaited<ReturnType<Client['callTool']>>) => JSON.parse(textOf(result));
+const ask = (client: Client, id: string, status = 'confirmed') =>
+  client.callTool({ name: 'post_orders_by_id_move', arguments: { id, body: { status } } });
+const adminName = async () => (await admin('GET', '/me')).body.name as string;
+const waiting = async (store = demo) => (await admin('GET', `/stores/${store}/agents/requests`)).body;
+
+describe('what an agent asks that needs a person', () => {
+  it('waits, unchanged, until a person approves it; then runs once, as the agent', async () => {
+    const client = await connect((await makeKey('Orders bot', 'Manager')).key);
+    const order = await nextOrder();
+    const me = await adminName();
+    const asked = await ask(client, order.id);
+    expect(asked.isError).toBeFalsy();
+    const { state, requestId } = json(asked);
+    expect(state).toBe('waiting');
+    expect(await orderStatus(order.id)).toBe('new');
+    expect(json(await client.callTool({ name: 'get_approval', arguments: { requestId } })).state).toBe('waiting');
+
+    const list = await waiting();
+    expect(list.waiting).toBeGreaterThanOrEqual(1);
+    expect(list.requests.find((r: { id: string }) => r.id === requestId)).toMatchObject({
+      keyName: 'Orders bot',
+      action: 'post_orders_by_id_move',
+      risk: 'final',
+      params: { id: order.id },
+      body: { status: 'confirmed' },
+      state: 'waiting',
+      mayDecide: true,
+    });
+
+    const approved = await admin('POST', `/stores/${demo}/agents/requests/${requestId}/approve`);
+    expect(approved.status).toBe(200);
+    expect(approved.body).toMatchObject({ state: 'done', decidedBy: me, answerStatus: 200 });
+    expect(await orderStatus(order.id)).toBe('confirmed');
+    // Pressed again, or by someone else at the same time: it has already run.
+    const again = await admin('POST', `/stores/${demo}/agents/requests/${requestId}/approve`);
+    expect(again.body.error.code).toBe('ALREADY_DECIDED');
+
+    const checked = json(await client.callTool({ name: 'get_approval', arguments: { requestId } }));
+    expect(checked).toMatchObject({ state: 'done', decidedBy: me, answerStatus: 200 });
+    expect(checked.answer.status).toBe('confirmed');
+
+    // Activity: the agent asked, the person approved, and the change is the agent's, approved by the person.
+    const entries = (await admin('GET', `/stores/${demo}/activity?limit=3`)).body.items;
+    expect(entries.map((e: { action: string; actorName: string }) => `${e.actorName}: ${e.action}`)).toEqual([
+      'Orders bot: order.moved',
+      `${me}: agent_request.approved`,
+      'Orders bot: agent_request.made',
+    ]);
+    expect(entries[0]).toMatchObject({ byAgent: true, details: { approvedBy: me } });
+    // The one-time token is gone, and a made-up one gets nowhere.
+    const rows = await platform.adminQuery(`select token_hash from agent_requests where id = '${requestId}'`);
+    expect(rows[0]!['token_hash']).toBeNull();
+    const madeUp = await platform.call(
+      'POST',
+      `/stores/${demo}/orders/${order.id}/move`,
+      {
+        authorization: `Bearer ap_${'x'.repeat(43)}`,
+      },
+      { status: 'shipped' },
+    );
+    expect(madeUp.body.error.code).toBe('APPROVAL_NOT_ACCEPTED');
+    await client.close();
+  });
+
+  it('is checked before it is saved, and fails with the reason when it no longer works', async () => {
+    const client = await connect((await makeKey('Orders bot 2', 'Manager')).key);
+    const order = await nextOrder();
+    const odd = await ask(client, order.id, 'lost');
+    expect(odd.isError).toBe(true);
+    expect(textOf(odd)).toContain('The body is not right');
+
+    const first = json(await ask(client, order.id)).requestId;
+    const second = json(await ask(client, order.id)).requestId;
+    await admin('POST', `/stores/${demo}/agents/requests/${first}/approve`);
+    const failed = await admin('POST', `/stores/${demo}/agents/requests/${second}/approve`);
+    expect(failed.body).toMatchObject({ state: 'failed', answerStatus: 409 });
+    expect(JSON.parse(failed.body.answer).error.code).toBe('ORDER_CANNOT_MOVE');
+    await client.close();
+  });
+
+  it('can be declined, and ends when nobody answers in time or its key stops', async () => {
+    const made = await makeKey('Orders bot 3', 'Manager');
+    const me = await adminName();
+    const client = await connect(made.key);
+    const order = await nextOrder();
+    const declinedId = json(await ask(client, order.id)).requestId;
+    const declined = await admin('POST', `/stores/${demo}/agents/requests/${declinedId}/decline`);
+    expect(declined.body).toMatchObject({ state: 'declined', decidedBy: me });
+    expect(json(await client.callTool({ name: 'get_approval', arguments: { requestId: declinedId } })).state).toBe(
+      'declined',
+    );
+    expect((await admin('POST', `/stores/${demo}/agents/requests/${declinedId}/approve`)).body.error.code).toBe(
+      'ALREADY_DECIDED',
+    );
+
+    const lateId = json(await ask(client, order.id)).requestId;
+    await platform.adminQuery(
+      `update agent_requests set expires_at = now() - interval '1 second' where id = '${lateId}'`,
+    );
+    expect((await admin('POST', `/stores/${demo}/agents/requests/${lateId}/approve`)).body.error.code).toBe(
+      'REQUEST_ENDED',
+    );
+    const stoppedId = json(await ask(client, order.id)).requestId;
+    await client.close();
+    await admin('DELETE', `/stores/${demo}/agents/${made.agent.id}`);
+    expect((await admin('POST', `/stores/${demo}/agents/requests/${stoppedId}/approve`)).body.error.code).toBe(
+      'REQUEST_ENDED',
+    );
+    const past = (await admin('GET', `/stores/${demo}/agents/requests?show=past`)).body.requests;
+    const states = Object.fromEntries(past.map((r: { id: string; state: string }) => [r.id, r.state]));
+    expect(states).toMatchObject({ [declinedId]: 'declined', [lateId]: 'ended', [stoppedId]: 'ended' });
+    expect((await waiting()).requests.map((r: { id: string }) => r.id)).not.toContain(stoppedId);
+    expect(await orderStatus(order.id)).toBe('new');
+  });
+
+  it('is decided only by someone who may approve and could do it themselves', async () => {
+    const client = await connect((await makeKey('Orders bot 4', 'Manager')).key);
+    const order = await nextOrder();
+    const requestId = json(await ask(client, order.id)).requestId;
+    await client.close();
+
+    const approver = await admin('POST', `/stores/${demo}/roles`, {
+      name: 'Approver only',
+      permissions: ['agents.approve', 'orders.view'],
+    });
+    await admin('POST', `/stores/${demo}/members`, { name: 'Ali', email: 'ali@example.com', roleId: approver.body.id });
+    const ali = platform.as('ali@example.com');
+    const seen = (await ali('GET', `/stores/${demo}/agents/requests`)).body.requests;
+    expect(seen.find((r: { id: string }) => r.id === requestId).mayDecide).toBe(false);
+    expect((await ali('POST', `/stores/${demo}/agents/requests/${requestId}/approve`)).status).toBe(403);
+    expect((await ali('POST', `/stores/${demo}/agents/requests/${requestId}/decline`)).status).toBe(403);
+    // Someone without agents.approve does not see the requests at all.
+    const maya = platform.as('maya@example.com');
+    expect((await maya('GET', `/stores/${demo}/agents/requests`)).status).toBe(403);
+    // Nor may an agent, even an owner's.
+    const owner = agent((await makeKey('Owner bot 2', 'Owner')).key);
+    expect((await owner('POST', `/stores/${demo}/agents/requests/${requestId}/approve`)).body.error.code).toBe(
+      'PEOPLE_ONLY',
+    );
+    expect(await orderStatus(order.id)).toBe('new');
+  });
+
+  it('stays in its store, and with the key that asked', async () => {
+    const client = await connect((await makeKey('Orders bot 5', 'Manager')).key);
+    const order = await nextOrder();
+    const requestId = json(await ask(client, order.id)).requestId;
+    await client.close();
+
+    const nosy = await connect((await makeKey('Nosy bot', 'Manager')).key);
+    const peek = await nosy.callTool({ name: 'get_approval', arguments: { requestId } });
+    expect(peek.isError).toBe(true);
+    expect(textOf(peek)).toContain('REQUEST_NOT_FOUND');
+    await nosy.close();
+
+    expect((await waiting(other)).requests).toEqual([]);
+    expect((await admin('POST', `/stores/${other}/agents/requests/${requestId}/approve`)).body.error.code).toBe(
+      'REQUEST_NOT_FOUND',
+    );
+    expect(await orderStatus(order.id)).toBe('new');
+  });
+});
+
+describe('a key that may act without asking', () => {
+  it('takes what it was allowed at once, and still waits for the rest', async () => {
+    const free = await connect((await makeKey('Trusted bot', 'Manager', demo, { withoutApproval: ['final'] })).key);
+    const order = await nextOrder();
+    const moved = await ask(free, order.id);
+    expect(moved.isError).toBeFalsy();
+    expect(json(moved).status).toBe('confirmed');
+    const tool = (await free.listTools()).tools.find((each) => each.name === 'post_orders_by_id_move')!;
+    expect(tool.description).not.toContain('approval');
+    await free.close();
+    await nextOrder(); // Back to new, for the tests after these.
+
+    const listed = (await admin('GET', `/stores/${demo}/agents`)).body.keys;
+    expect(listed.find((k: { name: string }) => k.name === 'Trusted bot')).toMatchObject({
+      withoutApproval: ['final'],
+      callsPerHour: 600,
+    });
+  });
+
+  it('is made only by someone who may approve', async () => {
+    const maya = platform.as('maya@example.com');
+    const refused = await maya('POST', `/stores/${demo}/agents`, {
+      name: 'Bold reader',
+      roleId: await roleId('Product reader'),
+      days: 7,
+      withoutApproval: ['money'],
+    });
+    expect(refused.status).toBe(403);
+  });
+});
+
+describe('the calls a key may make in an hour', () => {
+  it('are counted per key, and refused past the limit', async () => {
+    const tiny = await makeKey('Tiny bot', 'Viewer', demo, { callsPerHour: 10 });
+    const call = agent(tiny.key);
+    for (let i = 0; i < 10; i++) expect((await call('GET', `/stores/${demo}/products`)).status).toBe(200);
+    const eleventh = await call('GET', `/stores/${demo}/products`);
+    expect(eleventh.status).toBe(429);
+    expect(eleventh.body.error.code).toBe('TOO_MANY_CALLS');
+    // Its MCP address still answers what tools there are; a tool call is refused.
+    const client = await connect(tiny.key);
+    expect((await client.listTools()).tools.length).toBeGreaterThan(0);
+    const refused = await client.callTool({ name: 'get_products', arguments: {} });
+    expect(textOf(refused)).toContain('TOO_MANY_CALLS');
+    await client.close();
+    // Another key has its own count.
+    expect((await agent((await makeKey('Other tiny', 'Viewer')).key)('GET', `/stores/${demo}/products`)).status).toBe(
+      200,
+    );
+    const odd = await admin('POST', `/stores/${demo}/agents`, {
+      name: 'Odd',
+      roleId: await roleId('Viewer'),
+      days: 7,
+      callsPerHour: 1,
+    });
+    expect(odd.body.error.fields).toHaveProperty('callsPerHour');
   });
 });

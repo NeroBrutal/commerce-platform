@@ -630,6 +630,35 @@ main.narrow .page {
   display: flex;
   gap: 0.5rem;
 }
+/* Deciding what an agent asked: bordered buttons line up with the row's edge, and stay at its end when they wrap. */
+.decide {
+  display: flex;
+  gap: 0.25rem;
+  margin-inline-start: auto;
+}
+/* What an agent asked: each value it gave, by name */
+.asked {
+  display: grid;
+  gap: 0.125rem;
+  margin: 0.375rem 0;
+  font-size: 0.75rem;
+}
+.asked div {
+  display: flex;
+  gap: 0.75rem;
+  min-width: 0;
+}
+.asked dt {
+  flex: none;
+  min-width: 4rem;
+  color: var(--ink-soft);
+}
+.asked dd {
+  min-width: 0;
+  margin: 0;
+  font-family: var(--font-mono);
+  overflow-wrap: anywhere;
+}
 .key-field input {
   flex: 1;
   min-width: 0;

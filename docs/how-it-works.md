@@ -34,8 +34,9 @@ they hold themselves. Every store starts with Owner, Manager and Viewer.
 ## Agents
 
 An agent works in a store with a key made under **Agents**, which carries one of the store's roles and an end date. It
-connects to the store's MCP address and can take the actions its role allows, except those that move money, cannot be
-undone, or are for people only. Its changes show in Activity under the key's name. See [agents.md](agents.md).
+connects to the store's MCP address and can take the actions its role allows. Those that move money or cannot be undone
+wait for a person to approve them under **Agents → Waiting**, and those for people only are never offered. Its changes
+show in Activity under the key's name. See [agents.md](agents.md).
 
 ## Websites
 

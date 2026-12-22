@@ -4,7 +4,9 @@ import { Reflector } from '@nestjs/core';
 import { and, eq, gt, isNull, lt, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { Database } from '../db/database.js';
-import { agentKeys, memberships, roles, storeModules, websites } from '../db/schema.js';
+import { needsApproval } from '../agents/actions.js';
+import { countCall } from '../agents/calls.js';
+import { agentKeys, agentRequests, memberships, roles, storeModules, websites } from '../db/schema.js';
 import { forbidden, notFound, signInNeeded, AppError } from '../errors.js';
 import { ENDPOINT, type CommerceRequest, type EndpointOptions } from '../http/endpoint.js';
 import { TokenVerifier } from '../identity/token-verifier.js';
@@ -15,6 +17,8 @@ import { can } from './permissions.js';
 export const hashKey = (key: string) => createHash('sha256').update(key).digest('hex');
 /** An agent key's shape (agents/agent-keys.ts). */
 export const AGENT_KEY = /^ak_[A-Za-z0-9_-]{43}$/;
+/** The one-time token an approved request is run with (agents/agent-requests.ts). */
+export const APPROVAL_TOKEN = /^ap_[A-Za-z0-9_-]{43}$/;
 
 const bearer = (request: CommerceRequest) => /^Bearer (\S+)$/i.exec(request.header('authorization') ?? '')?.[1];
 
@@ -41,10 +45,19 @@ export class AccessGuard implements CanActivate {
       return true;
     }
     const token = bearer(request);
+    if (token?.startsWith('ap_')) {
+      if (typeof access !== 'object' && access !== 'store-member') throw forbidden();
+      const agent = await this.approved(token, request);
+      this.agentMay(endpoint, agent, true);
+      await this.moduleIsOn(context, agent.storeId);
+      request.staff = agent;
+      return true;
+    }
     if (token?.startsWith('ak_') || access === 'agent') {
       if (access === 'signed-in' || access === 'platform-admin')
         throw forbidden('Agent keys work only in their store.');
-      const agent = await this.agent(token, request.params['storeId']);
+      // The MCP address itself is not counted: the actions its tools take are.
+      const agent = await this.agent(token, request.params['storeId'], access !== 'agent');
       if (access !== 'agent') this.agentMay(endpoint, agent);
       await this.moduleIsOn(context, agent.storeId);
       request.staff = agent;
@@ -80,7 +93,7 @@ export class AccessGuard implements CanActivate {
   }
 
   /** An agent with one of the store's keys. A key of another store answers exactly like a wrong one. */
-  private async agent(key: string | undefined, storeId: unknown): Promise<Staff> {
+  private async agent(key: string | undefined, storeId: unknown, counted: boolean): Promise<Staff> {
     const refused = new AppError(
       401,
       'AGENT_KEY_NOT_ACCEPTED',
@@ -92,11 +105,18 @@ export class AccessGuard implements CanActivate {
     const found = await this.db.inStore(id, async (tx) => {
       const now = new Date();
       const [row] = await tx
-        .select({ id: agentKeys.id, name: agentKeys.name, permissions: roles.permissions })
+        .select({
+          id: agentKeys.id,
+          name: agentKeys.name,
+          permissions: roles.permissions,
+          withoutApproval: agentKeys.withoutApproval,
+          callsPerHour: agentKeys.callsPerHour,
+        })
         .from(agentKeys)
         .innerJoin(roles, eq(roles.id, agentKeys.roleId))
         .where(and(eq(agentKeys.keyHash, keyHash), isNull(agentKeys.cancelledAt), gt(agentKeys.expiresAt, now)));
       if (!row) return undefined;
+      if (counted) await countCall(tx, row);
       // Once a minute is enough to show when a key was last used, without a write on every call.
       await tx
         .update(agentKeys)
@@ -118,16 +138,67 @@ export class AccessGuard implements CanActivate {
       isPlatformAdmin: false,
       storeId: id,
       permissions: found.permissions,
+      withoutApproval: found.withoutApproval,
+      callsPerHour: found.callsPerHour,
     };
   }
 
-  /** Reading is free and changing follows the key's role. Money and what cannot be undone wait for a person. */
-  private agentMay(endpoint: EndpointOptions, agent: Staff): void {
+  /**
+   * The run of a request a person approved, sent by the API to itself (agents/agent-requests.ts). The token works
+   * once, for the address and method that were approved, as the agent that asked, while its key still works.
+   */
+  private async approved(token: string, request: CommerceRequest): Promise<Staff> {
+    const refused = new AppError(401, 'APPROVAL_NOT_ACCEPTED', 'This approval has been used or does not exist.');
+    const storeId = request.params['storeId'];
+    if (!APPROVAL_TOKEN.test(token) || !z.uuid().safeParse(storeId).success) throw refused;
+    const id = storeId as string;
+    const found = await this.db.inStore(id, async (tx) => {
+      const [asked] = await tx
+        .update(agentRequests)
+        .set({ tokenHash: null })
+        .where(and(eq(agentRequests.tokenHash, hashKey(token)), eq(agentRequests.status, 'running')))
+        .returning();
+      if (!asked || asked.method !== request.method || `/v1/${asked.path}` !== request.path) return undefined;
+      const [key] = await tx
+        .select({
+          id: agentKeys.id,
+          name: agentKeys.name,
+          permissions: roles.permissions,
+          withoutApproval: agentKeys.withoutApproval,
+        })
+        .from(agentKeys)
+        .innerJoin(roles, eq(roles.id, agentKeys.roleId))
+        .where(and(eq(agentKeys.id, asked.keyId), isNull(agentKeys.cancelledAt), gt(agentKeys.expiresAt, new Date())));
+      return key && { key, approvedBy: asked.decidedBy! };
+    });
+    if (!found) throw refused;
+    return {
+      userId: found.key.id,
+      agentKeyId: found.key.id,
+      name: found.key.name,
+      email: '',
+      isPlatformAdmin: false,
+      storeId: id,
+      permissions: found.key.permissions,
+      withoutApproval: found.key.withoutApproval,
+      approvedBy: found.approvedBy,
+    };
+  }
+
+  /**
+   * Reading is free and changing follows the key's role. Money and what cannot be undone wait for a person's approval,
+   * unless the key may skip it; once approved, the action still needs the role's permission.
+   */
+  private agentMay(endpoint: EndpointOptions, agent: Staff, approved = false): void {
     const { access } = endpoint;
     if (typeof access === 'object' && !can(agent.permissions, access.permission)) throw forbidden();
     if (endpoint.peopleOnly) throw new AppError(403, 'PEOPLE_ONLY', 'Only a person can do this, in the dashboard.');
-    if (endpoint.risk !== 'read' && endpoint.risk !== 'change') {
-      throw new AppError(403, 'NEEDS_APPROVAL', "Needs a person's approval: ask a person to do this in the dashboard.");
+    if (!approved && needsApproval(endpoint.risk, agent.withoutApproval)) {
+      throw new AppError(
+        403,
+        'NEEDS_APPROVAL',
+        "Needs a person's approval: call this tool through the store's MCP address, which asks a person for it.",
+      );
     }
   }
 

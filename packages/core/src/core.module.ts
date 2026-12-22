@@ -5,6 +5,7 @@ import type { NextFunction, Request, Response } from 'express';
 import { AccessGuard } from './access/access.guard.js';
 import { ActionCatalog } from './agents/actions.js';
 import { AgentKeys, AgentKeysController } from './agents/agent-keys.js';
+import { AgentRequests, AgentRequestsController } from './agents/agent-requests.js';
 import { McpController } from './agents/mcp.js';
 import { BrandingController, BrandingService } from './branding/branding.js';
 import { Connectors, ConnectorsController } from './connectors/connectors.js';
@@ -44,6 +45,7 @@ export class PlatformModule implements NestModule {
       SettingsController,
       ConnectorsController,
       AgentKeysController,
+      AgentRequestsController,
       McpController,
       ...parts.modules.all.flatMap((module) => module.controllers ?? []),
     ];
@@ -70,6 +72,7 @@ export class PlatformModule implements NestModule {
         ModuleSettings,
         Connectors,
         AgentKeys,
+        AgentRequests,
         ...parts.modules.all.flatMap((module) => module.providers ?? []),
       ],
       exports: [Database, StoresService, ModuleSettings, Connectors, ActionCatalog],

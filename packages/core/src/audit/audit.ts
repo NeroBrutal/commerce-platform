@@ -11,8 +11,15 @@ interface Entry {
 }
 
 /** Records who changed what, in the same transaction as the change: both happen or neither does. */
-export async function audit(tx: Tx, by: Pick<Staff, 'userId' | 'name' | 'agentKeyId'>, entry: Entry): Promise<void> {
-  await tx.insert(auditLog).values({ ...entry, actorId: by.userId, actorName: by.name, byAgent: !!by.agentKeyId });
+export async function audit(
+  tx: Tx,
+  by: Pick<Staff, 'userId' | 'name' | 'agentKeyId' | 'approvedBy'>,
+  entry: Entry,
+): Promise<void> {
+  const details = by.approvedBy ? { ...entry.details, approvedBy: by.approvedBy } : entry.details;
+  await tx
+    .insert(auditLog)
+    .values({ ...entry, details, actorId: by.userId, actorName: by.name, byAgent: !!by.agentKeyId });
 }
 
 /** The fields that differ, as { field: { from, to } }, for an audit entry's details. */

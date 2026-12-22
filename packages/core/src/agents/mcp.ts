@@ -9,18 +9,31 @@ import {
 } from '@modelcontextprotocol/sdk/types.js';
 import { ApiExcludeEndpoint, ApiTags } from '@nestjs/swagger';
 import type { Response } from 'express';
+import { z } from 'zod';
 import type { Staff } from '../access/callers.js';
 import { Database } from '../db/database.js';
 import { storeModules } from '../db/schema.js';
+import { AppError } from '../errors.js';
 import { CurrentStaff, Endpoint, type CommerceRequest } from '../http/endpoint.js';
-import { actionInput, allowedToAgents, ActionCatalog, type Action } from './actions.js';
+import {
+  actionInput,
+  allowedToAgents,
+  ActionCatalog,
+  fillPath,
+  needsApproval,
+  ownUrl,
+  type Action,
+} from './actions.js';
+import { AgentRequests, WAITING_DAYS } from './agent-requests.js';
+import { countCall } from './calls.js';
 
-/** A path blank an agent fills in: an id or a name, never anything that could reach another address. */
-const BLANK = /^[\w-]{1,200}$/;
+const CHECK = 'get_approval';
 const INSTRUCTIONS =
   "Each tool is one action in one store, with the key's role. Tools that read are free to use; tools that change " +
-  'data change the live store and show in its activity log under this key’s name. Actions that move money or cannot ' +
-  'be undone need a person and are not offered here. Money is in the currency’s smallest unit (1050 is 10.50).';
+  'data change the live store and show in its activity log under this key’s name. Tools that move money or cannot ' +
+  'be undone, unless this key may take them alone, do not run at once: they save a request for a person to approve ' +
+  `and answer with its id. Check it with ${CHECK}; once approved, it has run and its answer is there. ` +
+  'Money is in the currency’s smallest unit (1050 is 10.50).';
 
 /**
  * The store's MCP address. Its tools are the store's actions that the key's role allows, in the apps switched on.
@@ -33,6 +46,7 @@ export class McpController {
   constructor(
     @Inject(ActionCatalog) private readonly actions: ActionCatalog,
     @Inject(Database) private readonly db: Database,
+    @Inject(AgentRequests) private readonly requests: AgentRequests,
   ) {}
 
   @Post()
@@ -46,11 +60,22 @@ export class McpController {
       { name: 'store', version: '1.0.0' },
       { capabilities: { tools: {} }, instructions: INSTRUCTIONS },
     );
-    server.server.setRequestHandler(ListToolsRequestSchema, () => ({ tools: tools.map(asTool) }));
-    server.server.setRequestHandler(CallToolRequestSchema, ({ params }) => {
-      const action = tools.find((each) => each.name === params.name);
-      if (!action) return failed(`There is no tool named ${params.name} for this key.`);
-      return this.take(action, agent, params.arguments ?? {}, request);
+    server.server.setRequestHandler(ListToolsRequestSchema, () => ({
+      tools: [...tools.map((action) => asTool(action, agent)), CHECK_TOOL],
+    }));
+    server.server.setRequestHandler(CallToolRequestSchema, async ({ params }) => {
+      const input = params.arguments ?? {};
+      try {
+        if (params.name === CHECK) return await this.check(agent, input);
+        const action = tools.find((each) => each.name === params.name);
+        if (!action) return failed(`There is no tool named ${params.name} for this key.`);
+        if (needsApproval(action.risk, agent.withoutApproval)) return await this.ask(action, agent, input);
+        return await this.take(action, agent, input, request);
+      } catch (error) {
+        if (error instanceof AppError)
+          return failed(JSON.stringify({ error: { code: error.code, message: error.message } }));
+        throw error;
+      }
     });
     // One request, one server: nothing is kept between calls, so any instance can answer the next one.
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
@@ -84,6 +109,46 @@ export class McpController {
     return this.actions.all.filter((action) => allowedToAgents(action, agent.permissions, appsOn));
   }
 
+  /** Counts a tool call that does not reach the API, so it counts toward the key's hour like the rest. */
+  private count(agent: Staff): Promise<void> {
+    return this.db.inStore(agent.storeId, (tx) =>
+      countCall(tx, { id: agent.agentKeyId!, callsPerHour: agent.callsPerHour! }),
+    );
+  }
+
+  /** Saves the action for a person to approve, after checking the input the same way the action will. */
+  private async ask(action: Action, agent: Staff, input: Record<string, unknown>): Promise<CallToolResult> {
+    await this.count(agent);
+    const filled = fillPath(action, agent.storeId, input);
+    if ('bad' in filled) return failed(`Give ${filled.bad} as an id.`);
+    const query = action.query?.safeParse(input['query'] ?? {});
+    if (query && !query.success) return failed(`The query is not right: ${z.prettifyError(query.error)}`);
+    const body = action.body?.safeParse(input['body'] ?? {});
+    if (body && !body.success) return failed(`The body is not right: ${z.prettifyError(body.error)}`);
+    const saved = await this.requests.ask(agent, action, {
+      ...filled,
+      query: action.query ? input['query'] : undefined,
+      body: input['body'],
+    });
+    const answer = {
+      state: 'waiting',
+      requestId: saved.id,
+      message:
+        `Nothing has been done yet: this ${action.risk === 'money' ? 'moves money' : 'cannot be undone'}, so a person ` +
+        `must approve it in the dashboard. Check it with ${CHECK} and this requestId. If nobody answers in ` +
+        `${WAITING_DAYS} days it ends.`,
+    };
+    return { content: [{ type: 'text', text: JSON.stringify(answer) }] };
+  }
+
+  private async check(agent: Staff, input: Record<string, unknown>): Promise<CallToolResult> {
+    await this.count(agent);
+    const id = z.uuid().safeParse(input['requestId']);
+    if (!id.success) return failed('Give requestId as the id a tool answered with.');
+    const found = await this.requests.forAgent(agent, id.data);
+    return { content: [{ type: 'text', text: JSON.stringify(found) }] };
+  }
+
   /** Sends the action to the API, as the agent, and gives the agent its answer. */
   private async take(
     action: Action,
@@ -91,22 +156,9 @@ export class McpController {
     input: Record<string, unknown>,
     request: CommerceRequest,
   ): Promise<CallToolResult> {
-    let path = action.path.replace(':storeId', agent.storeId);
-    for (const param of action.params) {
-      const value = input[param];
-      if (typeof value !== 'string' || !BLANK.test(value)) return failed(`Give ${param} as an id.`);
-      path = path.replace(`:${param}`, value);
-    }
-    const url = new URL(`http://127.0.0.1:${request.socket.localPort}/v1/${path}`);
-    const query = input['query'];
-    if (action.query && query && typeof query === 'object') {
-      for (const [name, value] of Object.entries(query)) {
-        for (const each of Array.isArray(value) ? value : [value]) {
-          if (each === undefined || each === null) continue;
-          url.searchParams.append(name, typeof each === 'object' ? JSON.stringify(each) : String(each));
-        }
-      }
-    }
+    const filled = fillPath(action, agent.storeId, input);
+    if ('bad' in filled) return failed(`Give ${filled.bad} as an id.`);
+    const url = ownUrl(request.socket.localPort, filled.path, action.query ? input['query'] : undefined);
     const body = action.body ? JSON.stringify(input['body'] ?? {}) : undefined;
     let answer: globalThis.Response;
     try {
@@ -130,11 +182,30 @@ export class McpController {
   }
 }
 
-function asTool(action: Action): Tool {
+const CHECK_TOOL: Tool = {
+  name: CHECK,
+  title: 'A request waiting for a person',
+  description:
+    'Where a request for a person’s approval is: waiting, running, done, failed, declined, or ended (nobody answered ' +
+    'in time, or the key was stopped). Once done or failed, the action’s answer is in answer.',
+  inputSchema: {
+    type: 'object',
+    properties: { requestId: { type: 'string', format: 'uuid' } },
+    required: ['requestId'],
+    additionalProperties: false,
+  },
+  annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
+};
+
+function asTool(action: Action, agent: Staff): Tool {
+  const waits = needsApproval(action.risk, agent.withoutApproval)
+    ? ` ${action.risk === 'money' ? 'Moves money' : 'Cannot be undone'}: it waits for a person's approval, and the ` +
+      `answer is a requestId to check with ${CHECK}.`
+    : '';
   return {
     name: action.name,
     title: action.summary,
-    description: `${action.summary}.${action.permission ? ` Needs the permission ${action.permission}.` : ''}`,
+    description: `${action.summary}.${action.permission ? ` Needs the permission ${action.permission}.` : ''}${waits}`,
     inputSchema: actionInput(action) as Tool['inputSchema'],
     annotations: {
       readOnlyHint: action.risk === 'read',

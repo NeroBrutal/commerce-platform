@@ -5,6 +5,7 @@ export * from './access/callers.js';
 export * from './access/permissions.js';
 export * from './agents/actions.js';
 export * from './agents/agent-keys.js';
+export * from './agents/agent-requests.js';
 export * from './audit/audit.js';
 export * from './branding/branding.js';
 export * from './config.js';

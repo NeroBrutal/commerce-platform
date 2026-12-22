@@ -5,7 +5,7 @@ import { and, asc, desc, eq, gt, isNull } from 'drizzle-orm';
 import { z } from 'zod';
 import { hashKey } from '../access/access.guard.js';
 import type { Staff } from '../access/callers.js';
-import { canGive } from '../access/permissions.js';
+import { can, canGive } from '../access/permissions.js';
 import { audit } from '../audit/audit.js';
 import { Database } from '../db/database.js';
 import { agentKeys, roles } from '../db/schema.js';
@@ -18,10 +18,16 @@ export const makeAgentKey = () => `ak_${randomBytes(32).toString('base64url')}`;
 /** How long a key may work. There is no key without an end. */
 export const KEY_DAYS = [7, 30, 90, 365] as const;
 
+/** The risks a key can be allowed to take without a person's approval. */
+export const SKIPPABLE = ['money', 'final'] as const;
+
 const newKey = z.object({
   name: z.string().trim().min(1).max(60),
   roleId: z.uuid(),
   days: z.literal(KEY_DAYS),
+  /** Off unless chosen: what the agent may do without asking, on top of what its role allows. */
+  withoutApproval: z.array(z.enum(SKIPPABLE)).max(2).default([]),
+  callsPerHour: z.number().int().min(10).max(10_000).default(600),
 });
 const keyView = z.object({
   id: z.string(),
@@ -33,6 +39,8 @@ const keyView = z.object({
   expiresAt: z.date(),
   cancelledAt: z.date().nullable(),
   lastUsedAt: z.date().nullable(),
+  withoutApproval: z.array(z.string()),
+  callsPerHour: z.number(),
   createdAt: z.date(),
 });
 
@@ -76,6 +84,10 @@ export class AgentKeys {
       if (!canGive(by.permissions, role.permissions)) {
         throw forbidden('This role can do more than you can, so you cannot give it to an agent.');
       }
+      // Letting an agent skip a person's approval is for someone who may give that approval.
+      if (input.withoutApproval.length > 0 && !can(by.permissions, 'agents.approve')) {
+        throw forbidden('Only someone who may approve what agents ask can let a key do it without asking.');
+      }
       const [taken] = await tx
         .select({ id: agentKeys.id })
         .from(agentKeys)
@@ -90,13 +102,20 @@ export class AgentKeys {
           keyHash: hashKey(key),
           madeBy: by.name,
           expiresAt: new Date(Date.now() + input.days * 86_400_000),
+          withoutApproval: [...new Set(input.withoutApproval)],
+          callsPerHour: input.callsPerHour,
         })
         .returning();
       await audit(tx, by, {
         storeId: by.storeId,
         action: 'agent_key.made',
         subject: input.name,
-        details: { role: role.name, days: input.days },
+        details: {
+          role: role.name,
+          days: input.days,
+          withoutApproval: input.withoutApproval,
+          callsPerHour: input.callsPerHour,
+        },
       });
       return {
         key,
