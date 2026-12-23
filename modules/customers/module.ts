@@ -1,6 +1,6 @@
 import { defineModule } from '@commerce/core';
 import { CustomersController, CustomersService, demoCustomers } from './server/customers.js';
-import { figures } from './server/figures.js';
+import { figures, filters } from './server/figures.js';
 
 export default defineModule({
   id: 'customers',
@@ -12,5 +12,6 @@ export default defineModule({
   controllers: [CustomersController],
   providers: [CustomersService],
   figures,
+  filters,
   demo: demoCustomers,
 });

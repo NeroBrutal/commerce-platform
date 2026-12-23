@@ -41,6 +41,8 @@ export interface ChartBase {
   retry?: () => void;
   /** What to say when there is nothing to draw. */
   empty?: { title: string; note?: string };
+  /** Opens as its table, such as a dashboard part set to show one. The switch still turns it into the chart. */
+  startAsTable?: boolean;
 }
 
 /** The dashboard's language, and how to write a value of this chart in it. */
@@ -90,7 +92,7 @@ export function ChartFrame({
   children: (width: number) => ReactNode;
 }) {
   const { say } = useDashboard();
-  const [asTable, setAsTable] = useState(false);
+  const [asTable, setAsTable] = useState(base.startAsTable ?? false);
   const [ref, width] = useWidth<HTMLDivElement>();
   const titleId = useId();
   // The space keeps the chart's height while it loads, is empty or fails, so nothing below moves. Set through the DOM:

@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { dateIn, offsetAt, shift, spanOf, startOf } from '../../packages/core/src/figures/periods.js';
+import {
+  dateIn,
+  offsetAt,
+  parseDay,
+  PeriodError,
+  shift,
+  spanOf,
+  startOf,
+} from '../../packages/core/src/figures/periods.js';
 import { isTimeZone, zoneOf } from '../../packages/core/src/stores/time-zones.js';
 
 describe("a store's time zone", () => {
@@ -51,8 +59,8 @@ describe('periods', () => {
     expect(span.now.to).toEqual(now);
     expect(span.earlierDates[0]).toBe('2026-10-25');
     expect(span.earlierDates.at(-1)).toBe('2026-11-23');
-    expect(span.earlier.to.getTime() - span.earlier.from.getTime()).toBe(now.getTime() - span.now.from.getTime());
-    expect(span.earlier.to.getTime()).toBeLessThanOrEqual(span.now.from.getTime());
+    expect(span.earlier!.to.getTime() - span.earlier!.from.getTime()).toBe(now.getTime() - span.now.from.getTime());
+    expect(span.earlier!.to.getTime()).toBeLessThanOrEqual(span.now.from.getTime());
   });
   it('compares this month so far with the same days of last month', () => {
     const span = spanOf('month', 'Asia/Dubai', now);
@@ -64,7 +72,8 @@ describe('periods', () => {
   it('never lets a short last month run into this one', () => {
     const span = spanOf('month', 'UTC', new Date('2026-03-31T12:00:00Z'));
     expect(span.earlierDates).toHaveLength(28);
-    expect(span.earlier.to.toISOString()).toBe('2026-03-01T00:00:00.000Z');
+    // As far into its last day as today is into the 31st.
+    expect(span.earlier!.to.toISOString()).toBe('2026-02-28T12:00:00.000Z');
   });
   it('counts the last 12 months by month', () => {
     const span = spanOf('12m', 'Asia/Dubai', now);
@@ -72,5 +81,44 @@ describe('periods', () => {
     expect(span.dates[0]).toBe('2026-01');
     expect(span.dates.at(-1)).toBe('2026-12');
     expect(span.earlierDates[0]).toBe('2025-01');
+  });
+  it('sets the whole of last month beside the whole month before it', () => {
+    const span = spanOf('last-month', 'Asia/Dubai', now);
+    expect([span.dates[0], span.dates.at(-1)]).toEqual(['2026-11-01', '2026-11-30']);
+    expect(span.now.to.toISOString()).toBe('2026-11-30T20:00:00.000Z');
+    expect([span.earlierDates[0], span.earlierDates.at(-1)]).toEqual(['2026-10-01', '2026-10-31']);
+    expect(span.earlier!.to.toISOString()).toBe('2026-10-31T20:00:00.000Z');
+  });
+  it('counts this year by month, beside the same days of last year', () => {
+    const span = spanOf('year', 'Asia/Dubai', now);
+    expect(span.step).toBe('month');
+    expect(span.dates).toHaveLength(12);
+    expect(span.earlier!.from.toISOString()).toBe('2024-12-31T20:00:00.000Z');
+    expect(span.earlier!.to.toISOString()).toBe('2025-12-23T10:30:00.000Z');
+  });
+  it('takes the days a person chose, both included, by month once longer than three months', () => {
+    const span = spanOf({ period: 'custom', from: '2026-11-10', to: '2026-11-19' }, 'UTC', now);
+    expect(span.dates).toHaveLength(10);
+    expect(span.now.to.toISOString()).toBe('2026-11-20T00:00:00.000Z');
+    expect([span.earlierDates[0], span.earlierDates.at(-1)]).toEqual(['2026-10-31', '2026-11-09']);
+    const long = spanOf({ period: 'custom', from: '2026-01-15', to: '2026-06-30' }, 'UTC', now);
+    expect(long.step).toBe('month');
+    expect(long.dates).toEqual(['2026-01', '2026-02', '2026-03', '2026-04', '2026-05', '2026-06']);
+  });
+  it('refuses days that are not a period', () => {
+    expect(parseDay('2026-02-29')).toBeUndefined();
+    expect(parseDay('2028-02-29')).toEqual({ year: 2028, month: 2, day: 29 });
+    const custom = (from?: string, to?: string) => () => spanOf({ period: 'custom', from, to }, 'UTC', now);
+    expect(custom('2026-12-01')).toThrow(PeriodError);
+    expect(custom('2026-12-05', '2026-12-01')).toThrow(PeriodError);
+    expect(custom('2015-01-01', '2026-12-01')).toThrow(PeriodError);
+    expect(custom('2027-01-01', '2027-01-02')).toThrow(PeriodError);
+  });
+  it('compares with the same dates last year, 29 February with the 28th, or with nothing', () => {
+    const leap = spanOf({ period: 'custom', from: '2024-02-29', to: '2024-02-29', compare: 'last-year' }, 'UTC', now);
+    expect(leap.earlierDates).toEqual(['2023-02-28']);
+    const alone = spanOf({ period: '7d', compare: 'none' }, 'UTC', now);
+    expect(alone.earlier).toBeNull();
+    expect(alone.earlierDates).toEqual([]);
   });
 });

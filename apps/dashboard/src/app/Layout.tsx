@@ -15,6 +15,7 @@ import {
   ChartColumn,
   Check,
   ChevronsUpDown,
+  LayoutDashboard,
   History,
   House,
   Images,
@@ -37,6 +38,7 @@ import { Agents } from './screens/Agents.js';
 import { AllowApp } from './screens/AllowApp.js';
 import { Apps } from './screens/Apps.js';
 import { ChartPreview } from './screens/ChartPreview.js';
+import { Dashboards } from './screens/Dashboards.js';
 import { Home } from './screens/Home.js';
 import { Media } from './screens/Media.js';
 import { NewStoreForm } from './screens/NewStore.js';
@@ -52,6 +54,7 @@ const text = {
   unfold: { en: 'Open the menu', ar: 'فتح القائمة' },
   where: { en: 'You are here', ar: 'أنت هنا' },
   home: { en: 'Home', ar: 'الرئيسية' },
+  dashboards: { en: 'Dashboards', ar: 'لوحات المعلومات' },
   store: { en: 'Store', ar: 'المتجر' },
   team: { en: 'Team', ar: 'الفريق' },
   agents: { en: 'Agents', ar: 'الوكلاء' },
@@ -119,6 +122,8 @@ const isUnder = (path: string, screen: string) => path === screen || path.starts
  * page itself says when they may not allow it.
  */
 const hidden: (Item & { area: Text })[] = [
+  // In the menu under Home, beside it rather than in an area: open to everyone in the store.
+  { path: '/dashboards', label: text.dashboards, icon: LayoutDashboard, component: Dashboards, area: text.dashboards },
   { path: '/agents/allow', label: text.allowApp, icon: Bot, component: AllowApp, area: text.agents },
   // Every chart in every state, for checking how they look. Left out of any build.
   ...(import.meta.env.DEV
@@ -186,7 +191,10 @@ export function Layout(preferences: Preferences) {
           </button>
         </div>
         <nav aria-label={say(text.menu)}>
-          <ul>{link({ path: '/', label: text.home, icon: House }, path === '/')}</ul>
+          <ul>
+            {link({ path: '/', label: text.home, icon: House }, path === '/')}
+            {link(hidden[0]!, isUnder(path, '/dashboards'))}
+          </ul>
           {groups.map((group) => (
             <section key={group.label.en}>
               <h2>{say(group.label)}</h2>

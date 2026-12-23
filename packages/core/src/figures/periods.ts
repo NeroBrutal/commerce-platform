@@ -3,28 +3,55 @@
  * earlier period they are compared with, and the day or month each point of a chart stands for.
  */
 
-/** The periods a person can choose. */
-export const PERIODS = ['7d', '30d', '90d', 'month', '12m'] as const;
+/**
+ * The periods a person can choose. `month` and `year` are this month and this year so far, `last-month` the whole of
+ * last month, `12m` the last twelve months by month, and `custom` the days from `from` to `to`.
+ */
+export const PERIODS = ['7d', '30d', '90d', 'month', 'last-month', 'year', '12m', 'custom'] as const;
 export type Period = (typeof PERIODS)[number];
+
+/** What a period is set beside: the one just before it, the same dates a year before, or nothing. */
+export const COMPARES = ['earlier', 'last-year', 'none'] as const;
+export type Compare = (typeof COMPARES)[number];
+
+/** A period as a person chose it. `from` and `to` (such as "2026-11-01", both days included) only for `custom`. */
+export interface Choice {
+  period: Period;
+  from?: string;
+  to?: string;
+  compare?: Compare;
+}
+
+/** The longest custom period, in days: five years. */
+export const LONGEST = 5 * 366;
 
 /** How long each point of a chart is. */
 export type Step = 'day' | 'month';
 
-/** One stretch of time, the store's time zone, and how long a point is. What a module's figure is worked out over. */
+/**
+ * One stretch of time, the store's time zone, how long a point is, and the filters chosen (a filter's id and the
+ * values any of which a row must have). What a module's figure is worked out over.
+ */
 export interface Window {
   from: Date;
   to: Date;
   zone: string;
   step: Step;
+  filters: Filters;
 }
 
-/** A period worked out: now and the earlier period, each with the date of every point, such as "2026-12-01". */
+/** Filters by id, such as `{ 'customers.country': ['AE', 'SA'] }`. */
+export type Filters = Readonly<Record<string, readonly string[]>>;
+
+/** A period worked out: now and what it is set beside, each with the date of every point, such as "2026-12-01". */
 export interface Span {
   period: Period;
+  compare: Compare;
   zone: string;
   step: Step;
   now: Window;
-  earlier: Window;
+  /** Null when it is set beside nothing. */
+  earlier: Window | null;
   dates: string[];
   earlierDates: string[];
 }
@@ -87,48 +114,102 @@ const pad = (value: number) => String(value).padStart(2, '0');
 export const label = (day: Day, step: Step) =>
   step === 'month' ? `${day.year}-${pad(day.month)}` : `${day.year}-${pad(day.month)}-${pad(day.day)}`;
 
-/**
- * Works out a period at a moment. Now runs from the start of its first day to this moment; the earlier period starts
- * as far back as the period is long and lasts just as long, so a part of today is compared with the same part of a
- * day then.
- */
-export function spanOf(period: Period, zone: string, at = new Date()): Span {
-  const today = dateIn(at, zone);
-  let first: Day;
-  let earlierFirst: Day;
-  let count: number;
-  let earlierCount: number;
-  let step: Step = 'day';
-  if (period === 'month') {
-    first = { ...today, day: 1 };
-    earlierFirst = shift(first, { months: -1 });
-    count = today.day;
-    earlierCount = Math.min(today.day, daysIn(earlierFirst.year, earlierFirst.month));
-  } else if (period === '12m') {
-    step = 'month';
-    first = shift({ ...today, day: 1 }, { months: -11 });
-    earlierFirst = shift(first, { months: -12 });
-    count = earlierCount = 12;
-  } else {
-    count = earlierCount = Number(period.slice(0, -1));
-    first = shift(today, { days: -(count - 1) });
-    earlierFirst = shift(first, { days: -count });
+/** A day written as "2026-12-01", or undefined when it is not a real day. */
+export function parseDay(text: string): Day | undefined {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
+  if (!match) return undefined;
+  const day = { year: Number(match[1]), month: Number(match[2]), day: Number(match[3]) };
+  if (day.month < 1 || day.month > 12 || day.day < 1 || day.day > daysIn(day.year, day.month)) return undefined;
+  return day;
+}
+
+const order = (day: Day) => Date.UTC(day.year, day.month - 1, day.day);
+const daysBetween = (first: Day, last: Day) => Math.round((order(last) - order(first)) / DAY) + 1;
+const isLastDay = (day: Day) => day.day === daysIn(day.year, day.month);
+const monthsBetween = (first: Day, last: Day) => (last.year - first.year) * 12 + (last.month - first.month) + 1;
+
+/** Thrown for a custom period that is not one; the endpoint turns it into a clear answer. */
+export class PeriodError extends Error {}
+
+/** The first and last day of a period chosen on a day, and whether it goes by month. */
+function daysOf(choice: Choice, today: Day): { first: Day; last: Day; months?: number } {
+  switch (choice.period) {
+    case 'month':
+      return { first: { ...today, day: 1 }, last: today, months: 1 };
+    case 'last-month': {
+      const first = shift({ ...today, day: 1 }, { months: -1 });
+      return { first, last: { ...first, day: daysIn(first.year, first.month) }, months: 1 };
+    }
+    case 'year':
+      return { first: { year: today.year, month: 1, day: 1 }, last: today, months: 12 };
+    case '12m':
+      return { first: shift({ ...today, day: 1 }, { months: -11 }), last: today, months: 12 };
+    case 'custom': {
+      const first = choice.from ? parseDay(choice.from) : undefined;
+      const last = choice.to ? parseDay(choice.to) : undefined;
+      if (!first || !last) throw new PeriodError('Give the first and last day, such as 2026-11-01');
+      if (order(first) > order(last)) throw new PeriodError('The first day comes after the last');
+      if (order(first) > order(today)) throw new PeriodError('The first day has not come yet');
+      if (daysBetween(first, last) > LONGEST) throw new PeriodError('Choose at most five years');
+      return { first, last };
+    }
+    default: {
+      const count = Number(choice.period.slice(0, -1));
+      return { first: shift(today, { days: -(count - 1) }), last: today };
+    }
   }
+}
+
+/**
+ * Works out a period at a moment. Now runs from the start of its first day to the end of its last day, or to this
+ * moment while it is not over. It is set beside the period just before it (the month before for a month, the year
+ * before for a year) or the same dates a year before, as far into its last day as now is into its own, so a part of
+ * today is compared with the same part of a day then.
+ */
+export function spanOf(choice: Choice | Period, zone: string, at = new Date(), filters: Filters = {}): Span {
+  const chosen = typeof choice === 'string' ? { period: choice } : choice;
+  const compare = chosen.compare ?? 'earlier';
+  const { first, last, months } = daysOf(chosen, dateIn(at, zone));
+  const step: Step =
+    chosen.period === '12m' || chosen.period === 'year' || daysBetween(first, last) > 92 ? 'month' : 'day';
+
+  let earlierFirst: Day;
+  let earlierLast: Day;
+  const back = compare === 'last-year' ? 12 : months;
+  if (back) {
+    earlierFirst = shift(first, { months: -back });
+    earlierLast = shift(last, { months: -back });
+    // A period that runs to the end of a month is set beside the whole of the other month.
+    if (isLastDay(last)) earlierLast = { ...earlierLast, day: daysIn(earlierLast.year, earlierLast.month) };
+  } else {
+    const length = daysBetween(first, last);
+    earlierFirst = shift(first, { days: -length });
+    earlierLast = shift(first, { days: -1 });
+  }
+
   const from = startOf(first, zone);
-  const earlierFrom = startOf(earlierFirst, zone);
-  const elapsed = at.getTime() - from.getTime();
-  const earlierTo = new Date(Math.min(earlierFrom.getTime() + elapsed, from.getTime()));
-  const points = (start: Day, length: number) =>
-    Array.from({ length }, (_, index) =>
-      label(step === 'month' ? shift(start, { months: index }) : shift(start, { days: index }), step),
-    );
+  const end = startOf(shift(last, { days: 1 }), zone);
+  const to = at < end ? at : end;
+  const into = to.getTime() - startOf(last, zone).getTime();
+  const earlierEnd = startOf(shift(earlierLast, { days: 1 }), zone);
+  const earlierTo =
+    to === end ? earlierEnd : new Date(Math.min(startOf(earlierLast, zone).getTime() + into, earlierEnd.getTime()));
+
+  const points = (start: Day, end: Day) =>
+    step === 'month'
+      ? Array.from({ length: monthsBetween(start, end) }, (_, index) =>
+          label(shift({ ...start, day: 1 }, { months: index }), step),
+        )
+      : Array.from({ length: daysBetween(start, end) }, (_, index) => label(shift(start, { days: index }), step));
+  const none = compare === 'none';
   return {
-    period,
+    period: chosen.period,
+    compare,
     zone,
     step,
-    now: { from, to: at, zone, step },
-    earlier: { from: earlierFrom, to: earlierTo, zone, step },
-    dates: points(first, count),
-    earlierDates: points(earlierFirst, earlierCount),
+    now: { from, to, zone, step, filters },
+    earlier: none ? null : { from: startOf(earlierFirst, zone), to: earlierTo, zone, step, filters },
+    dates: points(first, last),
+    earlierDates: none ? [] : points(earlierFirst, earlierLast),
   };
 }

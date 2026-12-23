@@ -3,7 +3,7 @@ import type { Permission } from '../access/permissions.js';
 import type { Connector } from '../connectors/contracts.js';
 import type { Database, StoreTx } from '../db/database.js';
 import type { EventType, Subscription } from '../events/events.js';
-import type { BreakdownDefinition, FigureDefinition } from '../figures/figures.js';
+import type { BreakdownDefinition, FigureDefinition, FilterDefinition } from '../figures/figures.js';
 import type { SecretBox } from '../secrets.js';
 import type { SettingField } from '../settings/fields.js';
 
@@ -70,6 +70,8 @@ export interface ModuleDefinition {
    */
   figures?: FigureDefinition[];
   breakdowns?: BreakdownDefinition[];
+  /** What figures can be narrowed by, such as the customer's country. Any module's figures may accept them. */
+  filters?: FilterDefinition[];
   /** Work the worker does again and again, across every store, such as running what is due. */
   tasks?: Task[];
   /** Fills the demo store, after the modules it requires have filled theirs. `get` gives a running service. */

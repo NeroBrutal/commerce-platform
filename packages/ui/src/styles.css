@@ -929,6 +929,164 @@ a.figure:hover {
   margin-top: 0;
 }
 
+/* A dashboard's range: period, dates, comparison and filters, in one row that wraps */
+.range-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.75rem 1rem;
+}
+.range-row .field {
+  width: 11rem;
+}
+.range-row .field input[type='date'] {
+  width: 100%;
+}
+.figures-note {
+  padding: 0 1rem 0.75rem;
+  color: var(--ink-soft);
+  font-size: 0.75rem;
+}
+
+/* A dashboard: parts a third, half or the whole width; on narrower screens they grow */
+.board {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 1rem;
+  align-items: start;
+}
+.board-part {
+  grid-column: span 6;
+  min-width: 0;
+}
+.board-part > .panel {
+  margin-top: 0;
+}
+.board-half {
+  grid-column: span 3;
+}
+.board-third {
+  grid-column: span 2;
+}
+.board-waiting {
+  height: 20rem;
+}
+.board[data-editing] .board-part[draggable] {
+  border-radius: var(--radius);
+  outline: 1px dashed var(--input-line);
+  outline-offset: 0.25rem;
+}
+.board-part[data-dragging] {
+  opacity: 0.5;
+}
+.part-edit {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-height: 2.5rem;
+  margin-bottom: 0.5rem;
+}
+.part-edit strong {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 550;
+}
+.part-edit .select {
+  width: 8.5rem;
+  flex: none;
+}
+.part-edit select {
+  width: 100%;
+  min-height: 2rem;
+  padding: 0.25rem 2rem 0.25rem 0.625rem;
+  border: 1px solid var(--input-line);
+  border-radius: var(--radius-small);
+  background: var(--surface);
+}
+.part-edit .button {
+  flex: none;
+  padding-inline: 0.5rem;
+}
+.part-grip {
+  display: grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 2rem;
+  flex: none;
+  color: var(--icon);
+  cursor: grab;
+}
+.board-add {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 5rem;
+  border: 1px dashed var(--input-line);
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--ink-soft);
+  font-weight: 550;
+}
+.board-add:hover {
+  border-color: var(--ink-soft);
+  color: var(--ink);
+}
+.switch-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.switch-row p,
+.form-note,
+.check small {
+  color: var(--ink-soft);
+}
+.check small {
+  display: block;
+}
+.picks {
+  display: grid;
+  gap: 0.25rem;
+}
+.picks > p {
+  color: var(--ink-soft);
+}
+.check:has(small) {
+  align-items: flex-start;
+  padding-block: 0.25rem;
+}
+.check:has(small) input {
+  margin-top: 0.1875rem;
+}
+.blank-title {
+  width: 12rem;
+  height: 1.5rem;
+}
+@media (max-width: 79.99rem) {
+  .board-third {
+    grid-column: span 3;
+  }
+}
+@media (max-width: 63.99rem) {
+  .board-half,
+  .board-third {
+    grid-column: span 6;
+  }
+}
+@media (max-width: 47.99rem) {
+  .range-row .field {
+    width: calc(50% - 0.5rem);
+  }
+  .part-edit .select {
+    width: 7rem;
+  }
+}
+
 /* Charts: thin marks, quiet grid, text in the text colours, never the series colour */
 .chart .panel-head {
   align-items: flex-start;

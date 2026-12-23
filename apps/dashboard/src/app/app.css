@@ -55,6 +55,8 @@ main.narrow .page {
   background: var(--ground);
 }
 .crumbs nav {
+  /* The whole bar's width, so the page's own name is cut only when the bar is really full. */
+  flex: 1;
   min-width: 0;
 }
 .crumbs ol {

@@ -15,6 +15,7 @@ import {
   uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
+import type { DashboardPart, DashboardView } from '../figures/dashboards.js';
 import type { SettingValue } from '../settings/fields.js';
 
 /** A text per language, such as { en: 'Candle', ar: 'شمعة' }. */
@@ -491,4 +492,27 @@ export const mediaUses = pgTable(
     // A store's use of a store's own file. Deleting a file that is used is refused here too.
     foreignKey({ columns: [t.storeId, t.mediaId], foreignColumns: [media.storeId, media.id] }),
   ],
+);
+
+/**
+ * Dashboards a store's people arrange themselves from the modules' figures. Shared ones are the whole store's; the
+ * others only their owner sees.
+ */
+export const dashboards = pgTable(
+  'dashboards',
+  {
+    id: id(),
+    storeId: storeId(),
+    name: text().notNull(),
+    shared: boolean().notNull(),
+    /** Who made it, a person or an agent key; for one that is not shared, the only one who sees it. */
+    ownerId: uuid().notNull(),
+    /** What is on it, in order: see `dashboardPart` in figures/dashboards.ts. */
+    parts: jsonb().$type<DashboardPart[]>().notNull(),
+    /** The period, comparison and filters it opens with. */
+    view: jsonb().$type<DashboardView>().notNull(),
+    createdAt: createdAt(),
+    updatedAt: createdAt(),
+  },
+  (t) => [index().on(t.storeId, t.shared, t.ownerId)],
 );

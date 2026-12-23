@@ -37,6 +37,10 @@ export const CORE_PERMISSIONS: Permission[] = [
     label: { en: 'Upload, rename and delete pictures and files', ar: 'رفع الصور والملفات وإعادة تسميتها وحذفها' },
   },
   {
+    id: 'dashboards.edit',
+    label: { en: 'Make and change the dashboards everyone sees', ar: 'إنشاء لوحات المتجر المشتركة وتعديلها' },
+  },
+  {
     id: 'connectors.edit',
     label: { en: 'Set up payment, delivery and message services', ar: 'إعداد خدمات الدفع والتوصيل والرسائل' },
   },

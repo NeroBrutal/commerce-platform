@@ -212,8 +212,14 @@ describe("the store's MCP address", () => {
     const viewer = await connect((await makeKey('Reader bot', 'Viewer')).key);
     const tools = (await viewer.listTools()).tools;
     // An app's settings are open to anyone in the store; the app's own permission is checked when they are saved.
+    // Anyone may keep dashboards of their own; sharing one needs dashboards.edit, checked when it is saved.
     const changing = tools.filter((tool) => !tool.annotations?.readOnlyHint).map((tool) => tool.name);
-    expect(changing).toEqual(['put_apps_by_id_settings']);
+    expect(changing).toEqual([
+      'delete_dashboards_by_id',
+      'patch_dashboards_by_id',
+      'post_dashboards',
+      'put_apps_by_id_settings',
+    ]);
     const refused = await viewer.callTool({ name: 'put_apps_by_id_settings', arguments: { id: 'sales', body: {} } });
     expect(refused.isError).toBe(true);
     expect(textOf(refused)).toContain('FORBIDDEN');

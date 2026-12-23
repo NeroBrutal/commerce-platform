@@ -21,6 +21,7 @@ export * from './db/prepare.js';
 export * from './db/schema.js';
 export * from './errors.js';
 export * from './events/events.js';
+export * from './figures/dashboards.js';
 export * from './figures/figures.js';
 export * from './figures/figures.service.js';
 export * from './figures/periods.js';

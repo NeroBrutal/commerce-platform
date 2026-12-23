@@ -5,7 +5,7 @@ import { pathToFileURL } from 'node:url';
 import { CORE_PERMISSIONS, PermissionCatalog } from '../access/permissions.js';
 import { BUCKET_TEMPLATE, CONNECTOR_KINDS, type Connector, type ConnectorKind } from '../connectors/contracts.js';
 import { checkFields } from '../settings/fields.js';
-import type { BreakdownDefinition, FigureDefinition } from '../figures/figures.js';
+import type { BreakdownDefinition, FigureDefinition, FilterDefinition } from '../figures/figures.js';
 import type { ModuleDefinition } from './module.js';
 
 /** The installed modules, each after the ones it requires. */
@@ -19,6 +19,7 @@ export class ModuleCatalog {
   /** Every module's figures and breakdowns, by their full id (`sales.sales`), in the order the modules declare them. */
   readonly figures = new Map<string, { figure: FigureDefinition; module: ModuleDefinition }>();
   readonly breakdowns = new Map<string, { breakdown: BreakdownDefinition; module: ModuleDefinition }>();
+  readonly filters = new Map<string, { filter: FilterDefinition; module: ModuleDefinition }>();
 
   constructor(modules: readonly ModuleDefinition[]) {
     this.byId = new Map(modules.map((module) => [module.id, module]));
@@ -37,6 +38,19 @@ export class ModuleCatalog {
         this.figures.set(this.figureId('Figure', figure.id, module), { figure, module });
       for (const breakdown of module.breakdowns ?? [])
         this.breakdowns.set(this.figureId('Breakdown', breakdown.id, module), { breakdown, module });
+      for (const filter of module.filters ?? []) {
+        const full = `${module.id}.${filter.id}`;
+        if (!/^[a-z][a-z0-9-]{0,39}$/.test(filter.id))
+          throw new Error(`Filter "${full}": use lower-case letters and dashes`);
+        if (this.filters.has(full)) throw new Error(`Filter "${full}" is declared twice`);
+        this.filters.set(full, { filter, module });
+      }
+    }
+    // A figure may take another module's filter, but only one that is there.
+    for (const [id, each] of [...this.figures, ...this.breakdowns]) {
+      const taken = 'figure' in each ? each.figure.filters : each.breakdown.filters;
+      const missing = (taken ?? []).find((filter) => !this.filters.has(filter));
+      if (missing) throw new Error(`"${id}" takes the filter "${missing}", which no installed module declares`);
     }
   }
 

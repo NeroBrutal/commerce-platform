@@ -172,6 +172,80 @@ describe('figures', () => {
   });
 });
 
+describe('filters and periods', () => {
+  it('lists what can go on a dashboard, with the choices of each filter', async () => {
+    const { body } = await admin('GET', `/stores/${store}/figures/catalog`);
+    expect(body.figures.map((each: { id: string }) => each.id)).toContain('sales.sales');
+    expect(body.figures.find((each: { id: string }) => each.id === 'sales.waiting')).toMatchObject({ chart: false });
+    const country = body.filters.find((each: { id: string }) => each.id === 'customers.country');
+    // By name: Saudi Arabia, United Arab Emirates.
+    expect(country.choices.map((each: { key: string }) => each.key)).toEqual(['SA', 'AE']);
+    const products = body.filters.find((each: { id: string }) => each.id === 'catalog.product');
+    expect(products.choices.map((each: { name: { en: string } }) => each.name.en)).toEqual(['Mug', 'Tray']);
+  });
+
+  it('narrows the figures that take a filter, and says which do not', async () => {
+    const { body } = await admin('GET', `/stores/${store}/figures?period=7d&filter=customers.country:SA`);
+    expect(body.filters).toEqual({ 'customers.country': ['SA'] });
+    expect(figure(body, 'sales.sales')).toMatchObject({ value: 5000, unfiltered: [] });
+    expect(figure(body, 'customers.new')).toMatchObject({ value: 1 });
+    expect(figure(body, 'sales.waiting')).toMatchObject({ value: 1, unfiltered: ['customers.country'] });
+    const card = await admin(
+      'GET',
+      `/stores/${store}/figures?period=7d&ids=sales.orders&filter=sales.payment:cash_on_delivery`,
+    );
+    expect(figure(card.body, 'sales.orders').value).toBe(0);
+  });
+
+  it('counts only what the chosen products sold for', async () => {
+    const choices = (await admin('GET', `/stores/${store}/figures/catalog`)).body.filters.find(
+      (each: { id: string }) => each.id === 'catalog.product',
+    ).choices;
+    const mug = choices.find((each: { name: { en: string } }) => each.name.en === 'Mug').key;
+    const { body } = await admin(
+      'GET',
+      `/stores/${store}/figures?period=7d&ids=sales.sales,sales.orders&filter=catalog.product:${mug}`,
+    );
+    expect(figure(body, 'sales.sales').value).toBe(7500);
+    expect(figure(body, 'sales.orders').value).toBe(2);
+    const countries = await admin(
+      'GET',
+      `/stores/${store}/breakdowns?id=sales.countries&period=7d&filter=catalog.product:${mug}`,
+    );
+    expect(countries.body.parts.map((part: { key: string; value: number }) => [part.key, part.value])).toEqual([
+      ['SA', 5000],
+      ['AE', 2500],
+    ]);
+    // Something that is no product matches nothing, and is no error.
+    const none = await admin('GET', `/stores/${store}/figures?period=7d&ids=sales.sales&filter=catalog.product:nope`);
+    expect(figure(none.body, 'sales.sales').value).toBe(0);
+  });
+
+  it('refuses a filter nobody declares, or one the person may not use', async () => {
+    expect((await admin('GET', `/stores/${store}/figures?filter=nope.x:1`)).status).toBe(422);
+    expect((await admin('GET', `/stores/${store}/figures?filter=customers.country`)).status).toBe(422);
+  });
+
+  it('takes the days a person chooses and what to set them beside', async () => {
+    const today = new Date();
+    const day = (ago: number) => new Date(today.getTime() - ago * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    const custom = await admin(
+      'GET',
+      `/stores/${store}/figures?period=custom&from=${day(12)}&to=${day(8)}&ids=sales.sales`,
+    );
+    expect(custom.status).toBe(200);
+    expect(custom.body.dates).toHaveLength(5);
+    expect(figure(custom.body, 'sales.sales').value).toBe(4000);
+    const alone = await admin(
+      'GET',
+      `/stores/${store}/figures?period=7d&compare=none&ids=sales.sales&points=sales.sales`,
+    );
+    expect(alone.body).toMatchObject({ compare: 'none', earlierFrom: null, earlierDates: [] });
+    expect(figure(alone.body, 'sales.sales')).toMatchObject({ value: 17500, earlier: null });
+    expect((await admin('GET', `/stores/${store}/figures?period=custom&from=${day(1)}`)).status).toBe(422);
+  });
+});
+
 describe('a store’s time zone', () => {
   it('comes from the country, must be chosen where there are several, and must be real', async () => {
     const made = await admin('GET', `/stores/${store}`);

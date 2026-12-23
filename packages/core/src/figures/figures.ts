@@ -37,6 +37,8 @@ export interface FigureDefinition {
   points?(tx: StoreTx, window: Window): Promise<Map<string, number>>;
   /** Whether a point left out means zero (a count) or nothing to show (an average). Default: zero. */
   missing?: 'zero' | 'none';
+  /** The filters it can be narrowed by, by full id (`customers.country`); see `chosen`. */
+  filters?: string[];
 }
 
 /** A total split into parts a module offers: sales by product, by country. Biggest first. */
@@ -50,10 +52,32 @@ export interface BreakdownDefinition {
   parts(tx: StoreTx, window: Window, limit: number): Promise<{ key: string; name: Partial<Text>; value: number }[]>;
   /** The whole over the window, so what the biggest parts leave out can be shown as the rest. */
   total(tx: StoreTx, window: Window): Promise<number>;
+  filters?: string[];
+}
+
+/**
+ * Something figures can be narrowed by, such as the customer's country. Any module's figure may accept it: sales
+ * figures accept `customers.country`. A person picks among its choices; agents may give several, any of which counts.
+ */
+export interface FilterDefinition {
+  /** Unique in the module, such as `country`. Everywhere else `<module>.<id>`. */
+  id: string;
+  label: Text;
+  /** Who may see its choices: anyone with one of these. */
+  permission: string | string[];
+  /** What can be chosen, in the order to show them, at most `limit`. A name in each language it has. */
+  choices(tx: StoreTx, limit: number): Promise<{ key: string; name: Partial<Text> }[]>;
 }
 
 export const defineFigure = (figure: FigureDefinition) => figure;
 export const defineBreakdown = (breakdown: BreakdownDefinition) => breakdown;
+export const defineFilter = (filter: FilterDefinition) => filter;
+
+/** What a filter is set to over a window, or undefined when it is not set. Only filters the figure accepts arrive. */
+export const chosen = (window: Window, filter: string): readonly string[] | undefined => {
+  const values = window.filters[filter];
+  return values && values.length > 0 ? values : undefined;
+};
 
 /** The point a moment falls on, in the store's time zone: `GROUP BY` it in `points`. */
 export const pointOf = (column: AnyPgColumn | SQL, window: Window) =>
