@@ -88,7 +88,7 @@ export class AiController {
   @Post('assistant')
   @Endpoint({
     summary:
-      'Ask the assistant about the store’s data. It looks things up with the asking person’s own permissions and only reads. The answer is one JSON line per step, then the answer',
+      'Ask the assistant about the store’s data, or to change it. It looks things up with the asking person’s own permissions; a change is only proposed, for the person to confirm. The answer is one JSON line per step or proposal, then the answer',
     access: { permission: 'ai.use' },
     risk: 'read',
     // For the dashboard: an agent asks the store's actions itself.

@@ -29,6 +29,10 @@ export interface Dashboard {
   notify: (message: string) => void;
   /** Reads the store again after its settings or apps changed. */
   refresh: () => void;
+  /** Counts the times the open screen was asked to read its data again. */
+  screenRound: number;
+  /** Shows the open screen afresh, after something changed it from outside, such as the assistant. */
+  reloadScreen: () => void;
 }
 
 export const DashboardContext = createContext<Dashboard | null>(null);

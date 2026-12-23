@@ -22,6 +22,11 @@ export interface Staff extends Person {
   approvedBy?: string;
   /** The API request this is part of, kept with every change it makes in Activity. */
   requestId?: string;
+  /**
+   * A person confirmed this change in the dashboard's assistant, which proposed it (header `X-Through: assistant`).
+   * Only a label in Activity: it gives nothing, and an agent never has it.
+   */
+  throughAssistant?: boolean;
 }
 
 /** A store's website, proven by its key. */

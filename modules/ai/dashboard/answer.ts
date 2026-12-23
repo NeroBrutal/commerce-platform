@@ -101,3 +101,24 @@ export function ownLink(path: string, screens: string[]): string | undefined {
   if (!OWN_PATH.test(path)) return undefined;
   return screens.some((screen) => path === screen || path.startsWith(`${screen}/`)) ? path : undefined;
 }
+
+/**
+ * Every value a proposed change sends, one line each (`title.en`, `price`, `status`), so the person sees exactly what
+ * will be sent. Something empty, which clears a value, shows as a dash.
+ */
+export function fieldsOf(value: unknown, name = ''): [string, string][] {
+  const empty = value === null || value === undefined || value === '';
+  if (empty) return name ? [[name, EMPTY]] : [];
+  if (Array.isArray(value)) {
+    if (value.length === 0) return [[name, EMPTY]];
+    const plain = value.every((each) => typeof each !== 'object' || each === null);
+    return [[name, plain ? value.join(', ') : JSON.stringify(value)]];
+  }
+  if (typeof value === 'object') {
+    const entries = Object.entries(value);
+    if (entries.length === 0) return name ? [[name, EMPTY]] : [];
+    return entries.flatMap(([key, each]) => fieldsOf(each, name ? `${name}.${key}` : key));
+  }
+  return [[name, String(value)]];
+}
+const EMPTY = '—';

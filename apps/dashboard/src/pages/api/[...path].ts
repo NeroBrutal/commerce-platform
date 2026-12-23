@@ -32,6 +32,8 @@ export const ALL: APIRoute = async ({ request, params, url, locals }) => {
       headers: {
         authorization: `Bearer ${locals.session.tokens.access}`,
         ...(type && body?.byteLength ? { 'content-type': type } : {}),
+        // A change the person confirmed in the assistant, for Activity to say so.
+        ...(request.headers.get('x-through') === 'assistant' ? { 'x-through': 'assistant' } : {}),
       },
       ...(body?.byteLength ? { body } : {}),
       redirect: 'manual',

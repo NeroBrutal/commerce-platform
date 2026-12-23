@@ -13,11 +13,17 @@ export class ApiError extends Error {
 }
 
 /** Calls the API through the dashboard's own server, which adds the sign-in. The browser never holds a token. */
-export function api<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
+export function api<T>(
+  method: string,
+  path: string,
+  body?: unknown,
+  signal?: AbortSignal,
+  headers: Record<string, string> = {},
+): Promise<T> {
   return send<T>(path, {
     method,
     signal: signal ?? null,
-    headers: body === undefined ? {} : { 'content-type': 'application/json' },
+    headers: { ...headers, ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
     body: body === undefined ? null : JSON.stringify(body),
   });
 }

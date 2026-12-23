@@ -106,7 +106,7 @@ function useScreens() {
 const isUnder = (path: string, screen: string) => path === screen || path.startsWith(`${screen}/`);
 
 export function Layout(preferences: Preferences) {
-  const { say, path, store, language, can } = useDashboard();
+  const { say, path, store, language, can, screenRound } = useDashboard();
   const { groups, modules } = useScreens();
   const [menuOpen, setMenuOpen] = useState(false);
   const place = store.id + path;
@@ -195,9 +195,12 @@ export function Layout(preferences: Preferences) {
           </nav>
         </div>
         {path === '/' ? (
-          <Home key={store.id} modules={modules} />
+          <Home key={`${store.id} ${screenRound}`} modules={modules} />
         ) : Component ? (
-          <Component key={store.id} rest={path.slice(screen.path.length).split('/').filter(Boolean)} />
+          <Component
+            key={`${store.id} ${screenRound}`}
+            rest={path.slice(screen.path.length).split('/').filter(Boolean)}
+          />
         ) : (
           <Empty title={say(text.notHere)}>{say(text.notHereNote)}</Empty>
         )}

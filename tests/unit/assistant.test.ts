@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { ownLink, readAnswer } from '../../modules/ai/dashboard/answer.js';
-import { shorten, TOOL_ANSWER_MAX } from '../../modules/ai/server/assistant.js';
+import { fieldsOf, ownLink, readAnswer } from '../../modules/ai/dashboard/answer.js';
+import { z } from 'zod';
+import type { Action } from '../../packages/core/src/agents/actions.js';
+import { propose, shorten, TOOL_ANSWER_MAX } from '../../modules/ai/server/assistant.js';
 
 const screens = ['/orders', '/products', '/customers'];
 
@@ -67,5 +69,54 @@ describe("the assistant's answers", () => {
     const cut = shorten('x'.repeat(TOOL_ANSWER_MAX + 500));
     expect(cut.length).toBeLessThan(TOOL_ANSWER_MAX + 200);
     expect(cut).toContain('Cut short');
+  });
+});
+
+describe('a change the assistant proposes', () => {
+  const move: Action = {
+    name: 'post_orders_by_id_move',
+    summary: 'Move an order to its next status',
+    method: 'POST',
+    path: 'stores/:storeId/orders/:id/move',
+    params: ['id'],
+    permission: 'orders.edit',
+    risk: 'final',
+    peopleOnly: false,
+    upload: false,
+    module: 'sales',
+    body: z.object({ status: z.enum(['confirmed', 'shipped']) }),
+    query: undefined,
+  };
+  const store = '01900000-0000-7000-8000-000000000001';
+  const order = '01900000-0000-7000-8000-000000000002';
+
+  it('is checked like the action, and goes to the person’s own store', () => {
+    const made = propose(move, store, { id: order, storeId: 'elsewhere', body: { status: 'shipped' } });
+    expect(made).toMatchObject({
+      action: 'post_orders_by_id_move',
+      risk: 'final',
+      method: 'POST',
+      path: `/stores/${store}/orders/${order}/move`,
+      body: { status: 'shipped' },
+    });
+    expect(propose(move, store, { id: order, body: { status: 'lost' } })).toEqual({
+      wrong: expect.stringContaining('body is not right'),
+    });
+    expect(propose(move, store, { body: { status: 'shipped' } })).toEqual({ wrong: 'Give id as an id.' });
+  });
+
+  it('shows every value it sends, one line each', () => {
+    expect(
+      fieldsOf({ title: { en: 'Lamp', ar: '' }, price: 9000, tags: ['brass', 'gift'], description: {}, note: null }),
+    ).toEqual([
+      ['title.en', 'Lamp'],
+      ['title.ar', '—'],
+      ['price', '9000'],
+      ['tags', 'brass, gift'],
+      ['description', '—'],
+      ['note', '—'],
+    ]);
+    expect(fieldsOf(undefined)).toEqual([]);
+    expect(fieldsOf({ lines: [{ sku: 'A', quantity: 2 }] })).toEqual([['lines', '[{"sku":"A","quantity":2}]']]);
   });
 });

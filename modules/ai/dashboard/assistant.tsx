@@ -1,7 +1,19 @@
-import { ApiError, Button, Link, Ready, stream, useApi, useDashboard, type ScreenLink, type Text } from '@commerce/ui';
-import { ArrowUp, Check, ChevronDown, Sparkles, Square, SquarePen, X } from 'lucide-react';
+import {
+  api,
+  ApiError,
+  Badge,
+  Button,
+  Link,
+  Ready,
+  stream,
+  useApi,
+  useDashboard,
+  type ScreenLink,
+  type Text,
+} from '@commerce/ui';
+import { ArrowUp, Check, ChevronDown, CircleAlert, Sparkles, Square, SquarePen, X } from 'lucide-react';
 import { Fragment, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { readAnswer, type Inline } from './answer.js';
+import { fieldsOf, readAnswer, type Inline } from './answer.js';
 
 const text = {
   open: { en: 'Ask about your store', ar: 'اسأل عن متجرك' },
@@ -10,9 +22,22 @@ const text = {
   close: { en: 'Close', ar: 'إغلاق' },
   hello: { en: 'Ask about your store', ar: 'اسأل عن متجرك' },
   helloNote: {
-    en: 'It looks things up in this store with your own access, and only reads: it never changes anything.',
-    ar: 'يبحث في هذا المتجر بصلاحياتك أنت، ويقرأ فقط: لا يغيّر أي شيء.',
+    en: 'It looks things up in this store with your own access. It changes nothing itself: a change it proposes is made only when you confirm it.',
+    ar: 'يبحث في هذا المتجر بصلاحياتك أنت. لا يغيّر شيئاً بنفسه: أي تغيير يقترحه لا يتم إلا بعد تأكيدك.',
   },
+  proposal: { en: 'Proposed change', ar: 'تغيير مقترح' },
+  confirm: { en: 'Confirm', ar: 'تأكيد' },
+  cancel: { en: 'Cancel', ar: 'إلغاء' },
+  money: { en: 'Moves money', ar: 'يحرّك المال' },
+  final: { en: 'Cannot be undone', ar: 'لا يمكن التراجع عنه' },
+  checked: { en: 'I checked this, and want it done', ar: 'راجعت هذا وأريد تنفيذه' },
+  openIn: { en: 'Open in', ar: 'فتح في' },
+  cancelled: { en: 'Cancelled', ar: 'أُلغي' },
+  expired: {
+    en: 'Not confirmed. Ask again to have it proposed anew.',
+    ar: 'لم يُؤكَّد. اطلب ذلك مرة أخرى ليُقترح من جديد.',
+  },
+  doneNote: { en: 'Done, under your name in Activity.', ar: 'تم، باسمك في سجل النشاط.' },
   question: { en: 'Your question', ar: 'سؤالك' },
   placeholder: { en: 'Ask a question…', ar: 'اكتب سؤالك…' },
   send: { en: 'Ask', ar: 'إرسال' },
@@ -55,12 +80,29 @@ const suggestions: { permission: string; question: Text }[] = [
   },
 ];
 
+type Risk = 'change' | 'money' | 'final';
+/** A change the assistant proposed, exactly as it will be sent once the person confirms it. */
+interface Proposal {
+  id: string;
+  action: string;
+  summary: string;
+  risk: Risk;
+  method: string;
+  path: string;
+  query?: Record<string, unknown>;
+  body?: unknown;
+  /** open until confirmed (sending, then done or failed) or cancelled; expired when the chat was left before. */
+  state: 'open' | 'sending' | 'done' | 'failed' | 'cancelled' | 'expired';
+  /** Why it failed. */
+  result?: string;
+}
 type Message =
   | { role: 'user'; text: string }
-  | { role: 'assistant'; text: string; steps: string[] }
+  | { role: 'assistant'; text: string; steps: string[]; proposals?: Proposal[] }
   | { role: 'failed'; text: string };
 type Line =
   | { type: 'step'; tool: string; summary: string }
+  | ({ type: 'proposal' } & Omit<Proposal, 'state' | 'result'>)
   | { type: 'answer'; text: string }
   | { type: 'error'; code: string; message: string };
 
@@ -77,7 +119,8 @@ function useConversation(storeId: string) {
   const [messages, setMessages] = useState<Message[]>(() => {
     try {
       const kept: unknown = JSON.parse(sessionStorage.getItem(key) ?? '[]');
-      return Array.isArray(kept) ? (kept as Message[]) : [];
+      // A proposal is confirmed in the chat it was made in: one left open is not confirmed any more.
+      return Array.isArray(kept) ? (kept as Message[]).map(expire) : [];
     } catch {
       return [];
     }
@@ -93,15 +136,38 @@ function useConversation(storeId: string) {
   return [messages, setMessages] as const;
 }
 
+const expire = (message: Message): Message =>
+  message.role === 'assistant' && message.proposals
+    ? {
+        ...message,
+        proposals: message.proposals.map((proposal) =>
+          proposal.state === 'open' || proposal.state === 'sending' ? { ...proposal, state: 'expired' } : proposal,
+        ),
+      }
+    : message;
+
+/** What became of an answer's proposals, told to the AI with the answer, so it knows what was done. */
+const outcomes = (proposals: Proposal[] = []) =>
+  proposals
+    .map((proposal) => {
+      const what = firstSentence(proposal.summary);
+      if (proposal.state === 'done') return `[The person confirmed it, and it is done: ${what}]`;
+      if (proposal.state === 'failed') return `[The person confirmed it, but it failed: ${what}: ${proposal.result}]`;
+      if (proposal.state === 'cancelled') return `[The person cancelled it: ${what}]`;
+      return `[Not confirmed, so not done: ${what}]`;
+    })
+    .join('\n');
+
 /** What is sent: questions that were answered, with their answers, then the new question. */
 function turnsOf(messages: Message[], question: string) {
   const pairs: { role: 'user' | 'assistant'; text: string }[][] = [];
   messages.forEach((message, index) => {
     const next = messages[index + 1];
     if (message.role === 'user' && next?.role === 'assistant') {
+      const after = outcomes(next.proposals);
       pairs.push([
         { role: 'user', text: message.text },
-        { role: 'assistant', text: next.text.slice(0, ANSWER_SENT) },
+        { role: 'assistant', text: (after ? `${next.text}\n\n${after}` : next.text).slice(0, ANSWER_SENT) },
       ]);
     }
   });
@@ -138,7 +204,7 @@ export function AssistantCorner({ screens }: { screens: ScreenLink[] }) {
 }
 
 function Chat({ screens, onClose }: { screens: ScreenLink[]; onClose: () => void }) {
-  const { say, at, can, store } = useDashboard();
+  const { say, at, can, store, reloadScreen } = useDashboard();
   const ai = useApi<{ connection: unknown }>(at('/ai'));
   const [messages, setMessages] = useConversation(store.id);
   const [question, setQuestion] = useState('');
@@ -170,6 +236,7 @@ function Chat({ screens, onClose }: { screens: ScreenLink[]; onClose: () => void
     const stop = new AbortController();
     asking.current = stop;
     const steps: string[] = [];
+    const proposals: Proposal[] = [];
     setWorking({ steps, stop });
     setQuestion('');
     setMessages([...before, { role: 'user', text: words }]);
@@ -182,8 +249,17 @@ function Chat({ screens, onClose }: { screens: ScreenLink[]; onClose: () => void
           if (line.type === 'step') {
             steps.push(line.summary);
             setWorking({ steps: [...steps], stop });
-          } else if (line.type === 'answer') reply = { role: 'assistant', text: line.text, steps: [...steps] };
-          else reply = { role: 'failed', text: line.message };
+          } else if (line.type === 'proposal') {
+            const { type: _, ...proposal } = line;
+            proposals.push({ ...proposal, state: 'open' });
+          } else if (line.type === 'answer') {
+            reply = {
+              role: 'assistant',
+              text: line.text,
+              steps: [...steps],
+              ...(proposals.length > 0 ? { proposals } : {}),
+            };
+          } else reply = { role: 'failed', text: line.message };
         },
         stop.signal,
       );
@@ -196,6 +272,35 @@ function Chat({ screens, onClose }: { screens: ScreenLink[]; onClose: () => void
     setMessages([...before, { role: 'user', text: words }, reply ?? { role: 'failed', text: say(text.cutOff) }]);
     setWorking(undefined);
     requestAnimationFrame(() => field.current?.focus());
+  };
+
+  /** Changes one proposal of one answer. */
+  const change = (index: number, id: string, next: Partial<Proposal>) =>
+    setMessages((all) =>
+      all.map((message, at) =>
+        at === index && message.role === 'assistant' && message.proposals
+          ? {
+              ...message,
+              proposals: message.proposals.map((proposal) =>
+                proposal.id === id ? { ...proposal, ...next } : proposal,
+              ),
+            }
+          : message,
+      ),
+    );
+  /** Sends the change as it was shown, as the person, marked as confirmed in the assistant for Activity. */
+  const confirm = async (index: number, proposal: Proposal) => {
+    change(index, proposal.id, { state: 'sending' });
+    try {
+      await api(proposal.method, addressOf(proposal), proposal.body, undefined, { 'x-through': 'assistant' });
+      change(index, proposal.id, { state: 'done' });
+      reloadScreen();
+    } catch (error) {
+      change(index, proposal.id, {
+        state: 'failed',
+        result: error instanceof ApiError ? error.message : say(text.cutOff),
+      });
+    }
   };
 
   const startAgain = () => {
@@ -285,6 +390,16 @@ function Chat({ screens, onClose }: { screens: ScreenLink[]; onClose: () => void
                           </details>
                         ) : null}
                         <Answer text={message.text} paths={paths} onLink={followed} />
+                        {message.proposals?.map((proposal) => (
+                          <ProposalCard
+                            key={proposal.id}
+                            proposal={proposal}
+                            screens={screens}
+                            onLink={followed}
+                            onConfirm={() => void confirm(index, proposal)}
+                            onCancel={() => change(index, proposal.id, { state: 'cancelled' })}
+                          />
+                        ))}
                       </>
                     ) : (
                       <div role="alert">
@@ -357,6 +472,114 @@ function Chat({ screens, onClose }: { screens: ScreenLink[]; onClose: () => void
     </section>
   );
 }
+
+/** The API address a proposal is sent to, with its query. */
+function addressOf(proposal: Proposal): string {
+  const query = Object.entries(proposal.query ?? {}).filter(([, value]) => value !== undefined && value !== null);
+  return query.length > 0
+    ? `${proposal.path}?${new URLSearchParams(query.map(([name, value]) => [name, String(value)]))}`
+    : proposal.path;
+}
+
+/** The record a proposal is about, on its screen: `/stores/<id>/orders/<id>/move` → `/orders/<id>`. */
+function recordOf(path: string, screens: ScreenLink[]): { to: string; screen: ScreenLink } | undefined {
+  const [, , , screen, id] = path.split('/');
+  const found = screens.find((each) => each.path === `/${screen}`);
+  if (!found) return undefined;
+  return { to: id ? `/${screen}/${id}` : `/${screen}`, screen: found };
+}
+
+/**
+ * A change the assistant proposed: what it does, the record, and every value that will be sent, exactly. Only the
+ * person's Confirm sends it. Moving money or what cannot be undone asks them to tick that they checked it first.
+ */
+function ProposalCard({
+  proposal,
+  screens,
+  onLink,
+  onConfirm,
+  onCancel,
+}: {
+  proposal: Proposal;
+  screens: ScreenLink[];
+  onLink: () => void;
+  onConfirm: () => void;
+  onCancel: () => void;
+}) {
+  const { say } = useDashboard();
+  const [checked, setChecked] = useState(false);
+  const careful = proposal.risk !== 'change';
+  const record = recordOf(proposal.path, screens);
+  const fields = [...fieldsOf(proposal.query), ...fieldsOf(proposal.body)];
+  const open = proposal.state === 'open' || proposal.state === 'sending';
+  return (
+    <section className="proposal" data-careful={careful || undefined} data-state={proposal.state}>
+      <header>
+        <p className="proposal-kind">{say(text.proposal)}</p>
+        <h3 dir="auto">{firstSentence(proposal.summary)}</h3>
+        {careful ? (
+          <Badge tone="bad">
+            <CircleAlert aria-hidden size={12} />
+            {say(proposal.risk === 'money' ? text.money : text.final)}
+          </Badge>
+        ) : null}
+      </header>
+      {record ? (
+        <Link to={record.to} onClick={onLink}>
+          {say(text.openIn)} {say(record.screen.label)}
+        </Link>
+      ) : null}
+      {fields.length > 0 ? (
+        <dl className="proposal-fields">
+          {fields.map(([name, value]) => (
+            <div key={name}>
+              <dt dir="ltr">{name}</dt>
+              <dd dir="auto">{value}</dd>
+            </div>
+          ))}
+        </dl>
+      ) : null}
+      {open ? (
+        <>
+          {careful ? (
+            <label className="check">
+              <input type="checkbox" checked={checked} onChange={(event) => setChecked(event.target.checked)} />
+              {say(text.checked)}
+            </label>
+          ) : null}
+          <div className="proposal-actions">
+            <Button
+              look={careful ? 'danger' : 'main'}
+              busy={proposal.state === 'sending'}
+              disabled={careful && !checked}
+              onClick={onConfirm}
+            >
+              {say(text.confirm)}
+            </Button>
+            <Button look="quiet" disabled={proposal.state === 'sending'} onClick={onCancel}>
+              {say(text.cancel)}
+            </Button>
+          </div>
+        </>
+      ) : (
+        <p
+          className={`proposal-result proposal-${proposal.state}`}
+          role={proposal.state === 'failed' ? 'alert' : 'status'}
+        >
+          {proposal.state === 'done' ? <Check aria-hidden size={14} strokeWidth={2.5} /> : null}
+          {proposal.state === 'done'
+            ? say(text.doneNote)
+            : proposal.state === 'failed'
+              ? proposal.result
+              : say(proposal.state === 'cancelled' ? text.cancelled : text.expired)}
+        </p>
+      )}
+    </section>
+  );
+}
+
+/** An action's summary can go on to explain more; a card shows what it does. */
+const firstSentence = (summary: string) => summary.split(/\.\s/)[0]!.replace(/\.$/, '');
 
 function Steps({ steps }: { steps: string[] }) {
   return steps.length > 0 ? (

@@ -53,6 +53,8 @@ export function App(props: {
     [base, open],
   );
   const refresh = useCallback(() => void api<Me>('GET', '/me').then(setMe, () => undefined), []);
+  const [screenRound, setScreenRound] = useState(0);
+  const reloadScreen = useCallback(() => setScreenRound((round) => round + 1), []);
 
   useEffect(() => {
     const back = () => setAddress(window.location.pathname + window.location.search);
@@ -110,8 +112,10 @@ export function App(props: {
       href: (to: string) => base + to,
       notify: (text: string) => setMessage({ text, id: Date.now() }),
       refresh,
+      screenRound,
+      reloadScreen,
     }),
-    [base, go, language, path, query, refresh, store],
+    [base, go, language, path, query, refresh, reloadScreen, screenRound, store],
   );
 
   return (

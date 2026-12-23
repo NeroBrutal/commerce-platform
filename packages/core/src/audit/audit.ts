@@ -13,10 +13,14 @@ interface Entry {
 /** Records who changed what, in the same transaction as the change: both happen or neither does. */
 export async function audit(
   tx: Tx,
-  by: Pick<Staff, 'userId' | 'name' | 'agentKeyId' | 'approvedBy' | 'requestId'>,
+  by: Pick<Staff, 'userId' | 'name' | 'agentKeyId' | 'approvedBy' | 'requestId' | 'throughAssistant'>,
   entry: Entry,
 ): Promise<void> {
-  const details = by.approvedBy ? { ...entry.details, approvedBy: by.approvedBy } : entry.details;
+  const details = {
+    ...entry.details,
+    ...(by.approvedBy ? { approvedBy: by.approvedBy } : {}),
+    ...(by.throughAssistant ? { throughAssistant: true } : {}),
+  };
   await tx.insert(auditLog).values({
     ...entry,
     details,

@@ -1330,6 +1330,93 @@ i.chooser-picture {
   font-size: 0.6875rem;
   text-align: center;
 }
+/* A change the assistant proposes: what it does, every value it sends, and Confirm */
+.proposal {
+  display: grid;
+  gap: 0.625rem;
+  justify-items: start;
+  padding: 0.75rem;
+  border-radius: var(--radius-small);
+  background: var(--surface);
+  box-shadow: 0 0 0 1px var(--line-strong);
+}
+.proposal[data-careful] {
+  box-shadow: 0 0 0 1px var(--bad);
+}
+.proposal:not([data-state='open'], [data-state='sending']) {
+  box-shadow: 0 0 0 1px var(--line);
+}
+.proposal > header {
+  display: grid;
+  gap: 0.125rem;
+  justify-items: start;
+}
+.proposal-kind {
+  color: var(--ink-soft);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+.proposal h3 {
+  font-size: 0.8125rem;
+  font-weight: 650;
+}
+.proposal > header .badge {
+  margin-top: 0.25rem;
+}
+.proposal .badge svg {
+  margin-inline-end: 0.25rem;
+  vertical-align: -1px;
+}
+.proposal-fields {
+  display: grid;
+  width: 100%;
+  margin: 0;
+  border-radius: var(--radius-small);
+  background: var(--sunken);
+  font-size: 0.75rem;
+}
+.proposal-fields > div {
+  display: grid;
+  grid-template-columns: minmax(5rem, 35%) minmax(0, 1fr);
+  gap: 0.75rem;
+  padding: 0.375rem 0.625rem;
+}
+.proposal-fields > div + div {
+  border-top: 1px solid var(--line);
+}
+.proposal-fields dt {
+  color: var(--ink-soft);
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  overflow-wrap: anywhere;
+}
+.proposal-fields dd {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.proposal .check {
+  min-height: 0;
+}
+.proposal-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.proposal-result {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  color: var(--ink-soft);
+}
+.proposal-done {
+  color: var(--good);
+}
+.proposal-failed {
+  color: var(--bad);
+}
 /* On a wide screen the page moves aside for the conversation, so nothing is hidden under it. */
 @media (min-width: 90rem) {
   .app:has(.assistant) > main {

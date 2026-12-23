@@ -161,8 +161,9 @@ values are, each tried with a Test button. See [api-services.md](api-services.md
 The `ai` module holds the store's own Anthropic or OpenAI key, pasted once in the dashboard. Require `ai`, inject
 `AiService` from `../ai/public.js`, and call `ask`. Your module never sees the key.
 
-Your module's staff endpoints are also what the dashboard's assistant reads with ([agents.md](agents.md)): a clear
-`summary` and good list filters help it answer.
+Your module's staff endpoints are also what the dashboard's assistant uses ([agents.md](agents.md)): it reads with
+them and proposes changes with them. A clear `summary` (its first sentence titles the proposal card), good list filters
+and the right `risk` help it; mark an action `peopleOnly` if the assistant must never offer it.
 
 ## Business areas
 

@@ -20,7 +20,7 @@ interface Entry {
   byAgent: boolean;
   action: string;
   subject: string;
-  details: { approvedBy?: string };
+  details: { approvedBy?: string; throughAssistant?: boolean };
   at: string;
 }
 
@@ -34,6 +34,7 @@ const text = {
   more: { en: 'Show more', ar: 'عرض المزيد' },
   agent: { en: 'Agent', ar: 'وكيل' },
   approvedBy: { en: 'approved by', ar: 'بموافقة' },
+  throughAssistant: { en: 'through the assistant', ar: 'عبر المساعد' },
   oneCall: { en: 'What one call changed', ar: 'ما غيّره طلب واحد' },
   showAll: { en: 'Show all activity', ar: 'عرض كل النشاط' },
   nothingFromCall: {
@@ -87,6 +88,9 @@ export function Activity() {
                           {' '}
                           · {say(text.approvedBy)} <bdi>{entry.details.approvedBy}</bdi>
                         </span>
+                      ) : null}
+                      {entry.details.throughAssistant ? (
+                        <span className="soft"> · {say(text.throughAssistant)}</span>
                       ) : null}
                     </p>
                     <time dateTime={entry.at}>{time(entry.at)}</time>

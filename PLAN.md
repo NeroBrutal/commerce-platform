@@ -254,8 +254,10 @@ they become the API, the dashboard's actions and an agent's tools at the same ti
 - [x] 4.6 An assistant inside the dashboard: ask, using the same actions, with the store's own AI key (1.9). A bubble in
       the corner of every screen for people with `ai.use`; it reads with the asking person's own access, shows each
       step, links to the records it names, and only reads ([docs/agents.md](docs/agents.md#the-assistant-in-the-dashboard))
-- [ ] 4.10 Ask the assistant to do things: it proposes the change and a person confirms it; money and final actions
-      still need approval as in 4.4 (after: 4.6)
+- [x] 4.10 Ask the assistant to do things: it proposes the change, checked first, as a card with exactly what will be
+      sent, and nothing is done until the person confirms it, as themselves; money and final actions take a red card and
+      a tick before Confirm; Activity marks it "through the assistant"
+      ([docs/agents.md](docs/agents.md#the-assistant-in-the-dashboard)) (after: 4.6)
 - [ ] 4.7 Agents that run on their own: on a schedule or when something happens ("every morning, list orders not
       shipped"), with the same rules
 - [ ] 4.8 Guides and examples for connecting the common agents

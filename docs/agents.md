@@ -43,19 +43,31 @@ answer: `401 AGENT_KEY_NOT_ACCEPTED`.
 With the AI app on and an AI account connected, a bubble sits in the corner of every screen for people whose role has
 `ai.use`. Ask it about the store in plain words ("which products are low on stock?") and it looks things up with the
 same actions an agent uses, showing each step as it goes, then answers with lists, tables and links to the records it
-names.
+names. Ask it to do something ("put the brass lamp at 120") and it proposes the change for you to confirm.
 
-- **It reads as you.** Each look-up is sent to the API with the asking person's own sign-in, so it sees only what their
-  role sees, in this store only. It is offered only reading actions (`risk: 'read'`, `GET`), and never the AI app's own.
-- **It only reads.** Nothing it is told, nor anything written in the data (a customer's note, say), can make it change
-  the store. Doing things through it, with a person confirming, is planned (4.10).
+- **It works as you.** Each look-up is sent to the API with the asking person's own sign-in, so it sees only what their
+  role sees, in this store only. It is offered the actions their role allows in apps that are on, and never people-only
+  actions (members, keys, websites), uploads, or the AI app's own.
+- **It only proposes.** Reading actions (`risk: 'read'`, `GET`) it runs. Any other action it only proposes: the server
+  checks the ids, query and body the way the action would, and the person sees a card with what it does, a link to the
+  record and every value that will be sent, with **Confirm** and **Cancel**. Nothing is done until they press Confirm;
+  the AI is told so. A proposal that does not pass the check is never shown; the AI is told what is wrong.
+- **Confirm is the person doing it.** The dashboard sends exactly what the card shows, with the person's own sign-in,
+  through the same gate as any change, and the header `x-through: assistant`. The card then says it is done, or why it
+  failed, and the AI hears the outcome with the next question. In Activity the change is the person's, marked "through
+  the assistant". The mark is only for people; an agent's key cannot carry it.
+- **Money and final actions are marked.** Their card is red and says "Moves money" or "Cannot be undone", and Confirm
+  works only once the person ticks "I checked this, and want it done".
 - **It stops.** At most 8 rounds of look-ups and about 45 seconds, then it must answer with what it has; a whole answer
-  ends after 2 minutes. Each look-up's answer is cut to 24,000 characters before the AI sees it.
+  ends after 2 minutes. At most 5 proposals in one answer. Each look-up's answer is cut to 24,000 characters before the
+  AI sees it.
 - **Nothing is kept.** The conversation lives in the browser tab and is sent with each question; the server keeps no
-  copy. The store's AI account is billed for what it uses.
+  copy, and no proposal waits on the server. A proposal not confirmed before the page is reloaded expires. The store's
+  AI account is billed for what it uses.
 
 It is `POST /v1/stores/<store id>/ai/assistant`, for people only, and answers one JSON line per step, then the answer:
-`{"type":"step",…}`, `{"type":"answer","text":…}` or `{"type":"error","code":…,"message":…}`.
+`{"type":"step",…}`, `{"type":"proposal","id":…,"action":…,"summary":…,"risk":…,"method":…,"path":…,"query":…,"body":…}`,
+`{"type":"answer","text":…}` or `{"type":"error","code":…,"message":…}`.
 
 ## Approvals
 

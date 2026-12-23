@@ -95,7 +95,11 @@ export class AccessGuard implements CanActivate {
     const staff = await this.staff(person, request.params['storeId']);
     if (access !== 'store-member' && !can(staff.permissions, access.permission)) throw forbidden();
     await this.moduleIsOn(context, staff.storeId);
-    request.staff = { ...staff, requestId: request.requestId };
+    request.staff = {
+      ...staff,
+      requestId: request.requestId,
+      ...(request.header('x-through') === 'assistant' ? { throughAssistant: true } : {}),
+    };
     return true;
   }
 
