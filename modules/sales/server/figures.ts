@@ -12,15 +12,15 @@ import { and, count, eq, gte, inArray, lt, ne, sql, sum } from 'drizzle-orm';
 import { countryName, customers } from '../../customers/public.js';
 import { orderLines, orders, PAYMENT_METHODS } from './tables.js';
 
-const VIEW = 'orders.view';
-const COUNTRY = 'customers.country';
-const PAYMENT = 'sales.payment';
-const PRODUCT = 'catalog.product';
+export const VIEW = 'orders.view';
+export const COUNTRY = 'customers.country';
+export const PAYMENT = 'sales.payment';
+export const PRODUCT = 'catalog.product';
 /** What sales figures can be narrowed by. */
-const FILTERS = [COUNTRY, PAYMENT, PRODUCT];
+export const FILTERS = [COUNTRY, PAYMENT, PRODUCT];
 
 /** The products chosen, as text, so a value that is no product id simply matches nothing. */
-const productsIn = (window: Window) => {
+export const productsIn = (window: Window) => {
   const chosenProducts = chosen(window, PRODUCT);
   return chosenProducts ? inArray(sql`${orderLines.productId}::text`, [...chosenProducts]) : undefined;
 };
@@ -29,7 +29,7 @@ const productsIn = (window: Window) => {
  * Orders that count as sales: placed in the window, not cancelled, and as the filters say: the customer's country,
  * the way they paid, and, for products, orders with one of them in.
  */
-const sold = (tx: StoreTx, window: Window) => {
+export const sold = (tx: StoreTx, window: Window) => {
   const countries = chosen(window, COUNTRY);
   const payments = chosen(window, PAYMENT);
   const withProducts = productsIn(window);
@@ -54,7 +54,7 @@ const sold = (tx: StoreTx, window: Window) => {
 };
 
 /** With products chosen, sales are what those products sold for, not the whole orders they are on. */
-const lineSales = sql<string>`sum(${orderLines.unitPrice} * ${orderLines.quantity})`;
+export const lineSales = sql<string>`sum(${orderLines.unitPrice} * ${orderLines.quantity})`;
 
 const totals = async (tx: StoreTx, window: Window) => {
   const withProducts = productsIn(window);
@@ -97,7 +97,7 @@ const totalsByPoint = (tx: StoreTx, window: Window) => {
   );
 };
 
-const PAYMENT_NAMES: Record<(typeof PAYMENT_METHODS)[number], { en: string; ar: string }> = {
+export const PAYMENT_NAMES: Record<(typeof PAYMENT_METHODS)[number], { en: string; ar: string }> = {
   cash_on_delivery: { en: 'Cash on delivery', ar: 'الدفع عند الاستلام' },
   card: { en: 'Card', ar: 'بطاقة' },
 };

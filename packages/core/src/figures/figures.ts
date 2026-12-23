@@ -1,7 +1,7 @@
 import { sql, type SQL } from 'drizzle-orm';
 import type { AnyPgColumn } from 'drizzle-orm/pg-core';
 import type { StoreTx } from '../db/database.js';
-import type { Window } from './periods.js';
+import type { TimeUnit, Window } from './periods.js';
 
 type Text = Record<'en' | 'ar', string>;
 
@@ -86,3 +86,10 @@ export const pointOf = (column: AnyPgColumn | SQL, window: Window) =>
 /** Rows of a point and a number, as `points` returns them. Sums from the database come as text; they become numbers. */
 export const byPoint = (rows: { point: string; value: unknown }[]) =>
   new Map(rows.map((row) => [row.point, Number(row.value ?? 0)]));
+
+/**
+ * The day, week or month a moment falls on in the store's time zone, as `timeKeys` writes them: `GROUP BY` it in a
+ * report grouped by date, or compare it with a row's key to find the records behind the row.
+ */
+export const timeKeyOf = (column: AnyPgColumn | SQL, zone: string, unit: TimeUnit) =>
+  sql<string>`to_char(date_trunc(${unit}, ${column} AT TIME ZONE ${zone}), ${unit === 'month' ? 'YYYY-MM' : 'YYYY-MM-DD'})`;

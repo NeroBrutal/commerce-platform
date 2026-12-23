@@ -28,6 +28,7 @@ import {
 import { ArrowDown, ArrowUp, GripVertical, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useMemo, useState, type DragEvent, type ReactNode } from 'react';
 import { areas } from '../text.js';
+import { reportLink, type ReportSummary } from './Reports.js';
 
 const text = {
   title: { en: 'Dashboards', ar: 'لوحات المعلومات' },
@@ -99,6 +100,7 @@ const text = {
     en: 'Its app is off, or your role does not include it.',
     ar: 'تطبيقه متوقف، أو أن دورك لا يشمله.',
   },
+  report: { en: 'Open the report', ar: 'فتح التقرير' },
   nothingToAdd: {
     en: 'There is nothing of this kind you can see yet.',
     ar: 'لا يوجد من هذا النوع ما يمكنك رؤيته بعد.',
@@ -318,8 +320,37 @@ function filtersFor(parts: Part[], catalog: Catalog) {
   return catalog.filters.filter((filter) => taken.has(filter.id));
 }
 
+/** Where each figure and breakdown has its detail: the report, grouped the same way, over the same range. */
+function useReportLinks() {
+  const { at } = useDashboard();
+  const reports = useApi<ReportSummary[]>(at('/reports'));
+  const [range] = useRange();
+  return useMemo(() => {
+    const figures: Record<string, string> = {};
+    const breakdowns: Record<string, string> = {};
+    for (const report of reports.data ?? []) {
+      for (const measure of report.measures) {
+        if (measure.figure && !figures[measure.figure]) {
+          figures[measure.figure] = reportLink(
+            report.id,
+            range,
+            measure.id === report.measures[0]!.id ? {} : { chart: measure.id },
+          );
+        }
+      }
+      for (const group of report.groups) {
+        if (group.breakdown && !breakdowns[group.breakdown]) {
+          breakdowns[group.breakdown] = reportLink(report.id, range, { group: group.id });
+        }
+      }
+    }
+    return { figures, breakdowns };
+  }, [reports.data, range]);
+}
+
 function Viewing({ dashboard, catalog }: { dashboard: Detail; catalog: Catalog }) {
   const { say, query, path, go } = useDashboard();
+  const links = useReportLinks();
   const edit = () => {
     const after = new URLSearchParams(query);
     after.set('edit', '1');
@@ -356,7 +387,7 @@ function Viewing({ dashboard, catalog }: { dashboard: Detail; catalog: Catalog }
           <div className="board">
             {dashboard.parts.map((part) => (
               <div key={part.key} className={`board-part board-${part.width}`}>
-                <PartView part={part} catalog={catalog} />
+                <PartView part={part} catalog={catalog} links={links} />
               </div>
             ))}
           </div>
@@ -367,7 +398,15 @@ function Viewing({ dashboard, catalog }: { dashboard: Detail; catalog: Catalog }
 }
 
 /** One part, or a closed panel where the person may not see it. */
-function PartView({ part, catalog }: { part: Part; catalog: Catalog }) {
+function PartView({
+  part,
+  catalog,
+  links = { figures: {}, breakdowns: {} },
+}: {
+  part: Part;
+  catalog: Catalog;
+  links?: ReturnType<typeof useReportLinks>;
+}) {
   const { say } = useDashboard();
   const ids = part.kind === 'figures' ? part.ids : [part.id];
   const known = part.kind === 'breakdown' ? catalog.breakdowns : catalog.figures;
@@ -382,12 +421,14 @@ function PartView({ part, catalog }: { part: Part; catalog: Catalog }) {
   if (part.kind === 'figures') {
     return (
       <Panel>
-        <FigureTiles ids={seen} />
+        <FigureTiles ids={seen} to={links.figures} />
       </Panel>
     );
   }
-  if (part.kind === 'chart') return <FigureChart id={part.id} area={part.look === 'area'} />;
-  return <BreakdownChart id={part.id} as={part.as} limit={part.limit} />;
+  const report = part.kind === 'chart' ? links.figures[part.id] : links.breakdowns[part.id];
+  const more = report ? { more: { to: report, label: say(text.report) } } : {};
+  if (part.kind === 'chart') return <FigureChart id={part.id} area={part.look === 'area'} {...more} />;
+  return <BreakdownChart id={part.id} as={part.as} limit={part.limit} {...more} />;
 }
 
 /** The name of a part, as the edit bar shows it. */

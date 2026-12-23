@@ -379,7 +379,17 @@ export function FigureTiles({ ids, to = {} }: { ids: string[]; to?: Record<strin
 }
 
 /** One figure over time, against the earlier period. */
-export function FigureChart({ id, title, area = true }: { id: string; title?: string; area?: boolean }) {
+export function FigureChart({
+  id,
+  title,
+  area = true,
+  more,
+}: {
+  id: string;
+  title?: string;
+  area?: boolean;
+  more?: { to: string; label: string };
+}) {
   const { say, date } = useDashboard();
   const [range] = useRange();
   const answer = useFigures([id], [id]);
@@ -398,6 +408,7 @@ export function FigureChart({ id, title, area = true }: { id: string; title?: st
       earlierDates={data?.earlierDates ?? []}
       step={data?.step ?? 'day'}
       area={area}
+      {...(more ? { more } : {})}
       loading={answer.loading}
       {...(answer.error ? { error: answer.error, retry: answer.reload } : {})}
       series={
@@ -424,11 +435,13 @@ export function BreakdownChart({
   as = 'bars',
   limit = as === 'donut' ? 10 : 8,
   categoryName,
+  more,
 }: {
   id: string;
   as?: 'bars' | 'donut' | 'table';
   limit?: number;
   categoryName?: string;
+  more?: { to: string; label: string };
 }) {
   const { at, say, language, date } = useDashboard();
   const [range] = useRange();
@@ -442,6 +455,7 @@ export function BreakdownChart({
     title: data ? say(data.label) : '',
     note: [periodName(range, say, date), left].filter(Boolean).join(' · '),
     ...(as === 'table' ? { startAsTable: true } : {}),
+    ...(more ? { more } : {}),
     measure: data ? measureOf(data.measure, data.currency) : ({ kind: 'number' } as Measure),
     loading: answer.loading,
     ...(answer.error ? { error: answer.error, retry: answer.reload } : {}),

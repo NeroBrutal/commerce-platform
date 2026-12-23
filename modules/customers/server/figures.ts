@@ -2,9 +2,9 @@ import { byPoint, chosen, defineFigure, defineFilter, pointOf, type StoreTx, typ
 import { and, asc, count, gte, inArray, lt, sql } from 'drizzle-orm';
 import { customers } from './tables.js';
 
-const COUNTRY = 'customers.country';
+export const COUNTRY = 'customers.country';
 
-const added = (window: Window) => {
+export const added = (window: Window) => {
   const countries = chosen(window, COUNTRY);
   return and(
     gte(customers.createdAt, window.from),

@@ -54,7 +54,7 @@ const filterList = z
   });
 
 /** The period, what it is set beside, and the filters: the same for figures and breakdowns. */
-const range = {
+export const rangeFields = {
   period: z.enum(PERIODS).default('30d'),
   /** For `custom`: the first and last day, both included, in the store's time zone. */
   from: day.optional(),
@@ -64,7 +64,7 @@ const range = {
 };
 
 export const figuresQuery = z.object({
-  ...range,
+  ...rangeFields,
   /** Only these figures, such as `sales.sales,sales.orders`. Left out: every figure this person may see. */
   ids: ids.optional(),
   /** The figures to give a value of every day or month for, to draw. */
@@ -72,17 +72,17 @@ export const figuresQuery = z.object({
 });
 
 export const breakdownQuery = z.object({
-  ...range,
+  ...rangeFields,
   /** Such as `sales.products`. */
   id: z.string().max(80),
   limit: z.coerce.number().int().min(1).max(50).default(10),
 });
 
-type Range = Pick<z.output<typeof figuresQuery>, 'period' | 'from' | 'to' | 'compare' | 'filter'>;
+export type RangeQuery = Pick<z.output<typeof figuresQuery>, 'period' | 'from' | 'to' | 'compare' | 'filter'>;
 
-const text = z.object({ en: z.string(), ar: z.string() });
+export const textView = z.object({ en: z.string(), ar: z.string() });
 const measure = z.enum(['money', 'number', 'percent']);
-const periodView = {
+export const periodView = {
   period: z.enum(PERIODS),
   compare: z.enum(COMPARES),
   timeZone: z.string(),
@@ -107,8 +107,8 @@ export const figuresView = z.object({
   figures: z.array(
     z.object({
       id: z.string(),
-      label: text,
-      about: text,
+      label: textView,
+      about: textView,
       measure,
       goodWhen: z.enum(['up', 'down', 'either']),
       kind: z.enum(['period', 'now']),
@@ -125,8 +125,8 @@ export const figuresView = z.object({
 export const breakdownView = z.object({
   ...periodView,
   id: z.string(),
-  label: text,
-  about: text,
+  label: textView,
+  about: textView,
   measure,
   parts: z.array(
     z.object({ key: z.string(), name: z.partialRecord(z.enum(['en', 'ar']), z.string()), value: z.number() }),
@@ -143,8 +143,8 @@ export const figureCatalogView = z.object({
   figures: z.array(
     z.object({
       id: z.string(),
-      label: text,
-      about: text,
+      label: textView,
+      about: textView,
       measure,
       kind: z.enum(['period', 'now']),
       /** Whether it can be drawn over time. */
@@ -152,8 +152,10 @@ export const figureCatalogView = z.object({
       filters: z.array(z.string()),
     }),
   ),
-  breakdowns: z.array(z.object({ id: z.string(), label: text, about: text, measure, filters: z.array(z.string()) })),
-  filters: z.array(z.object({ id: z.string(), label: text, choices: z.array(choice) })),
+  breakdowns: z.array(
+    z.object({ id: z.string(), label: textView, about: textView, measure, filters: z.array(z.string()) }),
+  ),
+  filters: z.array(z.object({ id: z.string(), label: textView, choices: z.array(choice) })),
 });
 
 /** How many choices a filter shows at most. */
@@ -269,14 +271,14 @@ export class Figures {
   }
 
   /** The filters this person may use while these apps are on. */
-  private usable(staff: Staff, on: Set<string>) {
+  usable(staff: Staff, on: Set<string>) {
     return [...this.modules.filters].filter(([, { filter, module }]) => {
       const allowed = typeof filter.permission === 'string' ? [filter.permission] : filter.permission;
       return on.has(module.id) && allowed.some((permission) => can(staff.permissions, permission));
     });
   }
 
-  private async switchedOn(tx: StoreTx) {
+  async switchedOn(tx: StoreTx) {
     const apps = await tx
       .select({ module: storeModules.module })
       .from(storeModules)
@@ -284,7 +286,8 @@ export class Figures {
     return new Set(apps.map((app) => app.module));
   }
 
-  private async context(tx: StoreTx, staff: Staff, range: Range) {
+  /** The store's period, currency and apps switched on, with the filters checked: what reports share with figures. */
+  async context(tx: StoreTx, staff: Staff, range: RangeQuery) {
     const [store] = await tx
       .select({ zone: stores.timeZone, currency: stores.currency })
       .from(stores)
@@ -307,7 +310,7 @@ export class Figures {
 }
 
 /** The span with only the filters a figure takes, and the ones it leaves out. */
-function narrowed(span: Span, takes: readonly string[] = []) {
+export function narrowed(span: Span, takes: readonly string[] = []) {
   const all = span.now.filters;
   const kept = Object.fromEntries(Object.entries(all).filter(([id]) => takes.includes(id)));
   return {
@@ -317,7 +320,7 @@ function narrowed(span: Span, takes: readonly string[] = []) {
   };
 }
 
-const periodOf = (span: Span, currency: string) => ({
+export const periodOf = (span: Span, currency: string) => ({
   period: span.period,
   compare: span.compare,
   timeZone: span.zone,

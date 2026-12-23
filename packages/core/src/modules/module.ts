@@ -4,6 +4,7 @@ import type { Connector } from '../connectors/contracts.js';
 import type { Database, StoreTx } from '../db/database.js';
 import type { EventType, Subscription } from '../events/events.js';
 import type { BreakdownDefinition, FigureDefinition, FilterDefinition } from '../figures/figures.js';
+import type { ReportDefinition } from '../figures/reports.js';
 import type { SecretBox } from '../secrets.js';
 import type { SettingField } from '../settings/fields.js';
 
@@ -72,6 +73,8 @@ export interface ModuleDefinition {
   breakdowns?: BreakdownDefinition[];
   /** What figures can be narrowed by, such as the customer's country. Any module's figures may accept them. */
   filters?: FilterDefinition[];
+  /** Tables of its numbers grouped by date or anything else, with the records behind each row. See docs/reports.md. */
+  reports?: ReportDefinition[];
   /** Work the worker does again and again, across every store, such as running what is due. */
   tasks?: Task[];
   /** Fills the demo store, after the modules it requires have filled theirs. `get` gives a running service. */

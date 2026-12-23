@@ -285,7 +285,7 @@ and every change shows in the audit log.
       store's own time zone ([docs/figures.md](docs/figures.md))
 - [x] 5.3 Dashboards a business arranges itself, from any module's figures, with date ranges and filters
       ([docs/dashboards.md](docs/dashboards.md))
-- [ ] 5.4 Reports with grouping, drill-down to the records behind a number, and export (CSV, Excel, PDF)
+- [x] 5.4 Reports with grouping, drill-down to the records behind a number, and export (CSV, Excel, PDF)
 - [ ] 5.5 Reports sent on a schedule by email or WhatsApp
 - [ ] 5.6 Questions in plain words ("what sold best in Dubai last month?"), answered with a chart, through the agent
       actions (Phase 4)
@@ -412,5 +412,5 @@ Our own payment processing, a drag-and-drop website builder, and running outside
 
 ## Next steps
 
-1. Phase 5: 5.4, reports with grouping, drill-down to the records behind a number, and export; then 5.5 to 5.7.
+1. Phase 5: 5.5, reports sent on a schedule by email or WhatsApp (with the server PDF decided there); then 5.6 and 5.7.
 2. Settle 0.2 (the name and logo) and 0.3 (the first customer).

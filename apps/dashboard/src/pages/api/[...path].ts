@@ -48,7 +48,8 @@ export const ALL: APIRoute = async ({ request, params, url, locals }) => {
     return refuse(502, 'API_UNREACHABLE', 'The server is not answering. Try again in a moment.');
   }
   const headers = new Headers();
-  for (const name of ['content-type', 'x-request-id', 'retry-after']) {
+  // A file, such as a report's export, keeps its name and is never kept by the browser.
+  for (const name of ['content-type', 'x-request-id', 'retry-after', 'content-disposition', 'cache-control']) {
     const value = answer.headers.get(name);
     if (value) headers.set(name, value);
   }

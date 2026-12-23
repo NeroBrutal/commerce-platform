@@ -213,3 +213,25 @@ export function spanOf(choice: Choice | Period, zone: string, at = new Date(), f
     earlierDates: none ? [] : points(earlierFirst, earlierLast),
   };
 }
+
+/** How long a row of a report grouped by date is. A week starts on Monday, as ISO weeks do. */
+export type TimeUnit = 'day' | 'week' | 'month';
+
+/** Every day, week or month a window touches, as "2026-12-01" (a week by its Monday) or "2026-12", oldest first. */
+export function timeKeys(window: Pick<Window, 'from' | 'to' | 'zone'>, unit: TimeUnit): string[] {
+  const first = dateIn(window.from, window.zone);
+  const last = dateIn(new Date(Math.max(window.from.getTime(), window.to.getTime() - 1)), window.zone);
+  const end = order(last);
+  const keys: string[] = [];
+  if (unit === 'month') {
+    for (let at = { ...first, day: 1 }; order(at) <= end; at = shift(at, { months: 1 })) keys.push(label(at, 'month'));
+    return keys;
+  }
+  let at = first;
+  if (unit === 'week') {
+    // Back to Monday: getUTCDay is 0 for Sunday.
+    at = shift(first, { days: -((new Date(order(first)).getUTCDay() + 6) % 7) });
+  }
+  for (; order(at) <= end; at = shift(at, { days: unit === 'week' ? 7 : 1 })) keys.push(label(at, 'day'));
+  return keys;
+}

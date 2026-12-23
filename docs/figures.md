@@ -114,7 +114,8 @@ import { BreakdownChart, FigureChart, FigureTiles, PeriodPicker } from '@commerc
 They read the range from the address (`?period=7d&filter=customers.country:AE`), so a link or a reload keeps it.
 `PeriodPicker` changes the period, as on Home; `RangePicker` changes all of it, with a choice for each filter, as on a
 dashboard. A screen gives what it opens with through `RangeDefaults`; the address then holds only what differs. People
-arrange their own dashboards from these: see [dashboards.md](dashboards.md).
+arrange their own dashboards from these: see [dashboards.md](dashboards.md). The rows and orders behind a number are in
+its report: see [reports.md](reports.md).
 
 ## What there is
 

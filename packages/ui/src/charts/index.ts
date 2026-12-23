@@ -5,6 +5,7 @@ export type { ChartBase } from './frame.js';
 export {
   change,
   changeTone,
+  dateLabel,
   formatChange,
   formatValue,
   type GoodWhen,

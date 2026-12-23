@@ -1,7 +1,7 @@
-import { Table2, ChartColumn } from 'lucide-react';
+import { ArrowUpRight, Table2, ChartColumn } from 'lucide-react';
 import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
 import type { ApiError } from '../api.js';
-import { Button, Problem } from '../components.js';
+import { Button, Link, Problem } from '../components.js';
 import { useDashboard } from '../context.js';
 import type { Text } from '../format.js';
 import { formatValue, slotClass, type Length, type Measure } from './maths.js';
@@ -43,6 +43,8 @@ export interface ChartBase {
   empty?: { title: string; note?: string };
   /** Opens as its table, such as a dashboard part set to show one. The switch still turns it into the chart. */
   startAsTable?: boolean;
+  /** A screen with the detail behind it, such as its report, linked from the chart's head. */
+  more?: { to: string; label: string };
 }
 
 /** The dashboard's language, and how to write a value of this chart in it. */
@@ -109,6 +111,12 @@ export function ChartFrame({
           <h2 id={titleId}>{base.title}</h2>
           {base.note ? <p>{base.note}</p> : null}
         </div>
+        {base.more ? (
+          <Link to={base.more.to} className="chart-more" title={base.more.label}>
+            <ArrowUpRight aria-hidden size={16} className="flip" />
+            <span>{base.more.label}</span>
+          </Link>
+        ) : null}
         {hasData && !base.error ? (
           <Button
             look="quiet"

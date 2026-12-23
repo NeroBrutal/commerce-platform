@@ -194,9 +194,21 @@ describe("the store's MCP address", () => {
     const offered = (await client.listTools()).tools;
     const names = offered.map((tool) => tool.name);
     expect(names).toEqual(
-      expect.arrayContaining(['get_products', 'post_products', 'get_orders', 'get_activity', 'get_approval']),
+      expect.arrayContaining([
+        'get_products',
+        'post_products',
+        'get_orders',
+        'get_activity',
+        'get_approval',
+        // Reports are read, rows and records; their files are for people.
+        'get_reports',
+        'get_reports_by_id',
+        'get_reports_by_id_records',
+      ]),
     );
     for (const refused of [
+      'get_reports_by_id_export',
+      'get_reports_by_id_records_export',
       'post_agents',
       'post_members',
       'get_agents_requests',

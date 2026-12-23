@@ -14,6 +14,7 @@ import {
   Bot,
   ChartColumn,
   Check,
+  ClipboardList,
   ChevronsUpDown,
   LayoutDashboard,
   History,
@@ -39,6 +40,7 @@ import { AllowApp } from './screens/AllowApp.js';
 import { Apps } from './screens/Apps.js';
 import { ChartPreview } from './screens/ChartPreview.js';
 import { Dashboards } from './screens/Dashboards.js';
+import { Reports } from './screens/Reports.js';
 import { Home } from './screens/Home.js';
 import { Media } from './screens/Media.js';
 import { NewStoreForm } from './screens/NewStore.js';
@@ -55,6 +57,7 @@ const text = {
   where: { en: 'You are here', ar: 'أنت هنا' },
   home: { en: 'Home', ar: 'الرئيسية' },
   dashboards: { en: 'Dashboards', ar: 'لوحات المعلومات' },
+  reports: { en: 'Reports', ar: 'التقارير' },
   store: { en: 'Store', ar: 'المتجر' },
   team: { en: 'Team', ar: 'الفريق' },
   agents: { en: 'Agents', ar: 'الوكلاء' },
@@ -124,6 +127,8 @@ const isUnder = (path: string, screen: string) => path === screen || path.starts
 const hidden: (Item & { area: Text })[] = [
   // In the menu under Home, beside it rather than in an area: open to everyone in the store.
   { path: '/dashboards', label: text.dashboards, icon: LayoutDashboard, component: Dashboards, area: text.dashboards },
+  // Under it: each report checks its own role and app, so the list may be empty but the screen is everyone's.
+  { path: '/reports', label: text.reports, icon: ClipboardList, component: Reports, area: text.reports },
   { path: '/agents/allow', label: text.allowApp, icon: Bot, component: AllowApp, area: text.agents },
   // Every chart in every state, for checking how they look. Left out of any build.
   ...(import.meta.env.DEV
@@ -194,6 +199,7 @@ export function Layout(preferences: Preferences) {
           <ul>
             {link({ path: '/', label: text.home, icon: House }, path === '/')}
             {link(hidden[0]!, isUnder(path, '/dashboards'))}
+            {link(hidden[1]!, isUnder(path, '/reports'))}
           </ul>
           {groups.map((group) => (
             <section key={group.label.en}>

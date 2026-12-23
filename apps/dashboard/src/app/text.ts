@@ -28,6 +28,7 @@ export const activity: Record<string, Text> = {
   'dashboard.shared': { en: 'shared the dashboard with the store', ar: 'شارك اللوحة مع المتجر' },
   'dashboard.unshared': { en: 'took the dashboard back from the store', ar: 'سحب اللوحة من المتجر' },
   'dashboard.deleted': { en: 'deleted the shared dashboard', ar: 'حذف اللوحة المشتركة' },
+  'report.exported': { en: 'exported the report', ar: 'صدّر التقرير' },
   'connector.connected': { en: 'connected the service on its own server', ar: 'ربط الخدمة على خادمها الخاص' },
   'connector.key_changed': { en: 'made a new signing key for the service', ar: 'أنشأ مفتاح توقيع جديداً للخدمة' },
   'connector.removed': { en: 'removed the service', ar: 'أزال الخدمة' },

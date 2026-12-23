@@ -6,6 +6,7 @@ import { CORE_PERMISSIONS, PermissionCatalog } from '../access/permissions.js';
 import { BUCKET_TEMPLATE, CONNECTOR_KINDS, type Connector, type ConnectorKind } from '../connectors/contracts.js';
 import { checkFields } from '../settings/fields.js';
 import type { BreakdownDefinition, FigureDefinition, FilterDefinition } from '../figures/figures.js';
+import type { ReportDefinition } from '../figures/reports.js';
 import type { ModuleDefinition } from './module.js';
 
 /** The installed modules, each after the ones it requires. */
@@ -20,6 +21,7 @@ export class ModuleCatalog {
   readonly figures = new Map<string, { figure: FigureDefinition; module: ModuleDefinition }>();
   readonly breakdowns = new Map<string, { breakdown: BreakdownDefinition; module: ModuleDefinition }>();
   readonly filters = new Map<string, { filter: FilterDefinition; module: ModuleDefinition }>();
+  readonly reports = new Map<string, { report: ReportDefinition; module: ModuleDefinition }>();
 
   constructor(modules: readonly ModuleDefinition[]) {
     this.byId = new Map(modules.map((module) => [module.id, module]));
@@ -46,11 +48,36 @@ export class ModuleCatalog {
         this.filters.set(full, { filter, module });
       }
     }
+    for (const module of modules) {
+      for (const report of module.reports ?? []) {
+        const full = `${module.id}.${report.id}`;
+        if (!/^[a-z][a-z0-9-]{0,39}$/.test(report.id))
+          throw new Error(`Report "${full}": use lower-case letters and dashes`);
+        if (this.reports.has(full)) throw new Error(`Report "${full}" is declared twice`);
+        if (report.groups.length === 0 || report.measures.length === 0) {
+          throw new Error(`Report "${full}" needs at least one group and one number`);
+        }
+        this.reports.set(full, { report, module });
+      }
+    }
     // A figure may take another module's filter, but only one that is there.
-    for (const [id, each] of [...this.figures, ...this.breakdowns]) {
-      const taken = 'figure' in each ? each.figure.filters : each.breakdown.filters;
+    for (const [id, each] of [...this.figures, ...this.breakdowns, ...this.reports]) {
+      const taken =
+        'figure' in each ? each.figure.filters : 'breakdown' in each ? each.breakdown.filters : each.report.filters;
       const missing = (taken ?? []).find((filter) => !this.filters.has(filter));
       if (missing) throw new Error(`"${id}" takes the filter "${missing}", which no installed module declares`);
+    }
+    // A report says which figures and breakdowns it is the detail of; each must be there.
+    for (const [id, { report }] of this.reports) {
+      for (const figure of report.measures.flatMap((measure) => (measure.figure ? [measure.figure] : []))) {
+        if (!this.figures.has(figure))
+          throw new Error(`Report "${id}" names the figure "${figure}", which is not there`);
+      }
+      for (const breakdown of report.groups.flatMap((group) => (group.breakdown ? [group.breakdown] : []))) {
+        if (!this.breakdowns.has(breakdown)) {
+          throw new Error(`Report "${id}" names the breakdown "${breakdown}", which is not there`);
+        }
+      }
     }
   }
 
