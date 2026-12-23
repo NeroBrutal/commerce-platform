@@ -250,8 +250,14 @@ export const agentKeys = pgTable(
     /** Shown in Activity next to everything the agent does. */
     name: text().notNull(),
     roleId: uuid().notNull(),
-    /** SHA-256 of the key. The key itself is shown once and never stored. */
-    keyHash: text().notNull().unique(),
+    /**
+     * SHA-256 of the key. The key itself is shown once and never stored. Empty for a key an app was given by signing in
+     * (OAuth): it works only through that app's tokens (`agent_tokens`).
+     */
+    keyHash: text().unique(),
+    /** For a key given by signing in: the app's client id, and its name as it was then. */
+    appId: text(),
+    appName: text(),
     /** The person who made it, as they were named then. */
     madeBy: text().notNull(),
     expiresAt: at().notNull(),
@@ -274,6 +280,52 @@ export const agentKeys = pgTable(
     check('agent_keys_calls_per_hour', sql`${t.callsPerHour} between 1 and 100000`),
   ],
 );
+
+/**
+ * The tokens an app gets by signing in (OAuth) for one of the store's agent keys: a one-time code, an access token that
+ * works for an hour, and a refresh token that works once, for the next pair. Only their SHA-256 is kept. Each token
+ * carries its store, so it is found inside that store only.
+ */
+export const agentTokens = pgTable(
+  'agent_tokens',
+  {
+    id: id(),
+    storeId: storeId(),
+    keyId: uuid().notNull(),
+    kind: text().notNull(),
+    tokenHash: text().notNull().unique(),
+    /** The app's client id, as the code was given to it. */
+    appId: text().notNull(),
+    expiresAt: at().notNull(),
+    /** A code or refresh token is used once: a second use stops the key. */
+    usedAt: at(),
+    /** For a code: where the app asked to be sent back, its PKCE challenge, and the address it is for. */
+    redirectUri: text(),
+    codeChallenge: text(),
+    resource: text(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index().on(t.storeId, t.keyId),
+    index().on(t.expiresAt),
+    foreignKey({ columns: [t.storeId, t.keyId], foreignColumns: [agentKeys.storeId, agentKeys.id] }).onDelete(
+      'cascade',
+    ),
+    check('agent_tokens_kind', sql`${t.kind} in ('code', 'access', 'refresh')`),
+  ],
+);
+
+/**
+ * Apps that registered themselves to sign in (OAuth dynamic client registration). They belong to no store: an app
+ * gets into a store only when a person there allows it. One never used is forgotten after a day.
+ */
+export const oauthClients = pgTable('oauth_clients', {
+  id: id(),
+  name: text().notNull(),
+  redirectUris: text().array().notNull(),
+  createdAt: createdAt(),
+  lastUsedAt: at(),
+});
 
 /** How many calls each key made in each hour. Only the last hours are kept. */
 export const agentKeyCalls = pgTable(

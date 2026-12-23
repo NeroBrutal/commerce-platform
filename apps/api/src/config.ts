@@ -11,6 +11,8 @@ export const apiConfig = storageConfig.extend({
   PORT: z.coerce.number().int().default(5100),
   /** Where people and websites reach this API. */
   API_URL: z.url(),
+  /** Where people reach the dashboard: apps that sign in to a store send them there to allow it. */
+  DASHBOARD_URL: z.url(),
   DATABASE_URL: z.url(),
   /** The sign-in address people see, which every token names as its issuer. */
   AUTH_ISSUER: z.url(),

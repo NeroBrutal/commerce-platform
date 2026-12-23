@@ -9,6 +9,8 @@ import { AgentCalls, AgentCallsController } from './agents/agent-calls.js';
 import { AgentKeys, AgentKeysController } from './agents/agent-keys.js';
 import { AgentRequests, AgentRequestsController } from './agents/agent-requests.js';
 import { McpController } from './agents/mcp.js';
+import { AgentSignIn } from './agents/sign-in.js';
+import { SignInController, SignInPageController } from './agents/sign-in.controller.js';
 import { BrandingController, BrandingService } from './branding/branding.js';
 import { Connectors, ConnectorsController } from './connectors/connectors.js';
 import { Database } from './db/database.js';
@@ -56,6 +58,8 @@ export class PlatformModule implements NestModule {
       AgentRequestsController,
       AgentCallsController,
       McpController,
+      SignInController,
+      SignInPageController,
       PicturesController,
       MediaController,
       StoreStorageController,
@@ -87,6 +91,7 @@ export class PlatformModule implements NestModule {
         AgentKeys,
         AgentRequests,
         AgentCalls,
+        AgentSignIn,
         StoreStorage,
         Pictures,
         MediaLibrary,

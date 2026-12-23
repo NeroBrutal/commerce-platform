@@ -6,6 +6,7 @@ export * from './access/permissions.js';
 export * from './agents/actions.js';
 export * from './agents/agent-calls.js';
 export * from './agents/agent-keys.js';
+export * from './agents/sign-in.js';
 export * from './agents/agent-requests.js';
 export * from './audit/audit.js';
 export * from './branding/branding.js';

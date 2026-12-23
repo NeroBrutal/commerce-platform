@@ -5,8 +5,21 @@ import type { Text } from '@commerce/ui';
  * address, and its new key right after it is made. docs/connect-agents.md gives the same steps with placeholders, and
  * a test keeps the two the same.
  */
-export const AGENTS = ['claude-code', 'cursor', 'vscode', 'codex', 'claude-api', 'openai-api', 'other'] as const;
+export const AGENTS = [
+  'claude-ai',
+  'chatgpt',
+  'claude-code',
+  'cursor',
+  'vscode',
+  'codex',
+  'claude-api',
+  'openai-api',
+  'other',
+] as const;
 export type AgentId = (typeof AGENTS)[number];
+
+/** Agents that sign in (OAuth): given only the address, they send a person to the dashboard to allow them. No key. */
+export const SIGNS_IN: readonly AgentId[] = ['claude-ai', 'chatgpt'];
 
 export interface Step {
   note: Text;
@@ -27,6 +40,8 @@ export const SECRET = 'STORE_AGENT_SECRET';
 export const KEY_PLACEHOLDER = 'ak_…';
 
 export const agentNames: Record<AgentId, string> = {
+  'claude-ai': 'Claude',
+  chatgpt: 'ChatGPT',
   'claude-code': 'Claude Code',
   cursor: 'Cursor',
   vscode: 'VS Code',
@@ -68,6 +83,26 @@ const json = (value: unknown) =>
 
 export function connectSteps(agent: AgentId, { address, name, key = KEY_PLACEHOLDER }: Connection): Step[] {
   switch (agent) {
+    case 'claude-ai':
+      return [
+        {
+          note: {
+            en: 'In Claude, on the web, the desktop app or the phone app, add a custom connector with this address. Claude sends you here to sign in and choose the role it may have: no key is needed. The address must be public, as Claude reaches it from Anthropic’s servers.',
+            ar: 'في Claude، على الويب أو تطبيق الحاسوب أو الهاتف، أضف موصلاً مخصصاً بهذا العنوان. يرسلك Claude إلى هنا لتسجيل الدخول واختيار الدور المسموح له: لا حاجة إلى مفتاح. يجب أن يكون العنوان عاماً، لأن Claude يصل إليه من خوادم Anthropic.',
+          },
+          code: address,
+        },
+      ];
+    case 'chatgpt':
+      return [
+        {
+          note: {
+            en: 'In ChatGPT, add this address as a custom MCP connector that signs in with OAuth. ChatGPT sends you here to sign in and choose the role it may have: no key is needed. The address must be public, as ChatGPT reaches it from OpenAI’s servers.',
+            ar: 'في ChatGPT، أضف هذا العنوان كموصل MCP مخصص يسجّل الدخول عبر OAuth. يرسلك ChatGPT إلى هنا لتسجيل الدخول واختيار الدور المسموح له: لا حاجة إلى مفتاح. يجب أن يكون العنوان عاماً، لأن ChatGPT يصل إليه من خوادم OpenAI.',
+          },
+          code: address,
+        },
+      ];
     case 'claude-code':
       return [
         {

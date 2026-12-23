@@ -48,7 +48,14 @@ export async function createApp(parts: CoreParts, options: AppOptions = {}): Pro
       response.setHeader('content-security-policy', "default-src 'none'; style-src 'unsafe-inline'; sandbox");
     },
   });
-  app.setGlobalPrefix('v1', { exclude: [{ path: 'health', method: RequestMethod.GET }] });
+  app.setGlobalPrefix('v1', {
+    exclude: [
+      { path: 'health', method: RequestMethod.GET },
+      // Apps that sign in to a store look for these at the API's root (OAuth, agents/sign-in.controller.ts).
+      { path: '.well-known/{*rest}', method: RequestMethod.GET },
+      { path: 'oauth/{*rest}', method: RequestMethod.ALL },
+    ],
+  });
   app.enableShutdownHooks();
 
   if (options.docs) {

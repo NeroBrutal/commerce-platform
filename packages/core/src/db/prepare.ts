@@ -124,8 +124,12 @@ async function migrateModule(client: pg.Client, module: string, folder: string):
   }
 }
 
-/** Tables that hold no store's data. Anything else must have a store_id, or preparing the database stops. */
-const SHARED_TABLES = ['platform_settings', 'users', 'stores', 'module_migrations'];
+/**
+ * Tables that hold no store's data. Anything else must have a store_id, or preparing the database stops.
+ * `oauth_clients`: apps that registered to sign in, only a name and where to send people back; what they get in a store
+ * is that store's (`agent_keys`, `agent_tokens`).
+ */
+const SHARED_TABLES = ['platform_settings', 'users', 'stores', 'module_migrations', 'oauth_clients'];
 
 async function assertStoreTables(client: pg.Client): Promise<void> {
   const { rows } = await client.query<{ relname: string }>(

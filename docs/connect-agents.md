@@ -7,13 +7,37 @@ store's own address filled in, and the key as well right after it is made: choos
 You need:
 
 - **The MCP address.** It is on the Agents screen, and looks like `https://<api>/v1/stores/<store id>/mcp`.
-- **A key.** On the Agents screen, choose **Make a key**. Give it the role that fits the work: **Viewer** for an agent
+- **A key**, for every agent but Claude and ChatGPT, which sign in instead. On the Agents screen, choose **Make a key**. Give it the role that fits the work: **Viewer** for an agent
   that only answers questions, or a role of your own with just the permissions it needs. The key is shown once.
 
 Every guide below keeps the key in one environment variable, `STORE_AGENT_SECRET`, rather than in a settings file that
 may be shared or checked in. (Cursor does not fill in variables whose names end in `_KEY` or `_TOKEN`, so the name ends
 in `_SECRET`.) The examples call the store `store`; the dashboard uses the store's handle, so several stores can be
 connected side by side.
+
+## Claude
+
+In Claude, on the web, the desktop app or the phone app, add a custom connector with this address. Claude sends you here to sign in and choose the role it may have: no key is needed. The address must be public, as Claude reaches it from Anthropic’s servers.
+
+```text
+https://<api>/v1/stores/<store id>/mcp
+```
+
+Claude opens the dashboard's **Connect an app** page. Sign in, choose the role Claude may have and how long it may
+work, and choose **Allow**. Claude is then an agent like one with a key: it shows under **Agents → Keys** as
+"Claude · <your name>", and **Stop key** there cuts it off at once. Only people who may manage agents can allow it,
+with a role that allows no more than their own.
+
+## ChatGPT
+
+In ChatGPT, add this address as a custom MCP connector that signs in with OAuth. ChatGPT sends you here to sign in and choose the role it may have: no key is needed. The address must be public, as ChatGPT reaches it from OpenAI’s servers.
+
+```text
+https://<api>/v1/stores/<store id>/mcp
+```
+
+The same **Connect an app** page follows, as for Claude. [agents.md](agents.md#signing-in-oauth) explains how the
+sign-in works.
 
 ## Claude Code
 

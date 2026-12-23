@@ -269,9 +269,10 @@ they become the API, the dashboard's actions and an agent's tools at the same ti
       step with the Test button, and leaves it for a person to check and save: **Fill in with AI** on the form, with the
       store's AI account; starting a payment, refunding or sending is tried only when the person allows it, and the AI
       never sees the key ([docs/api-services.md](docs/api-services.md#filling-it-in-from-the-documentation))
-- [ ] 4.11 Sign-in for agents with OAuth, so the Claude.ai and ChatGPT websites and apps can add a store as a
-      connector: the person signs in, picks the store and a role, and the agent gets a key that works like any other
-      (after: 4.2)
+- [x] 4.11 Sign-in for agents with OAuth, so the Claude.ai and ChatGPT websites and apps can add a store as a
+      connector: the person signs in, picks a role (the store is the one whose address the app was given), and the
+      agent gets a key that works like any other; refresh tokens work once, a reused one stops the key
+      ([docs/agents.md](docs/agents.md#signing-in-oauth))
 
 **Done when** an agent connected with one key answers questions and makes changes in every module, within its role,
 and every change shows in the audit log.

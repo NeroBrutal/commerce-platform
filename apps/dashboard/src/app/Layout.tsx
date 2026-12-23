@@ -33,6 +33,7 @@ import type { Preferences } from './preferences.js';
 import { dashboards } from './modules.js';
 import { Activity } from './screens/Activity.js';
 import { Agents } from './screens/Agents.js';
+import { AllowApp } from './screens/AllowApp.js';
 import { Apps } from './screens/Apps.js';
 import { Home } from './screens/Home.js';
 import { Media } from './screens/Media.js';
@@ -52,6 +53,7 @@ const text = {
   store: { en: 'Store', ar: 'المتجر' },
   team: { en: 'Team', ar: 'الفريق' },
   agents: { en: 'Agents', ar: 'الوكلاء' },
+  allowApp: { en: 'Connect an app', ar: 'ربط تطبيق' },
   activity: { en: 'Activity', ar: 'النشاط' },
   files: { en: 'Pictures & files', ar: 'الصور والملفات' },
   apps: { en: 'Apps', ar: 'التطبيقات' },
@@ -105,6 +107,14 @@ function useScreens() {
 
 const isUnder = (path: string, screen: string) => path === screen || path.startsWith(`${screen}/`);
 
+/**
+ * Pages reached by a link rather than the menu. An app that signs in to the store sends the person here (OAuth); the
+ * page itself says when they may not allow it.
+ */
+const hidden: (Item & { area: Text })[] = [
+  { path: '/agents/allow', label: text.allowApp, icon: Bot, component: AllowApp, area: text.agents },
+];
+
 export function Layout(preferences: Preferences) {
   const { say, path, store, language, can, screenRound } = useDashboard();
   const { groups, modules } = useScreens();
@@ -116,8 +126,13 @@ export function Layout(preferences: Preferences) {
     setLastPlace(place);
     setMenuOpen(false);
   }
-  const screen = groups.flatMap((group) => group.items).find((item) => isUnder(path, item.path));
-  const area = screen ? groups.find((group) => group.items.includes(screen))?.label : undefined;
+  // Pages kept out of the menu, open to anyone in the store, come first.
+  const screen = [...hidden, ...groups.flatMap((group) => group.items)].find((item) => isUnder(path, item.path));
+  const area = screen
+    ? 'area' in screen
+      ? (screen.area as Text)
+      : groups.find((group) => group.items.includes(screen))?.label
+    : undefined;
   const folded = preferences.sidebar === 'folded';
   const title = path === '/' ? say(text.home) : screen ? say(screen.label) : say(text.notHere);
 

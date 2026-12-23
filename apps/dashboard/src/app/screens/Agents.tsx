@@ -30,6 +30,8 @@ interface Key {
   name: string;
   roleName: string;
   madeBy: string;
+  /** An app that signed in for this key, such as Claude or ChatGPT. */
+  appName: string | null;
   state: State;
   expiresAt: string;
   cancelledAt: string | null;
@@ -64,8 +66,8 @@ const text = {
   where: { en: 'Connect an agent', ar: 'ربط وكيل' },
   address: { en: 'MCP address', ar: 'عنوان MCP' },
   addressHint: {
-    en: 'Give an agent this address and one of the keys below. It works with any agent that supports MCP.',
-    ar: 'أعطِ الوكيل هذا العنوان وأحد المفاتيح أدناه. يعمل مع أي وكيل يدعم MCP.',
+    en: 'Give an agent this address and one of the keys below. Claude and ChatGPT need only the address: they send you here to sign in and allow them.',
+    ar: 'أعطِ الوكيل هذا العنوان وأحد المفاتيح أدناه. يحتاج Claude وChatGPT إلى العنوان فقط: يرسلانك إلى هنا لتسجيل الدخول والسماح لهما.',
   },
   copy: { en: 'Copy', ar: 'نسخ' },
   copied: { en: 'Copied', ar: 'تم النسخ' },
@@ -110,6 +112,8 @@ const text = {
   used: { en: 'Last used', ar: 'آخر استخدام' },
   neverUsed: { en: 'Not used yet', ar: 'لم يُستخدم بعد' },
   madeBy: { en: 'Made by', ar: 'أنشأه' },
+  allowedBy: { en: 'allowed by', ar: 'بموافقة' },
+  signedIn: { en: 'Signed in from', ar: 'دخل من' },
   cancel: { en: 'Stop key', ar: 'إيقاف المفتاح' },
   cancelNote: {
     en: 'stops working at once, for good. Its past activity stays.',
@@ -202,7 +206,7 @@ function Keys({ making, onDone }: { making: boolean; onDone: () => void }) {
   const { say, at, date, time, number, notify, can, query, go } = useDashboard();
   const agents = useApi<Agents>(at('/agents'));
   const asked = query.get('connect');
-  const agent = isAgent(asked) ? asked : 'claude-code';
+  const agent = isAgent(asked) ? asked : 'claude-ai';
   const showAgent = (next: string) => go(`/agents?show=keys&connect=${next}`, { replace: true });
   const [made, setMade] = useState<string>();
   const [cancelling, setCancelling] = useState<Key>();
@@ -248,7 +252,17 @@ function Keys({ making, onDone }: { making: boolean; onDone: () => void }) {
                       <div>
                         <strong>{key.name}</strong>
                         <p className="soft">
-                          {roleName(key.roleName)} · {say(text.madeBy)} <bdi>{key.madeBy}</bdi>
+                          {roleName(key.roleName)} ·{' '}
+                          {key.appName ? (
+                            <>
+                              {say(text.signedIn)} <bdi>{key.appName}</bdi>, {say(text.allowedBy)}{' '}
+                              <bdi>{key.madeBy}</bdi>
+                            </>
+                          ) : (
+                            <>
+                              {say(text.madeBy)} <bdi>{key.madeBy}</bdi>
+                            </>
+                          )}
                         </p>
                         <p className="soft">
                           {key.cancelledAt

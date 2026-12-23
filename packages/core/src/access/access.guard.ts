@@ -1,16 +1,18 @@
 import { createHash } from 'node:crypto';
 import { Inject, Injectable, type CanActivate, type ExecutionContext } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import { and, eq, gt, isNull, lt, or, sql } from 'drizzle-orm';
+import { and, eq, gt, inArray, isNull, lt, or, sql } from 'drizzle-orm';
 import type { Response } from 'express';
 import { z } from 'zod';
 import { Database } from '../db/database.js';
 import { ActionCatalog, needsApproval } from '../agents/actions.js';
 import { AgentCalls } from '../agents/agent-calls.js';
 import { countCall } from '../agents/calls.js';
-import { agentKeys, agentRequests, memberships, roles, storeModules, websites } from '../db/schema.js';
+import { storeOfToken } from '../agents/sign-in.js';
+import { agentKeys, agentRequests, agentTokens, memberships, roles, storeModules, websites } from '../db/schema.js';
 import { forbidden, notFound, signInNeeded, AppError } from '../errors.js';
 import { ENDPOINT, type CommerceRequest, type EndpointOptions } from '../http/endpoint.js';
+import { PublicAddress } from '../http/public-address.js';
 import { TokenVerifier } from '../identity/token-verifier.js';
 import { ModuleCatalog } from '../modules/catalog.js';
 import { acting } from './acting.js';
@@ -35,6 +37,7 @@ export class AccessGuard implements CanActivate {
     @Inject(ModuleCatalog) private readonly modules: ModuleCatalog,
     @Inject(ActionCatalog) private readonly actions: ActionCatalog,
     @Inject(AgentCalls) private readonly calls: AgentCalls,
+    @Inject(PublicAddress) private readonly address: PublicAddress,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -77,11 +80,24 @@ export class AccessGuard implements CanActivate {
       actingFor(agent);
       return true;
     }
-    if (token?.startsWith('ak_') || access === 'agent') {
+    if (token?.startsWith('ak_') || token?.startsWith('at_') || access === 'agent') {
       if (access === 'signed-in' || access === 'platform-admin')
         throw forbidden('Agent keys work only in their store.');
       // The MCP address itself is not counted: the actions its tools take are.
-      const agent = await this.agent(token, request.params['storeId'], access !== 'agent', watch);
+      const agent = await this.agent(token, request.params['storeId'], access !== 'agent', watch).catch((error) => {
+        // Turned away at the MCP address: an app that signs in (OAuth) learns here where to (RFC 9728).
+        if (access === 'agent' && error instanceof AppError && error.status === 401) {
+          const storeId = String(request.params['storeId']);
+          if (z.uuid().safeParse(storeId).success) {
+            const metadata = `${this.address.origin}/.well-known/oauth-protected-resource/v1/stores/${storeId}/mcp`;
+            context
+              .switchToHttp()
+              .getResponse<Response>()
+              .setHeader('www-authenticate', `Bearer resource_metadata="${metadata}"`);
+          }
+        }
+        throw error;
+      });
       if (access !== 'agent') this.agentMay(endpoint, agent);
       await this.moduleIsOn(context, agent.storeId);
       request.staff = { ...agent, requestId: request.requestId };
@@ -121,7 +137,10 @@ export class AccessGuard implements CanActivate {
     return website;
   }
 
-  /** An agent with one of the store's keys. A key of another store answers exactly like a wrong one. */
+  /**
+   * An agent with one of the store's keys, or with an access token an app got by signing in for one. A key or token of
+   * another store answers exactly like a wrong one.
+   */
   private async agent(
     key: string | undefined,
     storeId: unknown,
@@ -133,8 +152,10 @@ export class AccessGuard implements CanActivate {
       'AGENT_KEY_NOT_ACCEPTED',
       'Send a working agent key of this store as a bearer token.',
     );
-    if (!key || !AGENT_KEY.test(key) || !z.uuid().safeParse(storeId).success) throw refused;
+    if (!key || !z.uuid().safeParse(storeId).success) throw refused;
     const id = storeId as string;
+    const signedIn = key.startsWith('at_');
+    if (signedIn ? storeOfToken(key, 'access') !== id : !AGENT_KEY.test(key)) throw refused;
     const keyHash = hashKey(key);
     const found = await this.db.inStore(id, async (tx) => {
       const now = new Date();
@@ -148,7 +169,27 @@ export class AccessGuard implements CanActivate {
         })
         .from(agentKeys)
         .innerJoin(roles, eq(roles.id, agentKeys.roleId))
-        .where(and(eq(agentKeys.keyHash, keyHash), isNull(agentKeys.cancelledAt), gt(agentKeys.expiresAt, now)));
+        .where(
+          and(
+            signedIn
+              ? inArray(
+                  agentKeys.id,
+                  tx
+                    .select({ id: agentTokens.keyId })
+                    .from(agentTokens)
+                    .where(
+                      and(
+                        eq(agentTokens.tokenHash, keyHash),
+                        eq(agentTokens.kind, 'access'),
+                        gt(agentTokens.expiresAt, now),
+                      ),
+                    ),
+                )
+              : eq(agentKeys.keyHash, keyHash),
+            isNull(agentKeys.cancelledAt),
+            gt(agentKeys.expiresAt, now),
+          ),
+        );
       if (!row) return undefined;
       known(id, row.id);
       if (counted) await countCall(tx, row);

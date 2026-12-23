@@ -1,6 +1,13 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { AGENTS, connectSteps, KEY_PLACEHOLDER, SECRET, serverName } from '../../apps/dashboard/src/app/connect.js';
+import {
+  AGENTS,
+  connectSteps,
+  KEY_PLACEHOLDER,
+  SECRET,
+  serverName,
+  SIGNS_IN,
+} from '../../apps/dashboard/src/app/connect.js';
 import { claudeRequest } from '../../examples/agents/ask-claude.js';
 import { openAiRequest } from '../../examples/agents/ask-openai.js';
 
@@ -22,7 +29,7 @@ describe('connecting an agent', () => {
   });
 
   it('gives each agent the address, and the key once it is made, kept out of shared settings files', () => {
-    for (const agent of AGENTS) {
+    for (const agent of AGENTS.filter((each) => !SIGNS_IN.includes(each))) {
       const steps = connectSteps(agent, { address, name: 'cedar', key });
       const all = steps.map((step) => step.code).join('\n');
       expect(all, agent).toContain(address);
@@ -44,6 +51,15 @@ describe('connecting an agent', () => {
       url: address,
       headers: { Authorization: `Bearer \${env:${SECRET}}` },
     });
+  });
+
+  it('gives the agents that sign in only the address: a person allows them, and no key is passed around', () => {
+    for (const agent of SIGNS_IN) {
+      const steps = connectSteps(agent, { address, name: 'cedar', key });
+      expect(steps.map((step) => step.code)).toEqual([address]);
+      expect(steps[0]!.note.en).toContain('no key is needed');
+      expect(steps[0]!.note.ar).not.toBe('');
+    }
   });
 
   it('shows where the key goes until one is made', () => {

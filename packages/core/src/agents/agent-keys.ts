@@ -35,6 +35,8 @@ const keyView = z.object({
   roleId: z.string(),
   roleName: z.string(),
   madeBy: z.string(),
+  /** For a key an app got by signing in, such as Claude or ChatGPT: the app's name. */
+  appName: z.string().nullable(),
   state: z.enum(['active', 'expired', 'cancelled']),
   expiresAt: z.date(),
   cancelledAt: z.date().nullable(),

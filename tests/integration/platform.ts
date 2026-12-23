@@ -89,7 +89,7 @@ export async function startPlatform() {
     modules,
     tokens: new TokenVerifier({ issuer: ISSUER, audience: 'commerce-api', keys }),
     secrets: new SecretBox(randomBytes(32).toString('base64')),
-    address: new PublicAddress('https://api.test'),
+    address: new PublicAddress('https://api.test', 'https://dashboard.test'),
     // The tests' pretend services listen on this machine.
     outside: new OutsideCalls({ allowLocal: true, timeoutMs: 2000 }),
     // Files are kept in memory here; tests/integration/storage.test.ts tries the real storage.

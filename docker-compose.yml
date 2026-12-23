@@ -32,6 +32,7 @@ x-file-settings: &file-settings
 x-api-settings: &api-settings
   <<: *file-settings
   API_URL: ${API_URL:?Run ./setup first}
+  DASHBOARD_URL: ${DASHBOARD_URL:?Run ./setup first}
   DATABASE_URL: postgres://commerce_api:${DATABASE_API_PASSWORD}@database:5432/commerce
   AUTH_ISSUER: ${AUTH_URL}/realms/commerce
   AUTH_INTERNAL_URL: http://identity:8080/realms/commerce

@@ -18,6 +18,39 @@ key, and uses MCP, which most agents speak.
 
 **Stop key** ends it at once, for good. A key also stops on its end date. Its past activity stays.
 
+## Signing in (OAuth)
+
+Claude (on the web, the desktop and the phone) and ChatGPT add an MCP server by its address alone and sign in, rather
+than take a key. The platform signs them in itself, as the MCP authorization spec asks (OAuth 2.1), and what they get
+is an agent key like any other: one store, one role, approvals, calls an hour, its name in Activity.
+
+1. The person adds the store's MCP address in the app. The address answers `401` with
+   `WWW-Authenticate: Bearer resource_metadata="<api>/.well-known/oauth-protected-resource/v1/stores/<store id>/mcp"`,
+   which names the API as the place to sign in (`/.well-known/oauth-authorization-server`).
+2. The app makes itself known: by the https address of its own description (a client ID metadata document, which the
+   platform reads and which must name itself), or by registering at `/oauth/register`. Registering is open, as these
+   apps expect: a registration holds only a name and the addresses to send people back to, and gets nothing in a store
+   by itself. One never used is forgotten after a day.
+3. The app sends the person to `/oauth/authorize`, which checks the app and the address to send them back to (https,
+   or this computer for an app running on it, whatever its port) and passes them to the dashboard's **Connect an app**
+   page, `/<store>/agents/allow`. A wrong app or address is never sent back to: the page says what is wrong instead.
+4. The page shows the app, where it sends the person back to (with a warning when that is this computer) and how it is
+   known. Someone who may manage agents (`agents.edit`) chooses a role that allows no more than their own and how long
+   it works (90 days unless chosen), and allows it. That makes an agent key named "<app> · <person>", with no key of
+   its own to copy, and a one-time code for the app. **Cancel** sends the app a refusal.
+5. The app trades the code at `/oauth/token`, proving with PKCE (S256) that it started the sign-in, for an access token
+   that works for an hour and a refresh token. Each refresh token works once and brings the next pair; none works past
+   the key's end.
+
+The tokens work like the key, for the store they were given in only (each carries its store, and is looked for there
+alone), and the platform keeps only their hashes. A code or refresh token used twice may have been stolen, so the key
+stops at once. So does **Stop key**, and the app signing out (`/oauth/revoke`). Keys made by signing in never skip a
+person's approval. Each answer to the app names who answered (`iss`, RFC 9207), and tokens are issued for the store's
+MCP address only (`resource`, RFC 8707).
+
+These addresses are at the API's root, outside `/v1`, where apps look for them. `DASHBOARD_URL` tells the API where to
+send people to allow an app.
+
 ## What an agent may do
 
 Every staff endpoint of the platform and of every module is an action, and the actions are the agent's tools: one

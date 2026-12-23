@@ -982,3 +982,19 @@ main.narrow .page {
 .toolbar.log-head {
   padding-inline: 1rem;
 }
+
+/* Connect an app: an app signing in to the store (OAuth), allowed by a person. */
+.allow-app {
+  max-width: 40rem;
+}
+.allow-app-who {
+  margin: 0;
+  font-size: 1rem;
+  overflow-wrap: anywhere;
+}
+.allow-app-warn {
+  padding: 0.625rem 0.75rem;
+  border-radius: 8px;
+  background: var(--waiting-ground);
+  color: var(--waiting-ink);
+}

@@ -1,6 +1,6 @@
 import { Button, Choices, useDashboard, type Text } from '@commerce/ui';
 import { Copy } from 'lucide-react';
-import { AGENTS, agentNames, connectSteps, KEY_PLACEHOLDER, serverName, type AgentId } from '../connect.js';
+import { AGENTS, agentNames, connectSteps, KEY_PLACEHOLDER, serverName, SIGNS_IN, type AgentId } from '../connect.js';
 
 const text = {
   agent: { en: 'Agent', ar: 'الوكيل' },
@@ -44,7 +44,10 @@ export function ConnectAgent({
   agentKey?: string;
 }) {
   const { say, store, notify } = useDashboard();
-  const steps = connectSteps(agent, { address, name: serverName(store.slug), key: agentKey });
+  // With a key just made, only the agents that take a key: those that sign in do not use one.
+  const offered = agentKey ? AGENTS.filter((each) => !SIGNS_IN.includes(each)) : AGENTS;
+  const shown = offered.includes(agent) ? agent : offered[0]!;
+  const steps = connectSteps(shown, { address, name: serverName(store.slug), key: agentKey });
   const copy = (value: string) =>
     void navigator.clipboard.writeText(value).then(
       () => notify(say(text.copied)),
@@ -54,11 +57,11 @@ export function ConnectAgent({
     <div className="connect">
       <Choices
         label={say(text.agent)}
-        value={agent}
-        options={AGENTS.map((each) => ({ value: each, label: agentNames[each] }))}
+        value={shown}
+        options={offered.map((each) => ({ value: each, label: agentNames[each] }))}
         onChange={onAgent}
       />
-      {agentKey ? null : (
+      {agentKey || SIGNS_IN.includes(shown) ? null : (
         <div className="soft">
           <Note text={say(text.placeholder)} />
         </div>
