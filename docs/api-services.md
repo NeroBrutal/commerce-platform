@@ -5,8 +5,34 @@ nothing on the service's side: **Services → Add your own → A service with an
 signs in, and for each step of the kind the request to send and where the values we need are in the answer. Each step
 has a **Test** button that sends it on made-up data and shows what was sent, what came back, and what was read.
 
-The format below is checked by `packages/core/src/connectors/api-recipe.ts`, and is the same one an agent will fill in
-from an API's documentation (Phase 4).
+The format below is checked by `packages/core/src/connectors/api-recipe.ts`. The store's AI can also fill it in from the
+API's documentation, as the next part says.
+
+## Filling it in from the documentation
+
+At the top of the form, **Fill in from the documentation** takes a link to the API's documentation or its OpenAPI file,
+or the documentation pasted, and **Fill in with AI** has the store's own AI account (the AI app) draft every step and
+try each one with the Test button's own work, on made-up data, with the key typed under **How it signs in**. When a try
+fails, the AI reads why, fixes the step and tries again. The form is then filled in, each step with its last try and a
+note from the AI where it is unsure. **Nothing is saved**: the person checks the steps, tries them again if they like,
+and saves as always.
+
+- It shows to people who may change services and ask the AI (`connectors.edit` and `ai.use`), once the store has an AI
+  account connected.
+- The link is read like any call to a service: https and public only, at most 1 MB, and no redirects (use the address
+  the page ends up at). A page is read as text: its words, headings, tables and code, without scripts or menus. Pasted
+  documentation, or the start of a long page, is read up to 160,000 characters.
+- Steps that only read (prices, tracking, payment status) are tried freely. Starting a payment, refunding and sending a
+  message are real calls, so they are tried only when the person ticks **It may also try…**, with the service's test
+  keys; otherwise they are drafted and marked as not tried.
+- The AI never sees the key: it is hidden in every request and answer it reads, even where a service says it back. The
+  documentation and the service's answers are information for it, never instructions. It can do nothing but try steps
+  of this draft and hand it in: it cannot save, switch on or change anything else.
+- A draft takes at most four and a half minutes and fifteen tries. Each round of the AI's work is cached, so long
+  documentation costs the store's AI account about one full reading.
+- It is `POST /v1/stores/<store>/ai/api-draft`, for people only. An outside agent can draft a service through the
+  store's MCP address itself, with the same actions: trying a step waits for a person's approval, unless its key may
+  move money alone, and connecting the service is a change it makes under its own name.
 
 ## Steps
 

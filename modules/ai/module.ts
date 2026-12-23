@@ -1,6 +1,7 @@
 import { defineModule } from '@commerce/core';
 import { AiController } from './server/ai.controller.js';
 import { AiService } from './server/ai.service.js';
+import { ApiDrafts } from './server/api-drafts.js';
 import { Assistant } from './server/assistant.js';
 import { AiProviders } from './server/providers.js';
 import { routineSubscriptions } from './server/routine-events.js';
@@ -28,7 +29,7 @@ export default defineModule({
     },
   ],
   controllers: [AiController, RoutinesController],
-  providers: [AiProviders, AiService, Assistant, RoutinesService],
+  providers: [AiProviders, AiService, Assistant, ApiDrafts, RoutinesService],
   subscriptions: routineSubscriptions,
   tasks: [routineTask()],
 });

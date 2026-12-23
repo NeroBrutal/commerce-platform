@@ -265,8 +265,10 @@ they become the API, the dashboard's actions and an agent's tools at the same ti
 - [x] 4.8 Guides and examples for connecting the common agents: Claude Code, Cursor, VS Code, Codex, the Claude and
       OpenAI APIs and curl, on the Agents screen with the store's address (and a new key) filled in, and example
       programs that tests run against the API ([docs/connect-agents.md](docs/connect-agents.md))
-- [ ] 4.9 An agent fills in the steps of a service with an API (3.9) from the service's API documentation, tries each
-      step with the Test button, and leaves it for a person to check and save
+- [x] 4.9 An agent fills in the steps of a service with an API (3.9) from the service's API documentation, tries each
+      step with the Test button, and leaves it for a person to check and save: **Fill in with AI** on the form, with the
+      store's AI account; starting a payment, refunding or sending is tried only when the person allows it, and the AI
+      never sees the key ([docs/api-services.md](docs/api-services.md#filling-it-in-from-the-documentation))
 - [ ] 4.11 Sign-in for agents with OAuth, so the Claude.ai and ChatGPT websites and apps can add a store as a
       connector: the person signs in, picks the store and a role, and the agent gets a key that works like any other
       (after: 4.2)

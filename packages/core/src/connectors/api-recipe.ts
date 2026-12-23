@@ -344,12 +344,11 @@ export async function runStep(
   };
   try {
     const answer = await calls.request(url, { method: step.method, headers, ...(body === undefined ? {} : { body }) });
-    trace.answer = {
-      status: answer.status,
-      body: answer.body.length > TRACE_MAX ? `${answer.body.slice(0, TRACE_MAX)}…` : answer.body,
-    };
+    // A service that says the key back, as some do in an error, never shows it in a trace.
+    const said = secret.length >= 4 ? answer.body.replaceAll(secret, HIDDEN) : answer.body;
+    trace.answer = { status: answer.status, body: said.length > TRACE_MAX ? `${said.slice(0, TRACE_MAX)}…` : said };
     if (answer.status < 200 || answer.status > 299) return { ...trace, problem: `It answered ${answer.status}` };
-    const json = answer.body.trim() === '' ? {} : readJson(answer.body);
+    const json = said.trim() === '' ? {} : readJson(said);
     if (json === undefined) return { ...trace, problem: 'Its answer is not JSON' };
     trace.result = read(name, step as never, json, input);
     return trace;

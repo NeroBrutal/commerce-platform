@@ -5,6 +5,8 @@ const BIGGEST_BODY = 256 * 1024;
 /** A picture sent to the API's upload, which checks it again: as large as the API takes. */
 const BIGGEST_PICTURE = 20 * 1024 * 1024;
 const PICTURE_UPLOAD = /^stores\/[\w-]+\/pictures$/;
+/** Drafting a service from its documentation: the AI reading it and trying each step takes longer. */
+const API_DRAFT = /^stores\/[\w-]+\/ai\/api-draft$/;
 
 const refuse = (status: number, code: string, message: string) =>
   Response.json({ error: { code, message } }, { status });
@@ -16,6 +18,7 @@ export const ALL: APIRoute = async ({ request, params, url, locals }) => {
     return refuse(404, 'NOT_FOUND', 'There is nothing at this address.');
   }
   const type = request.headers.get('content-type');
+  const drafting = request.method === 'POST' && API_DRAFT.test(params.path!);
   const limit =
     request.method === 'POST' && PICTURE_UPLOAD.test(params.path!) && /^image\//i.test(type ?? '')
       ? BIGGEST_PICTURE
@@ -37,8 +40,8 @@ export const ALL: APIRoute = async ({ request, params, url, locals }) => {
       },
       ...(body?.byteLength ? { body } : {}),
       redirect: 'manual',
-      // An AI answer can take a while.
-      signal: AbortSignal.timeout(130_000),
+      // An AI answer can take a while; a draft, up to the API's own limit of four and a half minutes.
+      signal: AbortSignal.timeout(drafting ? 300_000 : 130_000),
     });
   } catch (error) {
     console.error('The API cannot be reached:', (error as Error).message);

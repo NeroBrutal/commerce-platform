@@ -102,6 +102,9 @@ export class AnthropicProvider implements AiProvider {
             max_tokens: MAX_TOKENS,
             system: chat.instructions,
             messages,
+            // Each round sends the conversation again: what was sent before is read from the cache, at a tenth of the
+            // price, so long documentation or many look-ups are paid in full once.
+            cache_control: { type: 'ephemeral' },
             ...(tools.length > 0 ? { tools, tool_choice: { type: mustAnswer(chat, round) ? 'none' : 'auto' } } : {}),
           },
           chat.signal ? { signal: chat.signal } : {},

@@ -1,6 +1,7 @@
 import { api, Button, Field, Form, Select, Switch, useDashboard, type ApiError, type Text } from '@commerce/ui';
-import { Play, Plus, Trash2 } from 'lucide-react';
+import { Play, Plus, Sparkles, Trash2 } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
+import { ApiFill, type Filled } from './ApiFill.js';
 import type { ServiceKind as Kind, Service } from './Services.js';
 
 /**
@@ -279,9 +280,9 @@ function emptyStep(name: StepName): StepDraft {
   return { on: true, method, path: '/', headers: [], body: '', bodyType: 'json', answer };
 }
 
-/** A draft from a saved service, or a new one. */
-function draftOf(kind: Kind, service?: Service): Draft {
-  const recipe = service?.recipe as
+/** A draft from a saved service, or a new one; or from a recipe the AI drafted (`from`). */
+function draftOf(kind: Kind, service?: Service, from: Record<string, unknown> | null = service?.recipe ?? null): Draft {
+  const recipe = from as
     | (Omit<Draft, 'name' | 'apiKey' | 'samples' | 'steps' | 'channel'> & {
         channel?: Draft['channel'];
         steps: Partial<Record<StepName, Omit<StepDraft, 'on'>>>;
@@ -344,6 +345,8 @@ export function ApiServiceForm({
   const [traces, setTraces] = useState<Partial<Record<StepName, Trace>>>({});
   const [testing, setTesting] = useState<StepName>();
   const [testErrors, setTestErrors] = useState<Record<string, string>>({});
+  /** What the AI said about each step, after it filled them in. */
+  const [aiNotes, setAiNotes] = useState<Partial<Record<StepName, string>>>({});
   const keySaved = service?.settings.secrets['apiKey'] === true;
   const set = (change: Partial<Draft>) => setDraft((current) => ({ ...current, ...change }));
   const setStep = (name: StepName, change: Partial<StepDraft>) =>
@@ -352,15 +355,31 @@ export function ApiServiceForm({
       steps: { ...current.steps, [name]: { ...current.steps[name]!, ...change } },
     }));
 
-  const test = async (name: StepName) => {
-    setTesting(name);
-    setTestErrors({});
-    const sample = Object.fromEntries(
+  /** A step's test values as the API takes them. */
+  const sampleOf = (name: StepName) =>
+    Object.fromEntries(
       SAMPLES[name].flatMap(({ key, number }) => {
         const value = draft.samples[name]?.[key]?.trim();
         return value ? [[key, number ? Number(value) : key === 'country' ? value.toUpperCase() : value]] : [];
       }),
     );
+
+  const filled = (from: Filled) => {
+    setDraft((current) => ({
+      ...draftOf(kind, service, from.recipe),
+      name: current.name,
+      apiKey: current.apiKey,
+      samples: current.samples,
+    }));
+    setTraces(from.tried);
+    setAiNotes(from.notes.steps);
+    setTestErrors({});
+  };
+
+  const test = async (name: StepName) => {
+    setTesting(name);
+    setTestErrors({});
+    const sample = sampleOf(name);
     try {
       const trace = await api<Trace>('POST', at('/connectors/test-step'), {
         ...(service ? { id: service.id } : {}),
@@ -410,6 +429,16 @@ export function ApiServiceForm({
         return (
           <>
             {picker}
+            <ApiFill
+              kind={kind}
+              {...(service ? { serviceId: service.id } : {})}
+              // Where the person has started, the AI starts from there; an untouched form gives it nothing.
+              {...(draft.baseUrl.trim() ? { current: recipeOf(kind, draft) } : {})}
+              settings={draft.apiKey ? { apiKey: draft.apiKey } : {}}
+              samples={Object.fromEntries(STEPS[kind].map(([name]) => [name, sampleOf(name)]))}
+              stepName={(name) => say(text[name])}
+              onFilled={filled}
+            />
             <Field label={say(text.nameEn)} hint={say(text.nameHint)} error={errors['name.en'] ?? errors['name']}>
               {(props) => (
                 <input
@@ -567,6 +596,7 @@ export function ApiServiceForm({
                   step={draft.steps[name]!}
                   sample={draft.samples[name] ?? {}}
                   trace={traces[name]}
+                  aiNote={aiNotes[name]}
                   testing={testing === name}
                   errors={errors}
                   onChange={(change) => setStep(name, change)}
@@ -596,6 +626,7 @@ function StepEditor({
   step,
   sample,
   trace,
+  aiNote,
   testing,
   errors,
   onChange,
@@ -607,6 +638,8 @@ function StepEditor({
   step: StepDraft;
   sample: Record<string, string>;
   trace: Trace | undefined;
+  /** What the AI said about this step when it filled it in. */
+  aiNote: string | undefined;
   testing: boolean;
   errors: Record<string, string>;
   onChange: (change: Partial<StepDraft>) => void;
@@ -626,6 +659,12 @@ function StepEditor({
         <div>
           <strong>{say(text[name])}</strong>
           <p className="soft">{say(note)}</p>
+          {aiNote ? (
+            <p className="api-step-ai">
+              <Sparkles aria-hidden size={14} />
+              <span dir="auto">{aiNote}</span>
+            </p>
+          ) : null}
           {errors[where] ? <p className="list-error">{errors[where]}</p> : null}
         </div>
         {needed ? null : <Switch label={say(text.use)} on={step.on} onChange={(on) => onChange({ on })} />}

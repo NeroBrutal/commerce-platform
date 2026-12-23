@@ -3,6 +3,7 @@ import { Controller, Delete, Get, Inject, Logger, Post, Put, Req, Res } from '@n
 import { ApiTags } from '@nestjs/swagger';
 import { z } from 'zod';
 import { AiService } from './ai.service.js';
+import { apiDraftRequest, ApiDrafts, DRAFT_MS, type ApiDraftLine, type ApiDraftRequest } from './api-drafts.js';
 import { ANSWER_MS, Assistant, assistantQuestion, type AssistantLine, type AssistantQuestion } from './assistant.js';
 import { AI_PROVIDERS } from './tables.js';
 
@@ -20,11 +21,12 @@ const CONNECT = { permission: 'ai.connect' };
 @ApiTags('AI')
 @Controller('stores/:storeId/ai')
 export class AiController {
-  private readonly logger = new Logger('Assistant');
+  private readonly logger = new Logger('AI');
 
   constructor(
     @Inject(AiService) private readonly ai: AiService,
     @Inject(Assistant) private readonly assistant: Assistant,
+    @Inject(ApiDrafts) private readonly drafts: ApiDrafts,
   ) {}
 
   @Get()
@@ -104,22 +106,63 @@ export class AiController {
   ) {
     // Still a plain error answer when there is no AI account.
     await this.assistant.ready(staff);
+    await this.stream<AssistantLine>(request, response, ANSWER_MS, async (say, signal, from) => {
+      say({ type: 'answer', text: await this.assistant.answer(staff, input, from, say, signal) });
+    });
+  }
+
+  @Post('api-draft')
+  @Endpoint({
+    summary:
+      'Draft a service with an API from its documentation with the AI, trying each step as the Test button does. Nothing is saved: the draft is shown for the person to check and save. The answer is one JSON line per step tried, then the draft',
+    access: { permission: 'connectors.edit' },
+    // Trying a step is a real call to the service, as with the Test button.
+    risk: 'money',
+    peopleOnly: true,
+    body: apiDraftRequest,
+    status: 200,
+  })
+  async draftApi(
+    @CurrentStaff() staff: Staff,
+    @Input('body') input: ApiDraftRequest,
+    @Req() request: CommerceRequest,
+    @Res() response: NonNullable<CommerceRequest['res']>,
+  ) {
+    // The AI account, the permission and the documentation are checked first, so a problem is a plain error answer.
+    const docs = await this.drafts.prepare(staff, input);
+    await this.stream<ApiDraftLine>(request, response, DRAFT_MS, (say, signal) =>
+      this.drafts.draft(staff, input, docs, say, signal),
+    );
+  }
+
+  /**
+   * Answers with one JSON line at a time while the work goes on, and stops the work when the person goes away. An
+   * error after the first line can only be a line of its own.
+   */
+  private async stream<Line>(
+    request: CommerceRequest,
+    response: NonNullable<CommerceRequest['res']>,
+    limitMs: number,
+    work: (
+      say: (line: Line | { type: 'error'; code: string; message: string }) => void,
+      signal: AbortSignal,
+      from: { port: number | undefined; authorization: string },
+    ) => Promise<void>,
+  ): Promise<void> {
     response.status(200).set({
       'content-type': 'application/x-ndjson; charset=utf-8',
       'cache-control': 'no-store',
       'x-accel-buffering': 'no',
     });
     response.flushHeaders();
-    // The person closed the chat: stop asking the AI, and stop looking things up.
     const stop = new AbortController();
     response.on('close', () => stop.abort());
-    const say = (line: AssistantLine) => {
+    const say = (line: Line | { type: 'error'; code: string; message: string }) => {
       if (!stop.signal.aborted) response.write(`${JSON.stringify(line)}\n`);
     };
     try {
       const from = { port: request.socket.localPort, authorization: request.header('authorization')! };
-      const signal = AbortSignal.any([stop.signal, AbortSignal.timeout(ANSWER_MS)]);
-      say({ type: 'answer', text: await this.assistant.answer(staff, input, from, say, signal) });
+      await work(say, AbortSignal.any([stop.signal, AbortSignal.timeout(limitMs)]), from);
     } catch (error) {
       if (error instanceof AppError) say({ type: 'error', code: error.code, message: error.message });
       else {

@@ -724,6 +724,59 @@ main.narrow .page {
   text-align: left;
 }
 
+/* Filling a service with an API in from its documentation, with the AI: above the form, its progress as it works. */
+.api-fill {
+  display: grid;
+  gap: 0.75rem;
+  padding: 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-small);
+  background: var(--sunken);
+}
+.api-fill > div > p {
+  margin: 0.125rem 0 0;
+}
+.api-fill-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.api-fill-progress {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+.api-fill-progress li::before {
+  content: '· ';
+  color: var(--ink-soft);
+}
+.api-fill-progress .api-fill-failed {
+  color: var(--bad);
+}
+.api-fill-progress .api-fill-done {
+  display: grid;
+  gap: 0.25rem;
+  margin-top: 0.25rem;
+}
+.api-fill-progress .api-fill-done::before {
+  content: none;
+}
+.api-step-ai {
+  display: flex;
+  align-items: start;
+  gap: 0.375rem;
+  margin: 0.375rem 0 0;
+  color: var(--ink-soft);
+  overflow-wrap: anywhere;
+}
+.api-step-ai svg {
+  flex: none;
+  margin-top: 0.1875rem;
+}
+
 /* A service with an API: each step in its own box, its request, where the answer is, and its test. */
 .api-steps {
   display: grid;
