@@ -1,7 +1,11 @@
+import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { callTool, connectStore, storeTools } from '../../examples/agents/store.js';
 import { ADMIN, startPlatform, type Platform } from './platform.js';
 
 let platform: Platform;
@@ -481,5 +485,41 @@ describe('the calls a key may make in an hour', () => {
       callsPerHour: 1,
     });
     expect(odd.body.error.fields).toHaveProperty('callsPerHour');
+  });
+});
+
+describe('the examples in examples/agents', () => {
+  it('list the key’s tools and call one, with the MCP SDK', async () => {
+    const { key } = await makeKey('Example agent', 'Viewer');
+    const client = await connectStore({ address: `${platform.base}/v1/stores/${demo}/mcp`, key });
+    const tools = await storeTools(client);
+    expect(tools).toContainEqual({ name: 'get_products', title: expect.any(String), reads: true });
+    expect(tools.find((tool) => tool.name === 'put_apps_by_id_settings')?.reads).toBe(false);
+
+    const found = await callTool(client, 'get_products', { query: { search: 'mug', limit: 5 } });
+    expect(found.failed).toBe(false);
+    expect(JSON.parse(found.text).items[0].title.en).toContain('mug');
+    const refused = await callTool(client, 'post_products', { body: lamp('Not mine') });
+    expect(refused).toMatchObject({ failed: true, text: 'There is no tool named post_products for this key.' });
+    await client.close();
+
+    await expect(
+      connectStore({ address: `${platform.base}/v1/stores/${demo}/mcp`, key: `ak_${'x'.repeat(43)}` }),
+    ).rejects.toThrow();
+  });
+
+  it('list the tools with nothing but curl, with no session opened first', async () => {
+    const { key } = await makeKey('Curl agent', 'Viewer');
+    const script = fileURLToPath(new URL('../../examples/agents/tools.sh', import.meta.url));
+    const { stdout } = await promisify(execFile)('sh', [script], {
+      env: { ...process.env, STORE_MCP_ADDRESS: `${platform.base}/v1/stores/${demo}/mcp`, STORE_AGENT_SECRET: key },
+    });
+    const answer = JSON.parse(stdout) as { result: { tools: { name: string }[] } };
+    expect(answer.result.tools.map((tool) => tool.name)).toContain('get_products');
+
+    const wrong = promisify(execFile)('sh', [script], {
+      env: { ...process.env, STORE_MCP_ADDRESS: `${platform.base}/v1/stores/${demo}/mcp`, STORE_AGENT_SECRET: 'ak_x' },
+    });
+    await expect(wrong).rejects.toMatchObject({ code: 22 });
   });
 });

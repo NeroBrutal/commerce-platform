@@ -11,11 +11,10 @@ key, and uses MCP, which most agents speak.
    it, from 10 to 10,000).
 2. Copy the key. It is shown only this once, and the platform keeps only its hash.
 3. Give the agent the **MCP address** shown on the screen (`https://<api>/v1/stores/<store id>/mcp`) and the key, sent
-   as `Authorization: Bearer <key>`. For example, in Claude Code:
-
-   ```sh
-   claude mcp add --transport http store https://<api>/v1/stores/<store id>/mcp --header "Authorization: Bearer ak_…"
-   ```
+   as `Authorization: Bearer <key>`. Under **Connect an agent**, the screen shows how for Claude Code, Cursor, VS Code,
+   Codex, the Claude and OpenAI APIs and curl, with the store's address filled in, and the key too right after it is
+   made. [connect-agents.md](connect-agents.md) has the same steps, what to check when an agent does not connect, and
+   example programs in `examples/agents`.
 
 **Stop key** ends it at once, for good. A key also stops on its end date. Its past activity stays.
 

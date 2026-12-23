@@ -22,6 +22,7 @@ import { useState } from 'react';
 import { builtInRoles } from '../text.js';
 import { Calls } from './AgentCalls.js';
 import { Requests } from './AgentRequests.js';
+import { ConnectAgent, isAgent } from './ConnectAgent.js';
 
 type State = 'active' | 'expired' | 'cancelled';
 interface Key {
@@ -60,7 +61,7 @@ const text = {
     ar: 'مفاتيح تتيح لوكيل ذكاء اصطناعي، مثل Claude أو ChatGPT، العمل في هذا المتجر بأحد أدواره.',
   },
   make: { en: 'Make a key', ar: 'إنشاء مفتاح' },
-  where: { en: 'Where agents connect', ar: 'عنوان اتصال الوكلاء' },
+  where: { en: 'Connect an agent', ar: 'ربط وكيل' },
   address: { en: 'MCP address', ar: 'عنوان MCP' },
   addressHint: {
     en: 'Give an agent this address and one of the keys below. It works with any agent that supports MCP.',
@@ -198,8 +199,11 @@ export function Agents() {
 }
 
 function Keys({ making, onDone }: { making: boolean; onDone: () => void }) {
-  const { say, at, date, time, number, notify, can } = useDashboard();
+  const { say, at, date, time, number, notify, can, query, go } = useDashboard();
   const agents = useApi<Agents>(at('/agents'));
+  const asked = query.get('connect');
+  const agent = isAgent(asked) ? asked : 'claude-code';
+  const showAgent = (next: string) => go(`/agents?show=keys&connect=${next}`, { replace: true });
   const [made, setMade] = useState<string>();
   const [cancelling, setCancelling] = useState<Key>();
   const roleName = (name: string) => (builtInRoles[name] ? say(builtInRoles[name]) : name);
@@ -229,7 +233,10 @@ function Keys({ making, onDone }: { making: boolean; onDone: () => void }) {
         {({ address, keys }) => (
           <>
             <Panel title={say(text.where)}>
-              <div className="panel-body">{copyField(say(text.address), address, say(text.addressHint))}</div>
+              <div className="panel-body stack">
+                {copyField(say(text.address), address, say(text.addressHint))}
+                <ConnectAgent address={address} agent={agent} onAgent={showAgent} />
+              </div>
             </Panel>
             <Panel title={say(text.keys)}>
               {keys.length === 0 ? (
@@ -306,6 +313,7 @@ function Keys({ making, onDone }: { making: boolean; onDone: () => void }) {
             <p>{say(text.keyNote)}</p>
             {copyField(say(text.key), made, say(text.keyOnce))}
             {copyField(say(text.address), agents.data.address, say(text.addressHint))}
+            <ConnectAgent address={agents.data.address} agent={agent} onAgent={showAgent} agentKey={made} />
             <footer className="form-foot">
               <Button look="main" onClick={() => setMade(undefined)}>
                 {say(text.done)}

@@ -262,9 +262,14 @@ they become the API, the dashboard's actions and an agent's tools at the same ti
       shipped"), with the same rules. Routines: each with its own agent key and role, run by the worker through the
       store's MCP address, never started by what it did itself; runs and reports kept 90 days
       ([docs/agents.md](docs/agents.md#routines))
-- [ ] 4.8 Guides and examples for connecting the common agents
+- [x] 4.8 Guides and examples for connecting the common agents: Claude Code, Cursor, VS Code, Codex, the Claude and
+      OpenAI APIs and curl, on the Agents screen with the store's address (and a new key) filled in, and example
+      programs that tests run against the API ([docs/connect-agents.md](docs/connect-agents.md))
 - [ ] 4.9 An agent fills in the steps of a service with an API (3.9) from the service's API documentation, tries each
       step with the Test button, and leaves it for a person to check and save
+- [ ] 4.11 Sign-in for agents with OAuth, so the Claude.ai and ChatGPT websites and apps can add a store as a
+      connector: the person signs in, picks the store and a role, and the agent gets a key that works like any other
+      (after: 4.2)
 
 **Done when** an agent connected with one key answers questions and makes changes in every module, within its role,
 and every change shows in the audit log.

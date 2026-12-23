@@ -1,0 +1,18 @@
+{
+  "name": "sample-agents",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "tools": "node store.ts",
+    "ask-claude": "node ask-claude.ts",
+    "ask-openai": "node ask-openai.ts"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.23.0",
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "openai": "^7.80.0"
+  }
+}

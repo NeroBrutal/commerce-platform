@@ -666,6 +666,64 @@ main.narrow .page {
   font-size: 0.75rem;
 }
 
+/* Connecting an agent: each step says where its text goes, then the text itself, kept as it is and scrolled sideways. */
+.connect {
+  display: grid;
+  gap: 0.75rem;
+  min-width: 0;
+}
+.connect .choices {
+  flex-wrap: wrap;
+}
+.connect-steps {
+  display: grid;
+  gap: 1rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+}
+.connect-steps li {
+  display: grid;
+  gap: 0.5rem;
+  min-width: 0;
+  counter-increment: step;
+}
+.connect-step-head {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+.connect-step-head p {
+  flex: 1;
+  margin: 0;
+}
+.connect code {
+  padding: 0.0625rem 0.25rem;
+  border-radius: var(--radius-small);
+  background: var(--sunken);
+  font: 0.75rem var(--font-mono);
+  unicode-bidi: isolate;
+}
+.connect > .soft p {
+  margin: 0;
+}
+.connect-steps:has(li + li) .connect-step-head p::before {
+  content: counter(step) '. ';
+  font-weight: 600;
+}
+.connect-steps pre {
+  margin: 0;
+  padding: 0.625rem 0.75rem;
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-small);
+  background: var(--sunken);
+  font: 0.75rem/1.6 var(--font-mono);
+  white-space: pre;
+  text-align: left;
+}
+
 /* A service with an API: each step in its own box, its request, where the answer is, and its test. */
 .api-steps {
   display: grid;
