@@ -13,6 +13,15 @@ export {
   type Measure,
   type Step,
 } from './maths.js';
+export {
+  MOST_BARS,
+  ReportChart,
+  reportMeasure,
+  reportRowName,
+  type ReportGroupInfo,
+  type ReportMeasureInfo,
+  type ReportRowData,
+} from './report.js';
 export { TimeChart, type TimeSeries } from './time.js';
 export {
   BreakdownChart,

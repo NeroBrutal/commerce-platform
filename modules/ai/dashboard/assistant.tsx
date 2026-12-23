@@ -3,15 +3,22 @@ import {
   ApiError,
   Badge,
   Button,
+  Figures,
   Link,
   Ready,
+  ReportChart,
+  reportMeasure,
   stream,
   useApi,
   useDashboard,
+  type Language,
+  type ReportGroupInfo,
+  type ReportMeasureInfo,
+  type ReportRowData,
   type ScreenLink,
   type Text,
 } from '@commerce/ui';
-import { ArrowUp, Check, ChevronDown, CircleAlert, Sparkles, Square, SquarePen, X } from 'lucide-react';
+import { ArrowUp, ArrowUpRight, Check, ChevronDown, CircleAlert, Sparkles, Square, SquarePen, X } from 'lucide-react';
 import { Fragment, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { fieldsOf, readAnswer, type Inline } from './answer.js';
 
@@ -54,6 +61,12 @@ const text = {
   },
   askOwner: { en: 'Ask a store owner to connect one.', ar: 'اطلب من مالك المتجر ربط حساب.' },
   connect: { en: 'Connect an AI account', ar: 'ربط حساب' },
+  openReport: { en: 'Open the report', ar: 'فتح التقرير' },
+  vs: { en: 'vs', ar: 'مقارنة بـ' },
+  biggest: { en: 'The biggest', ar: 'الأكبر' },
+  by: { en: 'by', ar: 'حسب' },
+  before: { en: 'vs the period before', ar: 'مقارنة بالفترة السابقة' },
+  lastYear: { en: 'vs a year before', ar: 'مقارنة بالعام السابق' },
 } satisfies Record<string, Text>;
 
 const looked = (count: number): Text =>
@@ -96,13 +109,34 @@ interface Proposal {
   /** Why it failed. */
   result?: string;
 }
+/** A chart the store worked out for an answer: every number in it is the report's, never the AI's. */
+interface Chart {
+  id: string;
+  report: { id: string; label: Text };
+  measures: ReportMeasureInfo[];
+  show: 'chart' | 'numbers';
+  group: ReportGroupInfo;
+  currency: string;
+  timeZone: string;
+  from: string;
+  to: string;
+  compare: 'earlier' | 'last-year' | 'none';
+  earlierFrom: string | null;
+  earlierTo: string | null;
+  filters: { id: string; label: Text; values: Text[] }[];
+  rows: ReportRowData[];
+  more: number;
+  total: { values: Record<string, number | null>; earlier: Record<string, number | null> | null };
+  link: string;
+}
 type Message =
   | { role: 'user'; text: string }
-  | { role: 'assistant'; text: string; steps: string[]; proposals?: Proposal[] }
+  | { role: 'assistant'; text: string; steps: string[]; proposals?: Proposal[]; charts?: Chart[] }
   | { role: 'failed'; text: string };
 type Line =
   | { type: 'step'; tool: string; summary: string }
   | ({ type: 'proposal' } & Omit<Proposal, 'state' | 'result'>)
+  | ({ type: 'chart' } & Chart)
   | { type: 'answer'; text: string }
   | { type: 'error'; code: string; message: string };
 
@@ -158,13 +192,29 @@ const outcomes = (proposals: Proposal[] = []) =>
     })
     .join('\n');
 
+/** The charts an answer showed, told to the AI with the answer, so "and last year?" can follow on from them. */
+const shown = (charts: Chart[] = []) =>
+  charts
+    .map((chart) => {
+      const filters = chart.filters.map((filter) => `${filter.id}: ${filter.values.map((v) => v.en).join(', ')}`);
+      const what = [
+        `report ${chart.report.id}`,
+        `numbers ${chart.measures.map((measure) => measure.id).join(', ')}`,
+        `group ${chart.group.id}`,
+        `from ${chart.from} to ${chart.to}`,
+        ...(filters.length > 0 ? [`filters ${filters.join('; ')}`] : []),
+      ];
+      return `[Shown as a chart: ${what.join(', ')}]`;
+    })
+    .join('\n');
+
 /** What is sent: questions that were answered, with their answers, then the new question. */
 function turnsOf(messages: Message[], question: string) {
   const pairs: { role: 'user' | 'assistant'; text: string }[][] = [];
   messages.forEach((message, index) => {
     const next = messages[index + 1];
     if (message.role === 'user' && next?.role === 'assistant') {
-      const after = outcomes(next.proposals);
+      const after = [shown(next.charts), outcomes(next.proposals)].filter(Boolean).join('\n');
       pairs.push([
         { role: 'user', text: message.text },
         { role: 'assistant', text: (after ? `${next.text}\n\n${after}` : next.text).slice(0, ANSWER_SENT) },
@@ -237,6 +287,7 @@ function Chat({ screens, onClose }: { screens: ScreenLink[]; onClose: () => void
     asking.current = stop;
     const steps: string[] = [];
     const proposals: Proposal[] = [];
+    const charts: Chart[] = [];
     setWorking({ steps, stop });
     setQuestion('');
     setMessages([...before, { role: 'user', text: words }]);
@@ -252,11 +303,15 @@ function Chat({ screens, onClose }: { screens: ScreenLink[]; onClose: () => void
           } else if (line.type === 'proposal') {
             const { type: _, ...proposal } = line;
             proposals.push({ ...proposal, state: 'open' });
+          } else if (line.type === 'chart') {
+            const { type: _, ...chart } = line;
+            charts.push(chart);
           } else if (line.type === 'answer') {
             reply = {
               role: 'assistant',
               text: line.text,
               steps: [...steps],
+              ...(charts.length > 0 ? { charts } : {}),
               ...(proposals.length > 0 ? { proposals } : {}),
             };
           } else reply = { role: 'failed', text: line.message };
@@ -390,6 +445,9 @@ function Chat({ screens, onClose }: { screens: ScreenLink[]; onClose: () => void
                           </details>
                         ) : null}
                         <Answer text={message.text} paths={paths} onLink={followed} />
+                        {message.charts?.map((chart) => (
+                          <ChartCard key={chart.id} chart={chart} onLink={followed} />
+                        ))}
                         {message.proposals?.map((proposal) => (
                           <ProposalCard
                             key={proposal.id}
@@ -574,6 +632,73 @@ function ProposalCard({
               : say(proposal.state === 'cancelled' ? text.cancelled : text.expired)}
         </p>
       )}
+    </section>
+  );
+}
+
+/** The days a chart is about, on the store's clock: "1 – 30 Nov 2026". `to` is the moment after the last day. */
+function daysOf(from: string, to: string, zone: string, language: Language) {
+  const format = new Intl.DateTimeFormat(language === 'ar' ? 'ar-AE-u-nu-latn' : 'en-GB', {
+    timeZone: zone,
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  });
+  return format.formatRange(new Date(from), new Date(new Date(to).getTime() - 1));
+}
+
+/**
+ * A chart in an answer: what it is about (period, the period it is set beside, filters), the totals of the numbers
+ * asked for with their change, the first number drawn, and the report page showing the same.
+ */
+function ChartCard({ chart, onLink }: { chart: Chart; onLink: () => void }) {
+  const { say, language } = useDashboard();
+  const span = daysOf(chart.from, chart.to, chart.timeZone, language);
+  const earlier =
+    chart.compare !== 'none' && chart.earlierFrom && chart.earlierTo
+      ? `${say(text.vs)} ${daysOf(chart.earlierFrom, chart.earlierTo, chart.timeZone, language)}`
+      : undefined;
+  const filters = chart.filters.map(
+    (filter) => `${say(filter.label)}: ${filter.values.map(say).join(language === 'ar' ? '، ' : ', ')}`,
+  );
+  const first = chart.measures[0]!;
+  const title = `${say(first.label)} ${say(text.by)} ${say(chart.group.label)}`;
+  const note = !chart.group.time && chart.more > 0 ? `${say(text.biggest)} ${chart.rows.length}` : undefined;
+  return (
+    <section className="assistant-chart">
+      <header>
+        <h3>{say(chart.report.label)}</h3>
+        <p>
+          <bdi>{span}</bdi>
+          {earlier ? (
+            <>
+              {' · '}
+              <bdi>{earlier}</bdi>
+            </>
+          ) : null}
+        </p>
+        {filters.length > 0 ? <p>{filters.join(' · ')}</p> : null}
+      </header>
+      <Figures
+        {...(chart.compare === 'none'
+          ? {}
+          : { earlierLabel: say(chart.compare === 'last-year' ? text.lastYear : text.before) })}
+        items={chart.measures.map((measure) => ({
+          id: measure.id,
+          label: say(measure.label),
+          value: chart.total.values[measure.id] ?? null,
+          measure: reportMeasure(measure.measure, chart.currency),
+          goodWhen: measure.goodWhen,
+          ...(chart.compare === 'none' ? {} : { earlier: chart.total.earlier?.[measure.id] ?? null }),
+        }))}
+      />
+      {chart.show === 'chart' ? (
+        <ReportChart data={chart} measure={first} title={title} {...(note ? { note } : {})} />
+      ) : null}
+      <Link to={chart.link} className="assistant-chart-link" onClick={onLink}>
+        {say(text.openReport)}
+        <ArrowUpRight aria-hidden size={14} className="flip" />
+      </Link>
     </section>
   );
 }

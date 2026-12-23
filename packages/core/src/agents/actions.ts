@@ -49,8 +49,11 @@ export const allowedToAgents = (action: Action, permissions: readonly string[], 
 export const needsApproval = (risk: Risk | undefined, withoutApproval: readonly string[] = []) =>
   risk !== 'read' && risk !== 'change' && !(risk !== undefined && withoutApproval.includes(risk));
 
-/** A path blank an agent fills in: an id or a name, never anything that could reach another address. */
-const BLANK = /^[\w-]{1,200}$/;
+/**
+ * A path blank an agent fills in: an id or a name (a report's is `sales.sales`), never anything that could reach
+ * another address: no slash, and never `.` or `..` alone.
+ */
+const BLANK = /^(?!\.{1,2}$)[\w.-]{1,200}$/;
 
 /** The action's address in a store with the agent's blanks filled in, or the name of the blank that is not an id. */
 export function fillPath(action: Action, storeId: string, input: Record<string, unknown>) {

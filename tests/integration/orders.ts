@@ -1,12 +1,13 @@
 import { sql } from 'drizzle-orm';
 import type { Platform } from './platform.js';
 
-/** An order to write: when, for how much, its status, and its customer's country. Its line is a Tray or a Mug, in turn. */
+/** An order to write: when, for how much, its status, and its customer's country and city. Its line is a Tray or a Mug, in turn. */
 export interface OrderRow {
   at: Date;
   total: number;
   status?: string;
   country?: string;
+  city?: string;
   payment?: 'card' | 'cash_on_delivery';
 }
 
@@ -24,8 +25,9 @@ export async function writeOrders(platform: Platform, storeId: string, rows: Ord
     }
     for (const [i, row] of rows.entries()) {
       const { rows: made } = await tx.execute<{ id: string }>(
-        sql`insert into customers (store_id, name, country, created_at)
-            values (${storeId}, ${`Buyer ${i}`}, ${row.country ?? 'AE'}, ${row.at.toISOString()}) returning id`,
+        sql`insert into customers (store_id, name, country, city, created_at)
+            values (${storeId}, ${`Buyer ${i}`}, ${row.country ?? 'AE'}, ${row.city ?? null}, ${row.at.toISOString()})
+            returning id`,
       );
       const { rows: order } = await tx.execute<{ id: string }>(
         sql`insert into orders (store_id, number, customer_id, status, payment_method, currency, total, placed_at)

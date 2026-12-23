@@ -16,6 +16,11 @@ export class PublicAddress {
     return new URL(this.url).origin;
   }
 
+  /** "/cedar/reports/sales.sales" on the dashboard, or nothing when its address is not set. */
+  dashboardOrNull(path: string): string | undefined {
+    return this.dashboardUrl ? new URL(path, this.dashboardUrl).toString() : undefined;
+  }
+
   /** "/cedar/agents/allow" on the dashboard. */
   dashboard(path: string): string {
     if (!this.dashboardUrl) throw new Error('The dashboard address is not set (DASHBOARD_URL)');

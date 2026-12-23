@@ -1,4 +1,4 @@
-import { Controller, Get, Inject, Injectable, Param, Res } from '@nestjs/common';
+import { Controller, Get, Inject, Injectable, Optional, Param, Res } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import type { Response } from 'express';
 import { z } from 'zod';
@@ -11,6 +11,7 @@ import { stores } from '../db/schema.js';
 import { invalid, notFound } from '../errors.js';
 import { MOST_ROWS, toCsv, toXlsx, type SheetCell, type CellKind, type Sheet } from '../files/spreadsheets.js';
 import { CurrentStaff, Endpoint, Input } from '../http/endpoint.js';
+import { PublicAddress } from '../http/public-address.js';
 import { ModuleCatalog } from '../modules/catalog.js';
 import type { FigureMeasure } from './figures.js';
 import { Figures, narrowed, periodOf, periodView, rangeFields, textView } from './figures.service.js';
@@ -172,6 +173,8 @@ export const reportView = z.object({
   total: z.object({ values, earlier: values.nullable() }),
   unfiltered: z.array(z.string()),
   records: z.object({ label: textView, columns: z.array(recordColumn) }),
+  /** The dashboard page showing the same: the same days, group and filters, for an agent to give a person. */
+  link: z.string().optional(),
 });
 
 /** A report worked out: what `GET reports/:id` answers. */
@@ -210,6 +213,7 @@ export class Reports {
     @Inject(Database) private readonly db: Database,
     @Inject(ModuleCatalog) private readonly modules: ModuleCatalog,
     @Inject(Figures) private readonly figures: Figures,
+    @Optional() @Inject(PublicAddress) private readonly address?: PublicAddress,
   ) {}
 
   list(staff: Staff): Promise<z.input<typeof reportSummary>[]> {
@@ -222,7 +226,16 @@ export class Reports {
   }
 
   read(staff: Staff, id: string, query: z.output<typeof reportQuery>) {
-    return this.db.inStore(staff.storeId, (tx) => this.work(tx, staff, id, query));
+    return this.db.inStore(staff.storeId, async (tx) => {
+      const answer = await this.work(tx, staff, id, query);
+      const [store] = await tx.select({ slug: stores.slug }).from(stores).where(eq(stores.id, staff.storeId));
+      const filters = Object.fromEntries(
+        Object.entries(answer.filters).filter(([filter]) => !answer.unfiltered.includes(filter)),
+      );
+      const path = reportPath(id, { group: answer.group.id, show: [], filters }, answer, answer.timeZone);
+      const link = this.address?.dashboardOrNull(`/${store!.slug}${path}`);
+      return link ? { ...answer, link } : answer;
+    });
   }
 
   /** The report as it stood at a moment, such as when a scheduled send was due: "last month" is the month before it. */
@@ -540,4 +553,28 @@ export class ReportsController {
   ) {
     send(response, query.format, await this.reports.recordsFile(staff, id, query));
   }
+}
+
+/**
+ * A report page's address inside the store's dashboard (`/reports/<id>?…`) showing what an answer showed: the same days
+ * (fixed, so it shows the same later), what they were set beside, the group, the numbers and the filters.
+ */
+export function reportPath(
+  reportId: string,
+  view: { group?: string | undefined; show: string[]; filters: Record<string, string[]> },
+  answer: { from: Date | string; to: Date | string; compare?: string },
+  zone: string,
+) {
+  const day = (at: Date) =>
+    new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(at);
+  const query = new URLSearchParams({
+    period: 'custom',
+    from: day(new Date(answer.from)),
+    to: day(new Date(new Date(answer.to).getTime() - 1)),
+  });
+  if (answer.compare && answer.compare !== 'earlier') query.set('compare', answer.compare);
+  if (view.group) query.set('group', view.group);
+  if (view.show.length > 0) query.set('show', view.show.join(','));
+  for (const [id, values] of Object.entries(view.filters)) query.append('filter', `${id}:${values.join(',')}`);
+  return `/reports/${encodeURIComponent(reportId)}?${query}`;
 }

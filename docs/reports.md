@@ -60,7 +60,8 @@ protection: one store never sees another's rows or records.
 They take the same range as figures (`period`, `from`, `to`, `compare`, `filter=id:v1,v2`) and `group`. Records take
 `key`, `limit` (up to 100) and `after`. Exports take `format` (`csv` or `xlsx`), `language` (`en` or `ar`, for the
 headings and names) and, for the report, `show` (the numbers to put in, such as `sales,orders`). An unknown group or
-number is refused (422).
+number is refused (422). A report's answer has `link`: the dashboard page showing the same days, group and filters, for
+an agent to give a person.
 
 Exports are for people only: agents read the rows and records instead, so a file never leaves through an agent's key.
 Every export writes `report.exported` to Activity, with the report, format, group and number of rows. A file holds at
@@ -93,10 +94,15 @@ opening its own screen, with their own CSV and Excel files. Everything is in the
 
 ## What there is
 
-| Module    | Report          | Groups                                                        | Numbers                                  | Records   |
-| --------- | --------------- | ------------------------------------------------------------- | ---------------------------------------- | --------- |
-| Sales     | `sales.sales`   | day, week, month, product, country, payment, status, customer | sales, orders, average order, items sold | orders    |
-| Customers | `customers.new` | day, week, month, country                                     | new customers                            | customers |
+| Module    | Report          | Groups                                                              | Numbers                                  | Records   |
+| --------- | --------------- | ------------------------------------------------------------------- | ---------------------------------------- | --------- |
+| Sales     | `sales.sales`   | day, week, month, product, country, city, payment, status, customer | sales, orders, average order, items sold | orders    |
+| Customers | `customers.new` | day, week, month, country, city                                     | new customers                            | customers |
+
+Both can be narrowed by the customer's country and city (`customers.country`, `customers.city`). Orders keep no address
+of their own, so an order's country and city are its customer's. A city is matched with its words trimmed and in small
+letters (its key, such as `dubai`), so "Dubai" and "dubai " are one city, named as most customers wrote it; customers
+without a city are a row of their own when grouped by city.
 
 Sales leaves out cancelled orders, like the sales figures. Grouped by product, or with products chosen in the filter,
 sales are what those products sold for (their order lines), and an order's "Counted here" says how much of it that is.

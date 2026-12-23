@@ -140,6 +140,12 @@ describe('actions', () => {
       params: { id: 'abc-1' },
     });
     expect(fillPath(one, 'store-1', { id: '../../other' })).toEqual({ bad: 'id' });
+    expect(fillPath(one, 'store-1', { id: 'sales.sales' })).toMatchObject({
+      path: 'stores/store-1/things/sales.sales',
+    });
+    for (const climbing of ['..', '.', 'a/b', 'a%2Fb', '']) {
+      expect(fillPath(one, 'store-1', { id: climbing }), climbing).toEqual({ bad: 'id' });
+    }
     expect(fillPath(one, 'store-1', {})).toEqual({ bad: 'id' });
     expect(ownUrl(5100, 'stores/s/things', { search: 'mug', tag: ['a', 'b'], skip: null }).toString()).toBe(
       'http://127.0.0.1:5100/v1/stores/s/things?search=mug&tag=a&tag=b',

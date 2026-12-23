@@ -1897,6 +1897,62 @@ i.chooser-picture {
   text-align: center;
 }
 /* A change the assistant proposes: what it does, every value it sends, and Confirm */
+/* A chart in an assistant's answer: the totals, the chart, and the report showing the same */
+.assistant-chart {
+  display: grid;
+  border-radius: var(--radius-small);
+  background: var(--surface);
+  box-shadow: 0 0 0 1px var(--line-strong);
+  overflow: hidden;
+}
+.assistant-chart > header {
+  display: grid;
+  gap: 0.125rem;
+  padding: 0.625rem 1rem 0.5rem;
+}
+.assistant-chart h3 {
+  font-size: 0.8125rem;
+  font-weight: 650;
+}
+.assistant-chart > header p {
+  color: var(--ink-soft);
+  font-size: 0.75rem;
+}
+/* Two numbers a row, with even lines between them however they wrap; an odd last one takes the whole row */
+.assistant-chart .figures {
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  gap: 1px;
+  border-block-start: 1px solid var(--line);
+  background: var(--line);
+}
+.assistant-chart .figure {
+  padding: 0.625rem 1rem;
+  background: var(--surface);
+}
+.assistant-chart .figure + .figure {
+  border-inline-start: 0;
+}
+.assistant-chart .figure:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+.assistant-chart .figure strong {
+  font-size: 1.0625rem;
+}
+.assistant-chart .chart {
+  border-radius: 0;
+  border-block-start: 1px solid var(--line);
+  box-shadow: none;
+}
+.assistant-chart-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.5rem 1rem 0.625rem;
+  border-block-start: 1px solid var(--line);
+  font-size: 0.8125rem;
+  font-weight: 550;
+}
+
 .proposal {
   display: grid;
   gap: 0.625rem;

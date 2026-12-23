@@ -5,6 +5,7 @@ import type { Type } from '@nestjs/common';
 import { join } from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type * as Providers from '../../modules/dist/ai/server/providers.js';
+import { writeOrders } from './orders.js';
 import { ADMIN, startPlatform, type Platform } from './platform.js';
 
 const GOOD_KEY = 'sk-good-key-for-tests-1234';
@@ -435,5 +436,180 @@ describe('the assistant', () => {
     await admin('PUT', `${store}/apps/ai`, { enabled: false });
     expect((await assistant(ADMIN.email, 'Hello?')).body.error.code).toBe('APP_IS_OFF');
     await admin('PUT', `${store}/apps/ai`, { enabled: true });
+  });
+});
+
+describe('charts in the assistant', () => {
+  let shop: string;
+  /** November in Dubai, and the 30 days before it, which it is set beside. */
+  const NOVEMBER = { period: 'custom', from: '2026-11-01', to: '2026-11-30' };
+  const at = (day: string) => new Date(`${day}T08:00:00Z`);
+  const dubai = { report: 'sales.sales', measures: ['sales', 'orders'], group: 'product', ...NOVEMBER };
+  const chartLines = (lines: Line[]) => lines.filter((line) => line.type === 'chart') as unknown as Chart[];
+  type Chart = {
+    report: { id: string };
+    measures: { id: string }[];
+    show: string;
+    group: { id: string };
+    filters: { id: string; label: { en: string }; values: { en: string }[] }[];
+    rows: { key: string; name?: { en?: string }; values: Record<string, number | null> }[];
+    total: { values: Record<string, number | null>; earlier: Record<string, number | null> | null };
+    more: number;
+    link: string;
+  };
+
+  beforeAll(async () => {
+    await admin('PUT', `${store}/apps/ai`, { enabled: true });
+    const made = await admin('POST', '/stores', {
+      slug: 'chart-shop',
+      name: 'Chart shop',
+      country: 'AE',
+      currency: 'AED',
+      languages: ['en', 'ar'],
+      brand: { logoUrl: null, color: '#222222', tagline: {} },
+    });
+    shop = `/stores/${made.body.id}`;
+    await admin('PUT', `${shop}/apps/ai`, { enabled: true });
+    await admin('PUT', `${shop}/ai`, { provider: 'anthropic', key: GOOD_KEY, model: 'claude-opus-5-5' });
+    // Trays are the even orders, mugs the odd ones.
+    await writeOrders(platform, made.body.id, [
+      { at: at('2026-11-10'), total: 10000, city: 'Dubai' },
+      { at: at('2026-11-12'), total: 3000, city: 'dubai ' },
+      { at: at('2026-11-15'), total: 2000, city: 'Abu Dhabi' },
+      { at: at('2026-10-20'), total: 4000, city: 'Dubai' },
+      { at: at('2026-11-20'), total: 5000, city: 'Dubai', status: 'cancelled' },
+    ]);
+    // Another store's Dubai sales count for nothing here.
+    await writeOrders(platform, (await admin('GET', '/me')).body.stores[0].id, [
+      { at: at('2026-11-11'), total: 777700, city: 'Dubai' },
+    ]);
+  });
+
+  it('draws what sold best in Dubai with the numbers the store works out, not the AI', async () => {
+    reply = (body) =>
+      (body['messages'] as unknown[]).length > 1
+        ? words('Trays sold best in Dubai in November.')
+        : useTools(['show_chart', { ...dubai, filters: { 'customers.city': ['Dubai'] } }]);
+    const { lines } = await assistant(ADMIN.email, 'What sold best in Dubai last month?', shop);
+    expect(lines.map((line) => line.type)).toEqual(['step', 'chart', 'answer']);
+    expect(lines[0]).toMatchObject({ tool: 'get_reports_by_id' });
+    const [chart] = chartLines(lines);
+    expect(chart).toMatchObject({
+      report: { id: 'sales.sales' },
+      measures: [{ id: 'sales' }, { id: 'orders' }],
+      show: 'chart',
+      group: { id: 'product' },
+      // "Dubai" and "dubai " are one city, named as most wrote it.
+      filters: [{ id: 'customers.city', label: { en: 'City' }, values: [{ en: 'Dubai' }] }],
+      total: { values: { sales: 13000, orders: 2 }, earlier: { sales: 4000, orders: 1 } },
+      more: 0,
+    });
+    expect(chart!.rows.map((row) => [row.name?.en, row.values['sales']])).toEqual([
+      ['Tray', 10000],
+      ['Mug', 3000],
+    ]);
+    expect(chart!.link).toBe(
+      '/reports/sales.sales?period=custom&from=2026-11-01&to=2026-11-30&group=product&show=sales%2Corders&filter=customers.city%3ADubai',
+    );
+    // The AI is told the same numbers, to describe.
+    const [told] = toolResults(asked[1]!.body);
+    expect(told!.is_error).toBeUndefined();
+    expect(JSON.parse(told!.content)).toMatchObject({ total: { values: { sales: 13000 } }, rowsNotShown: 0 });
+    // Offered beside the look-ups, and told to the AI.
+    expect(toolNames(asked[0]!.body)).toEqual(
+      expect.arrayContaining(['show_chart', 'get_reports', 'get_figures_catalog']),
+    );
+    expect(asked[0]!.body['system']).toContain('Asia/Dubai');
+  });
+
+  it('groups and narrows sales by city in the report itself, as on the report page', async () => {
+    const byCity = await admin(
+      'GET',
+      `${shop}/reports/sales.sales?period=custom&from=2026-11-01&to=2026-11-30&group=city`,
+    );
+    expect(
+      byCity.body.rows.map((row: { key: string; name: { en: string }; values: { sales: number } }) => [
+        row.key,
+        row.name.en,
+        row.values.sales,
+      ]),
+    ).toEqual([
+      ['dubai', 'Dubai', 13000],
+      ['abu dhabi', 'Abu Dhabi', 2000],
+    ]);
+    expect(byCity.body.link).toBe(
+      'https://dashboard.test/chart-shop/reports/sales.sales?period=custom&from=2026-11-01&to=2026-11-30&group=city',
+    );
+    const catalog = await admin('GET', `${shop}/figures/catalog`);
+    const city = catalog.body.filters.find((filter: { id: string }) => filter.id === 'customers.city');
+    expect(city.choices).toEqual([
+      { key: 'abu dhabi', name: { en: 'Abu Dhabi', ar: 'Abu Dhabi' } },
+      { key: 'dubai', name: { en: 'Dubai', ar: 'Dubai' } },
+    ]);
+    const records = await admin(
+      'GET',
+      `${shop}/reports/sales.sales/records?period=custom&from=2026-11-01&to=2026-11-30&group=city&key=dubai`,
+    );
+    expect(records.body.items.map((item: { values: { city: string } }) => item.values.city)).toEqual([
+      'dubai',
+      'Dubai',
+    ]);
+  });
+
+  it('shows one number alone, or over time', async () => {
+    reply = (body) =>
+      (body['messages'] as unknown[]).length > 1
+        ? words('Here.')
+        : useTools(
+            ['show_chart', { ...dubai, measures: ['sales'], show: 'numbers', group: undefined }],
+            ['show_chart', { ...dubai, measures: ['sales'], group: 'week' }],
+          );
+    const [numbers, weekly] = chartLines((await assistant(ADMIN.email, 'How much, and each week?', shop)).lines);
+    expect(numbers).toMatchObject({ show: 'numbers', total: { values: { sales: 15000 } } });
+    expect(weekly).toMatchObject({ show: 'chart', group: { id: 'week' } });
+    expect(weekly!.rows.reduce((sum, row) => sum + (row.values['sales'] ?? 0), 0)).toBe(15000);
+  });
+
+  it('refuses what the report does not have, any other store, and more than three charts', async () => {
+    reply = (body) =>
+      (body['messages'] as unknown[]).length > 1
+        ? words('Done.')
+        : useTools(
+            ['show_chart', { ...dubai, measures: ['profit'] }],
+            ['show_chart', { ...dubai, storeId: store.slice(8) }],
+            ['show_chart', { ...dubai, report: 'sales.nothing' }],
+            ['show_chart', dubai],
+            ['show_chart', dubai],
+            ['show_chart', dubai],
+            ['show_chart', dubai],
+          );
+    const { lines } = await assistant(ADMIN.email, 'Many charts', shop);
+    const results = toolResults(asked[1]!.body);
+    expect(results[0]).toMatchObject({
+      is_error: true,
+      content: expect.stringContaining('Its numbers are: sales, orders'),
+    });
+    expect(results[1]).toMatchObject({ is_error: true, content: expect.stringContaining('not right') });
+    expect(results[2]!.is_error).toBe(true);
+    expect(results[6]).toMatchObject({ is_error: true, content: expect.stringContaining('At most 3 charts') });
+    const charts = chartLines(lines);
+    expect(charts).toHaveLength(3);
+    // Every chart is this store's: the other store's Dubai sale is in none of them.
+    for (const chart of charts) expect(chart.total.values['sales']).toBe(15000);
+  });
+
+  it('draws nothing a person’s role cannot read', async () => {
+    const role = await admin('POST', `${shop}/roles`, {
+      name: 'Chart helper',
+      permissions: ['ai.use', 'products.view'],
+    });
+    await admin('POST', `${shop}/members`, { name: 'Sami', email: 'sami@example.com', roleId: role.body.id });
+    reply = (body) =>
+      (body['messages'] as unknown[]).length > 1 ? words('I cannot.') : useTools(['show_chart', dubai]);
+    const { lines } = await assistant('sami@example.com', 'What sold best?', shop);
+    expect(chartLines(lines)).toEqual([]);
+    const [result] = toolResults(asked[1]!.body);
+    expect(result!.is_error).toBe(true);
+    expect(result!.content).not.toContain('13000');
   });
 });

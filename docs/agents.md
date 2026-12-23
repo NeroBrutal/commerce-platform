@@ -88,6 +88,9 @@ names. Ask it to do something ("put the brass lamp at 120") and it proposes the 
   through the same gate as any change, and the header `x-through: assistant`. The card then says it is done, or why it
   failed, and the AI hears the outcome with the next question. In Activity the change is the person's, marked "through
   the assistant". The mark is only for people; an agent's key cannot carry it.
+- **It answers numbers with charts.** A question about how much, how many, or what did best over a period ("what sold
+  best in Dubai last month?") is answered with a chart: see [assistant-charts.md](assistant-charts.md). The AI only
+  names a report view; the store works out every number with the person's own sign-in.
 - **Money and final actions are marked.** Their card is red and says "Moves money" or "Cannot be undone", and Confirm
   works only once the person ticks "I checked this, and want it done".
 - **It stops.** At most 8 rounds of look-ups and about 45 seconds, then it must answer with what it has; a whole answer
@@ -99,7 +102,7 @@ names. Ask it to do something ("put the brass lamp at 120") and it proposes the 
 
 It is `POST /v1/stores/<store id>/ai/assistant`, for people only, and answers one JSON line per step, then the answer:
 `{"type":"step",…}`, `{"type":"proposal","id":…,"action":…,"summary":…,"risk":…,"method":…,"path":…,"query":…,"body":…}`,
-`{"type":"answer","text":…}` or `{"type":"error","code":…,"message":…}`.
+`{"type":"chart",…}` (see [assistant-charts.md](assistant-charts.md)), `{"type":"answer","text":…}` or `{"type":"error","code":…,"message":…}`.
 
 ## Routines
 

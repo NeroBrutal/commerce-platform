@@ -9,15 +9,16 @@ import {
   type Window,
 } from '@commerce/core';
 import { and, count, eq, gte, inArray, lt, ne, sql, sum } from 'drizzle-orm';
-import { countryName, customers } from '../../customers/public.js';
+import { countryName, customers, whereCustomer } from '../../customers/public.js';
 import { orderLines, orders, PAYMENT_METHODS } from './tables.js';
 
 export const VIEW = 'orders.view';
 export const COUNTRY = 'customers.country';
+export const CITY = 'customers.city';
 export const PAYMENT = 'sales.payment';
 export const PRODUCT = 'catalog.product';
 /** What sales figures can be narrowed by. */
-export const FILTERS = [COUNTRY, PAYMENT, PRODUCT];
+export const FILTERS = [COUNTRY, CITY, PAYMENT, PRODUCT];
 
 /** The products chosen, as text, so a value that is no product id simply matches nothing. */
 export const productsIn = (window: Window) => {
@@ -26,26 +27,18 @@ export const productsIn = (window: Window) => {
 };
 
 /**
- * Orders that count as sales: placed in the window, not cancelled, and as the filters say: the customer's country,
- * the way they paid, and, for products, orders with one of them in.
+ * Orders that count as sales: placed in the window, not cancelled, and as the filters say: the customer's country and
+ * city, the way they paid, and, for products, orders with one of them in.
  */
 export const sold = (tx: StoreTx, window: Window) => {
-  const countries = chosen(window, COUNTRY);
+  const customer = whereCustomer(window);
   const payments = chosen(window, PAYMENT);
   const withProducts = productsIn(window);
   return and(
     gte(orders.placedAt, window.from),
     lt(orders.placedAt, window.to),
     ne(orders.status, 'cancelled'),
-    countries
-      ? inArray(
-          orders.customerId,
-          tx
-            .select({ id: customers.id })
-            .from(customers)
-            .where(inArray(customers.country, [...countries])),
-        )
-      : undefined,
+    customer ? inArray(orders.customerId, tx.select({ id: customers.id }).from(customers).where(customer)) : undefined,
     payments ? inArray(orders.paymentMethod, [...payments] as (typeof PAYMENT_METHODS)[number][]) : undefined,
     withProducts
       ? inArray(orders.id, tx.select({ id: orderLines.orderId }).from(orderLines).where(withProducts))

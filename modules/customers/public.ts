@@ -1,3 +1,3 @@
 export { setCustomerTotals } from './server/customers.js';
 export { customers } from './server/tables.js';
-export { countryName } from './server/figures.js';
+export { cityKey, cityName, countryName, NO_CITY, whereCustomer } from './server/figures.js';

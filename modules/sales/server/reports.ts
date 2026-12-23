@@ -9,7 +9,7 @@ import {
   type Window,
 } from '@commerce/core';
 import { and, count, desc, eq, inArray, sql, sum, type SQL } from 'drizzle-orm';
-import { countryName, customers } from '../../customers/public.js';
+import { cityKey, cityName, countryName, customers, NO_CITY } from '../../customers/public.js';
 import { FILTERS, lineSales, PAYMENT_NAMES, PRODUCT, productsIn, sold, VIEW } from './figures.js';
 import { orderLines, orders, type OrderStatus } from './tables.js';
 
@@ -27,6 +27,7 @@ const GROUPS: ReportGroup[] = [
   { id: 'month', label: { en: 'Month', ar: 'الشهر' }, time: 'month' },
   { id: 'product', label: { en: 'Product', ar: 'المنتج' }, breakdown: 'sales.products' },
   { id: 'country', label: { en: 'Country', ar: 'البلد' }, breakdown: 'sales.countries' },
+  { id: 'city', label: { en: 'City', ar: 'المدينة' } },
   { id: 'payment', label: { en: 'Payment', ar: 'طريقة الدفع' } },
   { id: 'status', label: { en: 'Status', ar: 'الحالة' } },
   { id: 'customer', label: { en: 'Customer', ar: 'العميل' } },
@@ -47,6 +48,8 @@ function keyOf(window: Window, group: ReportGroup): { key: SQL<string>; name?: S
       };
     case 'country':
       return { key: sql<string>`${customers.country}` };
+    case 'city':
+      return { key: cityKey, name: cityName };
     case 'payment':
       return { key: sql<string>`${orders.paymentMethod}` };
     case 'status':
@@ -119,6 +122,10 @@ function nameOf(group: ReportGroup, row: Summed): ReportRow['name'] {
       return row.name ? { en: String(row.name), ar: String(row.name) } : undefined;
     case 'country':
       return countryName(row.key);
+    case 'city': {
+      const city = typeof row.name === 'string' ? row.name.trim() : '';
+      return city ? { en: city, ar: city } : NO_CITY;
+    }
     case 'payment':
       return PAYMENT_NAMES[row.key as keyof typeof PAYMENT_NAMES];
     case 'status':
@@ -146,6 +153,8 @@ function inRow(tx: StoreTx, window: Window, row: { group: ReportGroup; key: stri
         orders.customerId,
         tx.select({ id: customers.id }).from(customers).where(eq(customers.country, key)),
       );
+    case 'city':
+      return inArray(orders.customerId, tx.select({ id: customers.id }).from(customers).where(eq(cityKey, key)));
     case 'payment':
       return sql`${orders.paymentMethod} = ${key}`;
     case 'status':
@@ -179,8 +188,8 @@ export const reports = [
     id: 'sales',
     label: { en: 'Sales', ar: 'المبيعات' },
     about: {
-      en: 'Sales, orders and items sold, grouped by date, product, country, payment, status or customer. Cancelled orders are left out',
-      ar: 'المبيعات والطلبات والقطع المبيعة، مجمعة حسب التاريخ أو المنتج أو البلد أو طريقة الدفع أو الحالة أو العميل، من غير الطلبات الملغاة',
+      en: 'Sales, orders and items sold, grouped by date, product, country, city, payment, status or customer. Cancelled orders are left out',
+      ar: 'المبيعات والطلبات والقطع المبيعة، مجمعة حسب التاريخ أو المنتج أو البلد أو المدينة أو طريقة الدفع أو الحالة أو العميل، من غير الطلبات الملغاة',
     },
     permission: VIEW,
     filters: FILTERS,
@@ -210,6 +219,7 @@ export const reports = [
         { id: 'placed', label: { en: 'Placed', ar: 'التاريخ' }, kind: 'date' },
         { id: 'customer', label: { en: 'Customer', ar: 'العميل' }, kind: 'text' },
         { id: 'country', label: { en: 'Country', ar: 'البلد' }, kind: 'text' },
+        { id: 'city', label: { en: 'City', ar: 'المدينة' }, kind: 'text' },
         { id: 'payment', label: { en: 'Payment', ar: 'طريقة الدفع' }, kind: 'text' },
         { id: 'status', label: { en: 'Status', ar: 'الحالة' }, kind: 'text' },
         { id: 'total', label: { en: 'Order total', ar: 'إجمالي الطلب' }, kind: 'money' },
@@ -229,6 +239,7 @@ export const reports = [
             placedAt: orders.placedAt,
             customer: customers.name,
             country: customers.country,
+            city: customers.city,
             payment: orders.paymentMethod,
             status: orders.status,
             total: orders.total,
@@ -250,6 +261,7 @@ export const reports = [
               placed: order.placedAt.toISOString(),
               customer: order.customer,
               country: countryName(order.country),
+              city: order.city?.trim() || null,
               payment: PAYMENT_NAMES[order.payment],
               status: STATUS_NAMES[order.status],
               total: order.total,

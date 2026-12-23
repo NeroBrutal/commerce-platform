@@ -287,10 +287,11 @@ and every change shows in the audit log.
       ([docs/dashboards.md](docs/dashboards.md))
 - [x] 5.4 Reports with grouping, drill-down to the records behind a number, and export (CSV, Excel, PDF)
 - [x] 5.5 Reports sent on a schedule by email or WhatsApp ([docs/report-schedules.md](docs/report-schedules.md))
-- [ ] 5.6 Questions in plain words ("what sold best in Dubai last month?"), answered with a chart, through the agent
-      actions (Phase 4)
+- [x] 5.6 Questions in plain words ("what sold best in Dubai last month?"), answered with a chart, through the agent
+      actions (Phase 4) ([docs/assistant-charts.md](docs/assistant-charts.md))
 - [ ] 5.7 Fast figures over years of data: summary tables kept up to date by the worker
 - [ ] 5.8 Reports as PDF made on the server, with Arabic text shaped right, attached to scheduled emails
+- [ ] 5.9 Pin a chart from the assistant's answer to a dashboard
 
 **Done when** a business owner sees how the business is doing on Home without asking anyone, and can answer a new
 question in under a minute.
@@ -413,5 +414,5 @@ Our own payment processing, a drag-and-drop website builder, and running outside
 
 ## Next steps
 
-1. Phase 5: 5.6, questions in plain words answered with a chart through the agent; then 5.7 and 5.8.
+1. Phase 5: 5.7, fast figures over years of data (summary tables kept up to date by the worker); then 5.8 and 5.9.
 2. Settle 0.2 (the name and logo) and 0.3 (the first customer).

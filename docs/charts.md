@@ -17,6 +17,7 @@ import { BarChart, DonutChart, Figures, TimeChart } from '@commerce/ui';
 | Amounts side by side, such as months               | `BarChart`; `stacked` for parts of each              |
 | Amounts with long names, such as products          | `BarChart` with `layout="horizontal"`, biggest first |
 | One whole split into a few parts, read at a glance | `DonutChart`. To compare the parts, horizontal bars  |
+| One number of a report's answer                    | `ReportChart`: over time for a date group, else bars |
 
 A single number is a figure, never a one-bar chart. Two measures of different sizes (sales and orders) are two charts,
 never one chart with two axes.

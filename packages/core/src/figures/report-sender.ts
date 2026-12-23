@@ -19,7 +19,7 @@ import {
   type SendProblem,
   type Skipped,
 } from './report-schedules.js';
-import { sheetOf, type ReportAnswer, type Reports } from './reports.js';
+import { reportPath, sheetOf, type ReportAnswer, type Reports } from './reports.js';
 
 type Language = 'en' | 'ar';
 type Text = Record<Language, string>;
@@ -165,20 +165,9 @@ export function reportLink(
   answer: ReportAnswer,
   zone: string,
 ) {
-  const day = (at: Date) =>
-    new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(at);
-  const query = new URLSearchParams({
-    period: 'custom',
-    from: day(answer.from),
-    to: day(new Date(answer.to.getTime() - 1)),
-  });
-  if (schedule.view.group) query.set('group', schedule.view.group);
-  if (schedule.view.show.length > 0) query.set('show', schedule.view.show.join(','));
-  for (const [id, values] of Object.entries(schedule.view.filters)) query.append('filter', `${id}:${values.join(',')}`);
-  return `${dashboardUrl.replace(/\/$/, '')}/${slug}/reports/${schedule.reportId}?${query}`;
+  return `${dashboardUrl.replace(/\/$/, '')}/${slug}${reportPath(schedule.reportId, schedule.view, answer, zone)}`;
 }
 
-/** A send that cannot go however often it is tried: it fails now, and the schedule is paused with the reason. */
 /** A send that trying again cannot help: it fails for good, and the schedule pauses until someone changes it. */
 class CannotSend extends Error {
   constructor(readonly problem: SendProblem) {

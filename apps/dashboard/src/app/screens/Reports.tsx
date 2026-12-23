@@ -1,10 +1,8 @@
 import {
-  BarChart,
   Button,
   change,
   changeTone,
   Choices,
-  dateLabel,
   Empty,
   Field,
   formatChange,
@@ -16,8 +14,10 @@ import {
   RangeDefaults,
   RangePicker,
   rangeQuery,
+  ReportChart as SharedChart,
+  reportMeasure,
+  reportRowName,
   Select,
-  TimeChart,
   useApi,
   useDashboard,
   useList,
@@ -26,7 +26,6 @@ import {
   type GoodWhen,
   type Language,
   type Loaded,
-  type Measure,
   type Range,
   type Text,
 } from '@commerce/ui';
@@ -133,7 +132,6 @@ interface Catalog {
 
 const OPENS_WITH: Range = { period: '30d', compare: 'earlier', filters: {} };
 /** Bars for the biggest rows only: past this many, the table has the rest. */
-const MOST_BARS = 12;
 
 export function Reports({ rest: [id, scheduleId] }: { rest: string[] }) {
   if (id === 'schedules' && scheduleId) return <OneSchedule key={scheduleId} id={scheduleId} />;
@@ -408,64 +406,18 @@ function Viewing({ report, filters }: { report: ReportSummary; filters: Catalog[
   );
 }
 
-const measureOf = (measure: Kind, currency: string): Measure =>
-  measure === 'money' ? { kind: 'money', currency } : { kind: measure };
-
-/** A row's name: its date as people read it, or the name the report gave, or its key. */
-function rowName(row: Answer['rows'][number], group: GroupInfo, language: Language, say: (text: Text) => string) {
-  if (group.time === 'week') return `${say(text.weekOf)} ${dateLabel(row.key, 'day', language, 'full')}`;
-  if (group.time) return dateLabel(row.key, group.time, language, 'full');
-  return row.name?.[language] || row.name?.en || row.name?.ar || row.key;
-}
+const measureOf = reportMeasure;
+const rowName = (row: Answer['rows'][number], group: GroupInfo, language: Language, say: (text: Text) => string) =>
+  reportRowName(row, group, language, say);
 
 function ReportChart({ answer, measure, note }: { answer: Loaded<Answer>; measure: MeasureInfo; note: string }) {
-  const { say, language } = useDashboard();
-  const data = answer.data;
-  const base = {
-    title: say(measure.label),
-    note,
-    measure: data ? measureOf(measure.measure, data.currency) : ({ kind: 'number' } as Measure),
-    loading: answer.loading,
-    ...(answer.error ? { error: answer.error, retry: answer.reload } : {}),
-    empty: { title: say(text.nothing), note: say(text.nothingNote) },
-  };
-  const rows = data?.rows ?? [];
-  if (data?.group.time) {
-    return (
-      <TimeChart
-        {...base}
-        dates={rows.map((row) => row.key)}
-        step={data.group.time}
-        area
-        series={
-          rows.length > 0
-            ? [
-                {
-                  id: measure.id,
-                  name: say(measure.label),
-                  values: rows.map((row) => row.values[measure.id] ?? null),
-                  ...(data.compare === 'none' ? {} : { earlier: rows.map((row) => row.earlier?.[measure.id] ?? null) }),
-                },
-              ]
-            : []
-        }
-      />
-    );
-  }
-  const biggest = [...rows]
-    .sort((a, b) => (b.values[measure.id] ?? 0) - (a.values[measure.id] ?? 0))
-    .slice(0, MOST_BARS);
   return (
-    <BarChart
-      {...base}
-      layout="horizontal"
-      {...(data ? { categoryName: say(data.group.label) } : {})}
-      categories={data ? biggest.map((row) => rowName(row, data.group, language, say)) : []}
-      series={
-        biggest.length > 0
-          ? [{ id: measure.id, name: say(measure.label), values: biggest.map((row) => row.values[measure.id] ?? 0) }]
-          : []
-      }
+    <SharedChart
+      data={answer.data}
+      measure={measure}
+      note={note}
+      loading={answer.loading}
+      {...(answer.error ? { error: answer.error, retry: answer.reload } : {})}
     />
   );
 }

@@ -261,6 +261,17 @@ describe("the store's MCP address", () => {
     expect(wrong.isError).toBe(true);
     expect(JSON.parse(textOf(wrong)).error.fields).toHaveProperty('price');
 
+    // A report is read by its id, dots and all, with a link to the same view for a person.
+    const report = await client.callTool({
+      name: 'get_reports_by_id',
+      arguments: { id: 'sales.sales', query: { period: '30d', group: 'product' } },
+    });
+    expect(report.isError).toBeFalsy();
+    expect(json(report)).toMatchObject({
+      report: { id: 'sales.sales' },
+      group: { id: 'product' },
+      link: expect.stringMatching(/^https:\/\/dashboard\.test\/[a-z0-9-]+\/reports\/sales\.sales\?period=custom&/),
+    });
     const escape = await client.callTool({ name: 'get_products_by_id', arguments: { id: '..' } });
     expect(textOf(escape)).toBe('Give id as an id.');
     const unknown = await client.callTool({ name: 'post_agents', arguments: {} });
