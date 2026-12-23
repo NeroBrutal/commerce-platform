@@ -48,7 +48,8 @@ public data only. Remove the website under Settings and the key stops at once.
 A change and its event are saved together, so neither exists without the other. The worker passes events to the modules
 that asked for them, and to the platform's own work (such as moving a store's files), and tries again when one fails.
 An event made by an agent's call is marked with its key. The worker also runs the modules' repeating tasks, such as
-the AI's routines, which work through the API with a key of their own.
+the AI's routines, which work through the API with a key of their own, and keeps the modules' summaries of their records
+by day, which figures over years read instead of every order ([summaries.md](summaries.md)).
 
 ## Files
 

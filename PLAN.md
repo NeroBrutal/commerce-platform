@@ -289,7 +289,8 @@ and every change shows in the audit log.
 - [x] 5.5 Reports sent on a schedule by email or WhatsApp ([docs/report-schedules.md](docs/report-schedules.md))
 - [x] 5.6 Questions in plain words ("what sold best in Dubai last month?"), answered with a chart, through the agent
       actions (Phase 4) ([docs/assistant-charts.md](docs/assistant-charts.md))
-- [ ] 5.7 Fast figures over years of data: summary tables kept up to date by the worker
+- [x] 5.7 Fast figures over years of data: summary tables kept up to date by the worker
+      ([docs/summaries.md](docs/summaries.md))
 - [ ] 5.8 Reports as PDF made on the server, with Arabic text shaped right, attached to scheduled emails
 - [ ] 5.9 Pin a chart from the assistant's answer to a dashboard
 
@@ -414,5 +415,6 @@ Our own payment processing, a drag-and-drop website builder, and running outside
 
 ## Next steps
 
-1. Phase 5: 5.7, fast figures over years of data (summary tables kept up to date by the worker); then 5.8 and 5.9.
+1. Phase 5: 5.8, reports as PDF made on the server (Arabic shaped right) for scheduled emails; then 5.9, pinning an
+   assistant's chart to a dashboard.
 2. Settle 0.2 (the name and logo) and 0.3 (the first customer).

@@ -7,6 +7,8 @@ import { BUCKET_TEMPLATE, CONNECTOR_KINDS, type Connector, type ConnectorKind } 
 import { checkFields } from '../settings/fields.js';
 import type { BreakdownDefinition, FigureDefinition, FilterDefinition } from '../figures/figures.js';
 import type { ReportDefinition } from '../figures/reports.js';
+import { touchSubscriptions, type SummaryDefinition } from '../figures/summaries.js';
+import type { Subscription } from '../events/events.js';
 import type { ModuleDefinition } from './module.js';
 
 /** The installed modules, each after the ones it requires. */
@@ -22,6 +24,10 @@ export class ModuleCatalog {
   readonly breakdowns = new Map<string, { breakdown: BreakdownDefinition; module: ModuleDefinition }>();
   readonly filters = new Map<string, { filter: FilterDefinition; module: ModuleDefinition }>();
   readonly reports = new Map<string, { report: ReportDefinition; module: ModuleDefinition }>();
+  /** Every module's summaries, by their full id (`sales.orders`). */
+  readonly summaries = new Map<string, { summary: SummaryDefinition; module: ModuleDefinition }>();
+  /** What marks summarised days as changed when an event says their records have changed. */
+  readonly summaryTouches: Subscription[] = [];
 
   constructor(modules: readonly ModuleDefinition[]) {
     this.byId = new Map(modules.map((module) => [module.id, module]));
@@ -46,6 +52,14 @@ export class ModuleCatalog {
           throw new Error(`Filter "${full}": use lower-case letters and dashes`);
         if (this.filters.has(full)) throw new Error(`Filter "${full}" is declared twice`);
         this.filters.set(full, { filter, module });
+      }
+      for (const summary of module.summaries ?? []) {
+        const full = `${module.id}.${summary.id}`;
+        if (!/^[a-z][a-z0-9-]{0,39}$/.test(summary.id))
+          throw new Error(`Summary "${full}": use lower-case letters and dashes`);
+        if (this.summaries.has(full)) throw new Error(`Summary "${full}" is declared twice`);
+        this.summaries.set(full, { summary, module });
+        this.summaryTouches.push(...touchSubscriptions(full, summary));
       }
     }
     for (const module of modules) {

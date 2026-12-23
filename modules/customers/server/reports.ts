@@ -1,6 +1,6 @@
-import { defineReport, invalid, timeKeyOf, type ReportGroup, type StoreTx, type Window } from '@commerce/core';
-import { and, count, desc, eq, sql, type SQL } from 'drizzle-orm';
-import { added, CITY, cityKey, cityName, COUNTRY, countryName, NO_CITY } from './figures.js';
+import { defineReport, invalid, timeKeyOf, type ReportGroup, type StoreTx } from '@commerce/core';
+import { and, desc, eq, sql, type SQL } from 'drizzle-orm';
+import { added, CITY, cityKey, cityNames, COUNTRY, countryName, customersBy, NO_CITY, type By } from './figures.js';
 import { customers } from './tables.js';
 
 const GROUPS: ReportGroup[] = [
@@ -11,17 +11,13 @@ const GROUPS: ReportGroup[] = [
   { id: 'city', label: { en: 'City', ar: 'المدينة' } },
 ];
 
-const keyOf = (window: Window, group: ReportGroup) =>
-  group.time
-    ? timeKeyOf(customers.createdAt, window.zone, group.time)
-    : group.id === 'city'
-      ? cityKey
-      : sql<string>`${customers.country}`;
+const byOf = (group: ReportGroup): By =>
+  group.time ? { kind: 'time', unit: group.time } : { kind: group.id === 'city' ? 'city' : 'country' };
 
-const nameOf = (group: ReportGroup, row: { key: string; city: string | null }) => {
-  if (group.id === 'country') return countryName(row.key);
+const nameOf = (group: ReportGroup, key: string, cities: Map<string, string>) => {
+  if (group.id === 'country') return countryName(key);
   if (group.id !== 'city') return undefined;
-  const city = row.city?.trim();
+  const city = cities.get(key);
   return city ? { en: city, ar: city } : NO_CITY;
 };
 
@@ -41,21 +37,21 @@ export const reports = [
     measures: [
       { id: 'customers', label: { en: 'New customers', ar: 'عملاء جدد' }, measure: 'number', figure: 'customers.new' },
     ],
-    rows: async (tx: StoreTx, window, group) =>
-      (
-        await tx
-          .select({ key: keyOf(window, group), city: cityName, customers: count() })
-          .from(customers)
-          .where(added(window))
-          .groupBy(sql`1`)
-      ).map((row) => {
-        const name = nameOf(group, row);
+    rows: async (tx: StoreTx, window, group) => {
+      const rows = await customersBy(tx, window, byOf(group));
+      const cities =
+        group.id === 'city'
+          ? await cityNames(
+              tx,
+              rows.map((row) => row.key),
+            )
+          : new Map<string, string>();
+      return rows.map((row) => {
+        const name = nameOf(group, row.key, cities);
         return { key: row.key, ...(name ? { name } : {}), values: { customers: row.customers } };
-      }),
-    total: async (tx, window) => {
-      const [row] = await tx.select({ customers: count() }).from(customers).where(added(window));
-      return { customers: row!.customers };
+      });
     },
+    total: async (tx, window) => ({ customers: (await customersBy(tx, window, { kind: 'all' }))[0]!.customers }),
     records: {
       label: { en: 'Customers', ar: 'العملاء' },
       columns: [

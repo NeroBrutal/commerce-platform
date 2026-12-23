@@ -3,6 +3,7 @@ import {
   bigint,
   boolean,
   check,
+  date,
   foreignKey,
   index,
   integer,
@@ -585,4 +586,31 @@ export const reportSends = pgTable(
     createdAt: createdAt(),
   },
   (t) => [unique().on(t.scheduleId, t.dueAt), index().on(t.state, t.tryAt), index().on(t.createdAt)],
+);
+
+/**
+ * How far each of a store's summaries is kept (docs/summaries.md): the days before `through`, counted on the store's
+ * clock as `zone` says. Without `through` it is being built, and figures read the records instead.
+ */
+export const summaryStates = pgTable(
+  'summary_states',
+  {
+    storeId: storeId(),
+    /** The summary, by its full id, such as `sales.orders`. */
+    summary: text().notNull(),
+    zone: text().notNull(),
+    through: date({ mode: 'string' }),
+  },
+  (t) => [primaryKey({ columns: [t.storeId, t.summary] })],
+);
+
+/** Days already summarised whose records have changed since: the worker works each out again. */
+export const summaryChanges = pgTable(
+  'summary_changes',
+  {
+    storeId: storeId(),
+    summary: text().notNull(),
+    day: date({ mode: 'string' }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.storeId, t.summary, t.day] })],
 );

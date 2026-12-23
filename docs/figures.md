@@ -87,6 +87,9 @@ Each store has a time zone (`timeZone`, such as `Asia/Dubai`). It is taken from 
 a country with several zones (the United States) needs one chosen. It can be changed in Settings. An order at 22:30 UTC
 counts on the next day in Dubai.
 
+Over long periods, sales and new customers are read from summaries the worker keeps by day, and only today from the
+orders themselves, with the same result ([summaries.md](summaries.md)).
+
 ## Endpoints
 
 | Endpoint                                                        | Gives                                                                                                   |

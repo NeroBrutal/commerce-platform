@@ -5,6 +5,7 @@ import type { Database, StoreTx } from '../db/database.js';
 import type { EventType, Subscription } from '../events/events.js';
 import type { BreakdownDefinition, FigureDefinition, FilterDefinition } from '../figures/figures.js';
 import type { ReportDefinition } from '../figures/reports.js';
+import type { SummaryDefinition } from '../figures/summaries.js';
 import type { SecretBox } from '../secrets.js';
 import type { SettingField } from '../settings/fields.js';
 
@@ -75,6 +76,11 @@ export interface ModuleDefinition {
   filters?: FilterDefinition[];
   /** Tables of its numbers grouped by date or anything else, with the records behind each row. See docs/reports.md. */
   reports?: ReportDefinition[];
+  /**
+   * Sums of its records by day, kept up to date by the worker, which its figures and reports read for the days that
+   * are over. See docs/summaries.md.
+   */
+  summaries?: SummaryDefinition[];
   /** Work the worker does again and again, across every store, such as running what is due. */
   tasks?: Task[];
   /** Fills the demo store, after the modules it requires have filled theirs. `get` gives a running service. */

@@ -1,5 +1,5 @@
 import { createdAt, id, money, storeId } from '@commerce/core';
-import { integer, pgTable, text } from 'drizzle-orm/pg-core';
+import { date, integer, pgTable, primaryKey, text } from 'drizzle-orm/pg-core';
 
 export const customers = pgTable('customers', {
   id: id(),
@@ -14,3 +14,17 @@ export const customers = pgTable('customers', {
   totalSpent: money().notNull().default(0),
   createdAt: createdAt(),
 });
+
+/** New customers by day on the store's clock, country and city, kept by the worker (docs/summaries.md). */
+export const customerDays = pgTable(
+  'customer_days',
+  {
+    storeId: storeId(),
+    day: date({ mode: 'string' }).notNull(),
+    country: text().notNull(),
+    /** The city as figures keep it: trimmed, in small letters, '' for none (`cityKey`). */
+    city: text().notNull(),
+    customers: integer().notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.storeId, t.day, t.country, t.city] })],
+);

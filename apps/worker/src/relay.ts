@@ -39,7 +39,11 @@ export async function relayEvents(db: Database, queue: Pick<Queue<EventJob>, 'ad
       .for('update', { skipLocked: true });
     if (waiting.length === 0) return 0;
 
-    const subscriptions = [...CORE_TASKS, ...modules.all.flatMap((module) => module.subscriptions ?? [])];
+    const subscriptions = [
+      ...CORE_TASKS,
+      ...modules.summaryTouches,
+      ...modules.all.flatMap((module) => module.subscriptions ?? []),
+    ];
     await queue.addBulk(
       waiting.flatMap((event) =>
         subscriptions

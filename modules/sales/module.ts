@@ -5,6 +5,7 @@ import { reports } from './server/reports.js';
 import { OrdersController } from './server/orders.controller.js';
 import { orderMoved, orderPlaced, OrdersService } from './server/orders.service.js';
 import { subscriptions } from './server/subscriptions.js';
+import { summaries } from './server/summaries.js';
 
 export default defineModule({
   id: 'sales',
@@ -40,6 +41,7 @@ export default defineModule({
   breakdowns,
   filters,
   reports,
+  summaries,
   subscriptions,
   announces: [
     { event: orderPlaced, label: { en: 'When an order is placed', ar: 'عند إنشاء طلب' } },

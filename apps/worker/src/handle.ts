@@ -3,8 +3,8 @@ import { eq } from 'drizzle-orm';
 import type { EventJob } from './relay.js';
 
 /**
- * Runs one job: the platform's own work, or an app's subscription inside its store, unless the store has that app
- * switched off.
+ * Runs one job: the platform's own work, a summary's changed days, or an app's subscription inside its store, unless
+ * the store has that app switched off.
  */
 export async function handleEvent(
   db: Database,
@@ -14,6 +14,17 @@ export async function handleEvent(
 ): Promise<void> {
   if (job.subscription === MOVE_FILES) {
     await files.moveAll(job.storeId);
+    return;
+  }
+  // A summary's days are marked whether or not its app is on: the records changed either way.
+  const touch = modules.summaryTouches.find((each) => each.name === job.subscription);
+  if (touch) {
+    const cause = {
+      eventId: job.eventId ?? '',
+      type: job.type ?? touch.event.type,
+      agentKeyId: job.agentKeyId ?? null,
+    };
+    await db.inStore(job.storeId, (tx) => touch.handle(tx, job.payload, cause));
     return;
   }
   const module = modules.all.find((each) => each.subscriptions?.some((s) => s.name === job.subscription));

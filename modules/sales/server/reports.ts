@@ -8,9 +8,10 @@ import {
   type StoreTx,
   type Window,
 } from '@commerce/core';
-import { and, count, desc, eq, inArray, sql, sum, type SQL } from 'drizzle-orm';
-import { cityKey, cityName, countryName, customers, NO_CITY } from '../../customers/public.js';
-import { FILTERS, lineSales, PAYMENT_NAMES, PRODUCT, productsIn, sold, VIEW } from './figures.js';
+import { and, desc, eq, inArray, sql, type SQL } from 'drizzle-orm';
+import { cityKey, cityNames, countryName, customers, NO_CITY } from '../../customers/public.js';
+import { PAYMENT_NAMES } from './figures.js';
+import { ALL, FILTERS, PRODUCT, productNames, productsIn, salesBy, sold, VIEW, type By, type Sum } from './sales.js';
 import { orderLines, orders, type OrderStatus } from './tables.js';
 
 const STATUS_NAMES: Record<OrderStatus, { en: string; ar: string }> = {
@@ -36,94 +37,32 @@ const GROUPS: ReportGroup[] = [
 /** With products grouped or chosen, sales are what the products sold for, from the order lines, not whole orders. */
 const byLines = (window: Window, group?: ReportGroup) => group?.id === 'product' || !!productsIn(window);
 
-/** What a row is: its key and, where the database knows it, its name. */
-function keyOf(window: Window, group: ReportGroup): { key: SQL<string>; name?: SQL<unknown> } {
-  if (group.time) return { key: timeKeyOf(orders.placedAt, window.zone, group.time) };
-  switch (group.id) {
-    case 'product':
-      return {
-        key: sql<string>`${orderLines.productId}::text`,
-        // The name it had on its latest order: a product renamed since shows its new name.
-        name: sql`(array_agg(${orderLines.title} ORDER BY ${orders.placedAt} DESC))[1]`,
-      };
-    case 'country':
-      return { key: sql<string>`${customers.country}` };
-    case 'city':
-      return { key: cityKey, name: cityName };
-    case 'payment':
-      return { key: sql<string>`${orders.paymentMethod}` };
-    case 'status':
-      return { key: sql<string>`${orders.status}` };
-    default:
-      return { key: sql<string>`${orders.customerId}::text`, name: sql`max(${customers.name})` };
-  }
-}
+/** What a group adds sales up by. */
+const byOf = (group: ReportGroup): By =>
+  group.time ? { kind: 'time', unit: group.time } : { kind: group.id as Exclude<By['kind'], 'all' | 'point' | 'time'> };
 
-interface Summed {
-  key: string;
-  name: unknown;
-  sales: string | null;
-  orders: number;
-  items: string | null;
-}
-
-/** Sales, orders and items, by the group's key, or for the whole without one. */
-async function summed(tx: StoreTx, window: Window, group?: ReportGroup): Promise<Summed[]> {
-  const { key, name } = group ? keyOf(window, group) : { key: sql<string>`''`, name: undefined };
-  const named = name ?? sql`null`;
-  if (byLines(window, group)) {
-    const query = tx
-      .select({
-        key,
-        name: named,
-        sales: lineSales,
-        orders: sql<number>`count(distinct ${orders.id})::int`,
-        items: sum(orderLines.quantity),
-      })
-      .from(orderLines)
-      .innerJoin(orders, eq(orders.id, orderLines.orderId))
-      .leftJoin(customers, eq(customers.id, orders.customerId))
-      .where(and(sold(tx, window), productsIn(window)))
-      .$dynamic();
-    return (group ? query.groupBy(sql`1`) : query) as Promise<Summed[]>;
-  }
-  const items = tx
-    .select({ orderId: orderLines.orderId, quantity: sql<string>`sum(${orderLines.quantity})`.as('quantity') })
-    .from(orderLines)
-    .groupBy(orderLines.orderId)
-    .as('items');
-  const query = tx
-    .select({ key, name: named, sales: sum(orders.total), orders: count(), items: sum(items.quantity) })
-    .from(orders)
-    .leftJoin(items, eq(items.orderId, orders.id))
-    .leftJoin(customers, eq(customers.id, orders.customerId))
-    .where(sold(tx, window))
-    .$dynamic();
-  return (group ? query.groupBy(sql`1`) : query) as Promise<Summed[]>;
-}
-
-const valuesOf = (row: Summed | undefined) => {
-  const sales = Number(row?.sales ?? 0);
+const valuesOf = (row: Sum | undefined) => {
+  const sales = row?.sales ?? 0;
   const placed = row?.orders ?? 0;
   return {
     sales,
     orders: placed,
     average: placed === 0 ? null : Math.round(sales / placed),
-    items: Number(row?.items ?? 0),
+    items: row?.items ?? 0,
   };
 };
 
 /** A row's name, where its key alone does not say it. */
-function nameOf(group: ReportGroup, row: Summed): ReportRow['name'] {
+function nameOf(group: ReportGroup, row: Sum, names: Map<string, string | ReportRow['name']>): ReportRow['name'] {
   switch (group.id) {
     case 'product':
-      return (row.name as ReportRow['name']) ?? undefined;
+      return names.get(row.key) as ReportRow['name'];
     case 'customer':
-      return row.name ? { en: String(row.name), ar: String(row.name) } : undefined;
+      return row.name ? { en: row.name, ar: row.name } : undefined;
     case 'country':
       return countryName(row.key);
     case 'city': {
-      const city = typeof row.name === 'string' ? row.name.trim() : '';
+      const city = names.get(row.key) as string | undefined;
       return city ? { en: city, ar: city } : NO_CITY;
     }
     case 'payment':
@@ -206,12 +145,22 @@ export const reports = [
       },
       { id: 'items', label: { en: 'Items sold', ar: 'القطع المبيعة' }, measure: 'number' },
     ],
-    rows: async (tx, window, group) =>
-      (await summed(tx, window, group)).map((row) => {
-        const name = nameOf(group, row);
+    rows: async (tx, window, group) => {
+      const rows = await salesBy(tx, window, byOf(group));
+      const keys = rows.map((row) => row.key);
+      // Cities as most of their customers wrote them, products as named on their latest order.
+      const names: Map<string, string | ReportRow['name']> =
+        group.id === 'city'
+          ? await cityNames(tx, keys)
+          : group.id === 'product'
+            ? await productNames(tx, window, keys)
+            : new Map();
+      return rows.map((row) => {
+        const name = nameOf(group, row, names);
         return { key: row.key, ...(name ? { name } : {}), values: valuesOf(row) };
-      }),
-    total: async (tx, window) => valuesOf((await summed(tx, window))[0]),
+      });
+    },
+    total: async (tx, window) => valuesOf((await salesBy(tx, window, ALL))[0]),
     records: {
       label: { en: 'Orders', ar: 'الطلبات' },
       columns: [

@@ -18,6 +18,7 @@ import {
   storageConfig,
   storageFrom,
   StoreStorage,
+  Summaries,
   type TaskTools,
 } from '@commerce/core';
 import { Queue, Worker } from 'bullmq';
@@ -80,7 +81,12 @@ const tools: TaskTools = {
   secrets: new SecretBox(config.ENCRYPTION_KEY),
   apiUrl: config.API_INTERNAL_URL.replace(/\/$/, ''),
 };
-const tasks = new Tasks(modules.all.flatMap((module) => module.tasks ?? []));
+const summaries = new Summaries(db, everyStore, modules);
+const tasks = new Tasks([
+  ...modules.all.flatMap((module) => module.tasks ?? []),
+  // Summaries of records by day: built, kept up to date and checked each night (docs/summaries.md).
+  { name: 'core.summaries', seconds: 15, run: () => summaries.round() },
+]);
 
 const queue = new Queue<EventJob>('events', {
   connection,

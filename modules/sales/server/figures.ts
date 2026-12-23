@@ -1,94 +1,14 @@
-import {
-  byPoint,
-  chosen,
-  defineBreakdown,
-  defineFigure,
-  defineFilter,
-  pointOf,
-  type StoreTx,
-  type Window,
-} from '@commerce/core';
-import { and, count, eq, gte, inArray, lt, ne, sql, sum } from 'drizzle-orm';
-import { countryName, customers, whereCustomer } from '../../customers/public.js';
-import { orderLines, orders, PAYMENT_METHODS } from './tables.js';
+import { defineBreakdown, defineFigure, defineFilter, type StoreTx, type Window } from '@commerce/core';
+import { count, eq } from 'drizzle-orm';
+import { countryName } from '../../customers/public.js';
+import { ALL, biggest, FILTERS, productNames, salesBy, VIEW } from './sales.js';
+import { orders, PAYMENT_METHODS } from './tables.js';
 
-export const VIEW = 'orders.view';
-export const COUNTRY = 'customers.country';
-export const CITY = 'customers.city';
-export const PAYMENT = 'sales.payment';
-export const PRODUCT = 'catalog.product';
-/** What sales figures can be narrowed by. */
-export const FILTERS = [COUNTRY, CITY, PAYMENT, PRODUCT];
+export { COUNTRY, CITY, FILTERS, lineSales, PAYMENT, PRODUCT, productsIn, sold, VIEW } from './sales.js';
 
-/** The products chosen, as text, so a value that is no product id simply matches nothing. */
-export const productsIn = (window: Window) => {
-  const chosenProducts = chosen(window, PRODUCT);
-  return chosenProducts ? inArray(sql`${orderLines.productId}::text`, [...chosenProducts]) : undefined;
-};
+const totals = async (tx: StoreTx, window: Window) => (await salesBy(tx, window, ALL))[0]!;
 
-/**
- * Orders that count as sales: placed in the window, not cancelled, and as the filters say: the customer's country and
- * city, the way they paid, and, for products, orders with one of them in.
- */
-export const sold = (tx: StoreTx, window: Window) => {
-  const customer = whereCustomer(window);
-  const payments = chosen(window, PAYMENT);
-  const withProducts = productsIn(window);
-  return and(
-    gte(orders.placedAt, window.from),
-    lt(orders.placedAt, window.to),
-    ne(orders.status, 'cancelled'),
-    customer ? inArray(orders.customerId, tx.select({ id: customers.id }).from(customers).where(customer)) : undefined,
-    payments ? inArray(orders.paymentMethod, [...payments] as (typeof PAYMENT_METHODS)[number][]) : undefined,
-    withProducts
-      ? inArray(orders.id, tx.select({ id: orderLines.orderId }).from(orderLines).where(withProducts))
-      : undefined,
-  );
-};
-
-/** With products chosen, sales are what those products sold for, not the whole orders they are on. */
-export const lineSales = sql<string>`sum(${orderLines.unitPrice} * ${orderLines.quantity})`;
-
-const totals = async (tx: StoreTx, window: Window) => {
-  const withProducts = productsIn(window);
-  if (withProducts) {
-    const [row] = await tx
-      .select({ orders: sql<number>`count(distinct ${orders.id})::int`, sales: lineSales })
-      .from(orderLines)
-      .innerJoin(orders, eq(orders.id, orderLines.orderId))
-      .where(and(sold(tx, window), withProducts));
-    return { orders: row!.orders, sales: Number(row!.sales ?? 0) };
-  }
-  const [row] = await tx
-    .select({ orders: count(), sales: sum(orders.total) })
-    .from(orders)
-    .where(sold(tx, window));
-  return { orders: row!.orders, sales: Number(row!.sales ?? 0) };
-};
-
-const totalsByPoint = (tx: StoreTx, window: Window) => {
-  const withProducts = productsIn(window);
-  if (withProducts) {
-    return tx
-      .select({
-        point: pointOf(orders.placedAt, window),
-        orders: sql<number>`count(distinct ${orders.id})::int`,
-        sales: lineSales,
-      })
-      .from(orderLines)
-      .innerJoin(orders, eq(orders.id, orderLines.orderId))
-      .where(and(sold(tx, window), withProducts))
-      .groupBy(sql`1`);
-  }
-  return (
-    tx
-      .select({ point: pointOf(orders.placedAt, window), orders: count(), sales: sum(orders.total) })
-      .from(orders)
-      .where(sold(tx, window))
-      // By position: the same expression written twice would be two different questions to the database.
-      .groupBy(sql`1`)
-  );
-};
+const totalsByPoint = (tx: StoreTx, window: Window) => salesBy(tx, window, { kind: 'point', step: window.step });
 
 export const PAYMENT_NAMES: Record<(typeof PAYMENT_METHODS)[number], { en: string; ar: string }> = {
   cash_on_delivery: { en: 'Cash on delivery', ar: 'الدفع عند الاستلام' },
@@ -116,8 +36,7 @@ export const figures = [
     permission: VIEW,
     filters: FILTERS,
     value: async (tx, window) => (await totals(tx, window)).sales,
-    points: async (tx, window) =>
-      byPoint((await totalsByPoint(tx, window)).map((row) => ({ point: row.point, value: row.sales }))),
+    points: async (tx, window) => new Map((await totalsByPoint(tx, window)).map((row) => [row.key, row.sales])),
   }),
   defineFigure({
     id: 'orders',
@@ -127,8 +46,7 @@ export const figures = [
     permission: VIEW,
     filters: FILTERS,
     value: async (tx, window) => (await totals(tx, window)).orders,
-    points: async (tx, window) =>
-      byPoint((await totalsByPoint(tx, window)).map((row) => ({ point: row.point, value: row.orders }))),
+    points: async (tx, window) => new Map((await totalsByPoint(tx, window)).map((row) => [row.key, row.orders])),
   }),
   defineFigure({
     id: 'average',
@@ -144,9 +62,7 @@ export const figures = [
       return placed === 0 ? null : Math.round(sales / placed);
     },
     points: async (tx, window) =>
-      new Map(
-        (await totalsByPoint(tx, window)).map((row) => [row.point, Math.round(Number(row.sales ?? 0) / row.orders)]),
-      ),
+      new Map((await totalsByPoint(tx, window)).map((row) => [row.key, Math.round(row.sales / row.orders)])),
   }),
   defineFigure({
     id: 'waiting',
@@ -175,29 +91,18 @@ export const breakdowns = [
     permission: VIEW,
     filters: FILTERS,
     parts: async (tx, window, limit) => {
-      const rows = await tx
-        .select({
-          key: orderLines.productId,
-          // The name it had on its latest order: a product renamed since shows its new name.
-          name: sql<Record<string, string>>`(array_agg(${orderLines.title} ORDER BY ${orders.placedAt} DESC))[1]`,
-          value: lineSales,
-        })
-        .from(orderLines)
-        .innerJoin(orders, eq(orders.id, orderLines.orderId))
-        .where(and(sold(tx, window), productsIn(window)))
-        .groupBy(orderLines.productId)
-        .orderBy(sql`3 DESC`, orderLines.productId)
-        .limit(limit);
-      return rows.map((row) => ({ key: row.key, name: row.name, value: Number(row.value) }));
+      const rows = biggest(await salesBy(tx, window, { kind: 'product' }), limit);
+      // The name it had on its latest order: a product renamed since shows its new name.
+      const names = await productNames(
+        tx,
+        window,
+        rows.map((row) => row.key),
+      );
+      return rows.map((row) => ({ key: row.key, name: names.get(row.key) ?? {}, value: row.sales }));
     },
-    total: async (tx, window) => {
-      const [row] = await tx
-        .select({ value: lineSales })
-        .from(orderLines)
-        .innerJoin(orders, eq(orders.id, orderLines.orderId))
-        .where(and(sold(tx, window), productsIn(window)));
-      return Number(row?.value ?? 0);
-    },
+    // Every product's sales together: the order lines, not whole orders.
+    total: async (tx, window) =>
+      (await salesBy(tx, window, { kind: 'product' })).reduce((total, row) => total + row.sales, 0),
   }),
   defineBreakdown({
     id: 'countries',
@@ -206,28 +111,12 @@ export const breakdowns = [
     measure: 'money',
     permission: VIEW,
     filters: FILTERS,
-    parts: async (tx, window, limit) => {
-      const withProducts = productsIn(window);
-      const rows = withProducts
-        ? await tx
-            .select({ key: customers.country, value: lineSales })
-            .from(orderLines)
-            .innerJoin(orders, eq(orders.id, orderLines.orderId))
-            .innerJoin(customers, eq(customers.id, orders.customerId))
-            .where(and(sold(tx, window), withProducts))
-            .groupBy(customers.country)
-            .orderBy(sql`2 DESC`, customers.country)
-            .limit(limit)
-        : await tx
-            .select({ key: customers.country, value: sum(orders.total) })
-            .from(orders)
-            .innerJoin(customers, eq(customers.id, orders.customerId))
-            .where(sold(tx, window))
-            .groupBy(customers.country)
-            .orderBy(sql`2 DESC`, customers.country)
-            .limit(limit);
-      return rows.map((row) => ({ key: row.key, name: countryName(row.key), value: Number(row.value ?? 0) }));
-    },
+    parts: async (tx, window, limit) =>
+      biggest(await salesBy(tx, window, { kind: 'country' }), limit).map((row) => ({
+        key: row.key,
+        name: countryName(row.key),
+        value: row.sales,
+      })),
     total: async (tx, window) => (await totals(tx, window)).sales,
   }),
 ];

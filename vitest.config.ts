@@ -12,6 +12,8 @@ export default defineConfig({
           hookTimeout: 60_000,
         },
       },
+      // Only when asked for: `npx vitest run --project speed` (docs/summaries.md).
+      { test: { name: 'speed', include: ['tests/speed/**/*.test.ts'] } },
     ],
   },
 });

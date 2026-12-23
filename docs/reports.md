@@ -101,8 +101,9 @@ opening its own screen, with their own CSV and Excel files. Everything is in the
 
 Both can be narrowed by the customer's country and city (`customers.country`, `customers.city`). Orders keep no address
 of their own, so an order's country and city are its customer's. A city is matched with its words trimmed and in small
-letters (its key, such as `dubai`), so "Dubai" and "dubai " are one city, named as most customers wrote it; customers
-without a city are a row of their own when grouped by city.
+letters (its key, such as `dubai`), so "Dubai" and "dubai " are one city, named as most of its customers wrote it; customers
+without a city are a row of their own when grouped by city. The rows are added up from the summaries the worker keeps
+by day, and from the orders for today ([summaries.md](summaries.md)).
 
 Sales leaves out cancelled orders, like the sales figures. Grouped by product, or with products chosen in the filter,
 sales are what those products sold for (their order lines), and an order's "Counted here" says how much of it that is.
