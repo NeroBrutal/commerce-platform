@@ -998,3 +998,14 @@ main.narrow .page {
   background: var(--waiting-ground);
   color: var(--waiting-ink);
 }
+
+/* The chart preview (development only): two charts side by side where there is room */
+.preview-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 30rem), 1fr));
+  gap: 1rem;
+  align-items: start;
+}
+.preview-grid > .panel {
+  margin-top: 0;
+}

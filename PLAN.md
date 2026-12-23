@@ -279,8 +279,8 @@ and every change shows in the audit log.
 
 ### Phase 5: charts and analytics
 
-- [ ] 5.1 A chart kit in `ui`: line, bar, area, donut, figures with the earlier period beside them, tables, in the
-      new look, light and dark, Arabic and English
+- [x] 5.1 A chart kit in `ui`: line, bar, area, donut, figures with the earlier period beside them, tables, in the
+      new look, light and dark, Arabic and English ([docs/charts.md](docs/charts.md))
 - [ ] 5.2 Each module declares its figures and reports, and they appear on its screens and on Home
 - [ ] 5.3 Dashboards a business arranges itself, from any module's figures, with date ranges and filters
 - [ ] 5.4 Reports with grouping, drill-down to the records behind a number, and export (CSV, Excel, PDF)
@@ -410,6 +410,5 @@ Our own payment processing, a drag-and-drop website builder, and running outside
 
 ## Next steps
 
-1. Phase 2: the look.
+1. Phase 5: 5.2, the modules' figures on their screens and on Home, drawn with the chart kit; then 5.3 to 5.7.
 2. Settle 0.2 (the name and logo) and 0.3 (the first customer).
-3. Phase 3, then Phase 4: agents.

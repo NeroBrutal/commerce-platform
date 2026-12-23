@@ -12,6 +12,7 @@ import {
 import {
   Blocks,
   Bot,
+  ChartColumn,
   Check,
   ChevronsUpDown,
   History,
@@ -35,6 +36,7 @@ import { Activity } from './screens/Activity.js';
 import { Agents } from './screens/Agents.js';
 import { AllowApp } from './screens/AllowApp.js';
 import { Apps } from './screens/Apps.js';
+import { ChartPreview } from './screens/ChartPreview.js';
 import { Home } from './screens/Home.js';
 import { Media } from './screens/Media.js';
 import { NewStoreForm } from './screens/NewStore.js';
@@ -54,6 +56,8 @@ const text = {
   team: { en: 'Team', ar: 'الفريق' },
   agents: { en: 'Agents', ar: 'الوكلاء' },
   allowApp: { en: 'Connect an app', ar: 'ربط تطبيق' },
+  charts: { en: 'Chart preview', ar: 'معاينة الرسوم' },
+  development: { en: 'Development', ar: 'التطوير' },
   activity: { en: 'Activity', ar: 'النشاط' },
   files: { en: 'Pictures & files', ar: 'الصور والملفات' },
   apps: { en: 'Apps', ar: 'التطبيقات' },
@@ -113,6 +117,10 @@ const isUnder = (path: string, screen: string) => path === screen || path.starts
  */
 const hidden: (Item & { area: Text })[] = [
   { path: '/agents/allow', label: text.allowApp, icon: Bot, component: AllowApp, area: text.agents },
+  // Every chart in every state, for checking how they look. Left out of any build.
+  ...(import.meta.env.DEV
+    ? [{ path: '/charts', label: text.charts, icon: ChartColumn, component: ChartPreview, area: text.development }]
+    : []),
 ];
 
 export function Layout(preferences: Preferences) {

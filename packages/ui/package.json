@@ -9,10 +9,14 @@
     "./styles.css": "./src/styles.css"
   },
   "dependencies": {
+    "d3-scale": "^4.0.3",
+    "d3-shape": "^3.2.1",
     "lucide-react": "^1.94.0",
     "react": "^19.3.1"
   },
   "devDependencies": {
+    "@types/d3-scale": "^4.0.9",
+    "@types/d3-shape": "^3.2.0",
     "@types/react": "^19.3.4"
   }
 }
