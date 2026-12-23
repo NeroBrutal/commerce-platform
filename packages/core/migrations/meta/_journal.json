@@ -78,6 +78,13 @@
       "when": 1797943858949,
       "tag": "0010_store_storage",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1797949262818,
+      "tag": "0011_agent_calls",
+      "breakpoints": true
     }
   ]
 }

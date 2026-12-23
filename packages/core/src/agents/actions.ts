@@ -121,6 +121,7 @@ export async function takeAction(
  */
 export class ActionCatalog {
   readonly all: readonly Action[];
+  private readonly byHandler = new Map<unknown, Action>();
 
   constructor(controllers: readonly (abstract new (...args: never[]) => unknown)[], modules: ModuleCatalog) {
     const all: Action[] = [];
@@ -143,7 +144,7 @@ export class ActionCatalog {
         const path = join(base, (Reflect.getMetadata(PATH_METADATA, handler) as string | undefined) ?? '');
         if (!path.startsWith('stores/:storeId'))
           throw new Error(`${where} is a staff endpoint outside stores/:storeId`);
-        all.push({
+        const action: Action = {
           name: actionName(method, path),
           summary: endpoint.summary,
           method,
@@ -156,7 +157,9 @@ export class ActionCatalog {
           module: modules.owning(controller)?.id ?? null,
           body: endpoint.body,
           query: endpoint.query,
-        });
+        };
+        all.push(action);
+        this.byHandler.set(handler, action);
       }
     }
     const names = all.map((action) => action.name);
@@ -167,6 +170,11 @@ export class ActionCatalog {
 
   named(name: string): Action | undefined {
     return this.all.find((action) => action.name === name);
+  }
+
+  /** The action an endpoint's method is. */
+  of(handler: unknown): Action | undefined {
+    return this.byHandler.get(handler);
   }
 }
 

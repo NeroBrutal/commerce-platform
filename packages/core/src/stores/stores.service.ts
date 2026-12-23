@@ -11,7 +11,7 @@ import { auditLog, memberships, roles, storeModules, stores, websites } from '..
 import { conflict, invalid, notFound } from '../errors.js';
 import { defineEvent, announce } from '../events/events.js';
 import { MediaLibrary, pictureView, type MediaUse } from '../files/media-library.js';
-import { listQuery, page, type ListQuery } from '../http/lists.js';
+import { listQuery, page } from '../http/lists.js';
 import { ModuleCatalog } from '../modules/catalog.js';
 
 export const LANGUAGES = ['en', 'ar'] as const;
@@ -260,12 +260,17 @@ export class StoresService {
 
   // Activity ---------------------------------------------------------------------------------------------------------
 
-  activity(storeId: string, { limit, after }: Pick<ListQuery, 'limit' | 'after'>) {
+  activity(storeId: string, { limit, after, request }: z.output<typeof activityQuery>) {
     return this.db.inStore(storeId, async (tx) => {
       const rows = await tx
         .select()
         .from(auditLog)
-        .where(after ? sql`${auditLog.id} < ${after}` : undefined)
+        .where(
+          and(
+            after ? sql`${auditLog.id} < ${after}` : undefined,
+            request ? eq(auditLog.requestId, request) : undefined,
+          ),
+        )
         .orderBy(desc(auditLog.id))
         .limit(limit + 1);
       return page(rows, limit);
@@ -287,4 +292,7 @@ export class StoresService {
   }
 }
 
-export const activityQuery = listQuery.pick({ limit: true, after: true });
+export const activityQuery = listQuery.pick({ limit: true, after: true }).extend({
+  /** Only what one API request changed, such as one call of an agent's. */
+  request: z.uuid().optional(),
+});

@@ -145,9 +145,11 @@ export const auditLog = pgTable(
     action: text().notNull(),
     subject: text().notNull(),
     details: jsonb().$type<Record<string, unknown>>().notNull().default({}),
+    /** The API request that made the change (`x-request-id`), so an agent's call leads to what it changed. */
+    requestId: text(),
     at: createdAt(),
   },
-  (t) => [index().on(t.storeId, t.id)],
+  (t) => [index().on(t.storeId, t.id), index().on(t.storeId, t.requestId)],
 );
 
 export const events = pgTable(
@@ -285,6 +287,46 @@ export const agentKeyCalls = pgTable(
     foreignKey({ columns: [t.storeId, t.keyId], foreignColumns: [agentKeys.storeId, agentKeys.id] }).onDelete(
       'cascade',
     ),
+  ],
+);
+
+/**
+ * Every call an agent makes with one of the store's keys, and how it ended: who, what, when and the result. Only the
+ * action and the ids in its address are kept, never what was sent or answered. Kept 90 days (the worker forgets older
+ * ones); what a call changed stays in the audit log for good.
+ */
+export const agentCalls = pgTable(
+  'agent_calls',
+  {
+    id: id(),
+    storeId: storeId(),
+    keyId: uuid().notNull(),
+    /** The action's name, such as `get_orders`. */
+    action: text().notNull(),
+    risk: text().notNull(),
+    /** The ids in the action's address, such as `{ id: <order id> }`. */
+    params: jsonb().$type<Record<string, string>>().notNull().default({}),
+    /** done, refused (its role, people only, an app off, approval needed, its hourly limit), failed, or waiting. */
+    result: text().notNull(),
+    /** The HTTP status it was answered with; none for a request saved to wait for a person. */
+    status: integer(),
+    /** The error's code when it did not succeed. */
+    code: text(),
+    /** The API request's id (`x-request-id`), the same one its changes carry in the audit log. */
+    requestId: text(),
+    /** The request for a person's approval it saved, or that it ran once approved. */
+    agentRequestId: uuid(),
+    ms: integer().notNull(),
+    at: createdAt(),
+  },
+  (t) => [
+    index().on(t.storeId, t.id),
+    index().on(t.storeId, t.keyId, t.id),
+    index().on(t.at),
+    foreignKey({ columns: [t.storeId, t.keyId], foreignColumns: [agentKeys.storeId, agentKeys.id] }).onDelete(
+      'cascade',
+    ),
+    check('agent_call_result', sql`${t.result} in ('done', 'refused', 'failed', 'waiting')`),
   ],
 );
 

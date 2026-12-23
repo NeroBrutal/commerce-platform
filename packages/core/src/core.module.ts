@@ -4,6 +4,7 @@ import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import type { NextFunction, Request, Response } from 'express';
 import { AccessGuard } from './access/access.guard.js';
 import { ActionCatalog } from './agents/actions.js';
+import { AgentCalls, AgentCallsController } from './agents/agent-calls.js';
 import { AgentKeys, AgentKeysController } from './agents/agent-keys.js';
 import { AgentRequests, AgentRequestsController } from './agents/agent-requests.js';
 import { McpController } from './agents/mcp.js';
@@ -52,6 +53,7 @@ export class PlatformModule implements NestModule {
       ConnectorsController,
       AgentKeysController,
       AgentRequestsController,
+      AgentCallsController,
       McpController,
       PicturesController,
       MediaController,
@@ -83,6 +85,7 @@ export class PlatformModule implements NestModule {
         Connectors,
         AgentKeys,
         AgentRequests,
+        AgentCalls,
         StoreStorage,
         Pictures,
         MediaLibrary,

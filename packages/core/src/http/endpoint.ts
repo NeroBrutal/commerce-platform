@@ -104,6 +104,8 @@ export interface CommerceRequest extends Request {
   staff?: Staff;
   shop?: Shop;
   input: { body: unknown; query: unknown };
+  /** The code of the error it was answered with, for the record of an agent's call. */
+  failure?: string;
 }
 
 const from = <T>(pick: (request: CommerceRequest) => T | undefined, what: string) =>

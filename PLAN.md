@@ -248,8 +248,9 @@ they become the API, the dashboard's actions and an agent's tools at the same ti
       anything that cannot be undone wait for a person's approval unless the store allows it. Done as requests a person
       approves or declines under Agents → Waiting (permission `agents.approve`, and the action's own); allowing is per
       key, when it is made
-- [ ] 4.5 Every agent action in the audit log and on an Agents screen: who, what, when, and the result. Done so far:
-      an agent's changes are in Activity under the key's name, marked as an agent's
+- [x] 4.5 Every agent action in the audit log and on an Agents screen: who, what, when, and the result. Changes are in
+      Activity under the key's name; every call, reads and refusals included, is under Agents → Calls for 90 days,
+      and a change leads to what it changed ([docs/agents.md](docs/agents.md#what-agents-did))
 - [x] 4.6 An assistant inside the dashboard: ask, using the same actions, with the store's own AI key (1.9). A bubble in
       the corner of every screen for people with `ai.use`; it reads with the asking person's own access, shows each
       step, links to the records it names, and only reads ([docs/agents.md](docs/agents.md#the-assistant-in-the-dashboard))

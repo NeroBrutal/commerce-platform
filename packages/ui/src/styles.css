@@ -304,6 +304,32 @@ a.button-quiet:hover {
   padding-inline: 0.75rem 0.5rem;
   border-bottom: 1px solid var(--line);
 }
+/* Choices on the inline end of a toolbar, such as a list's filters */
+.toolbar-end {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.toolbar-end .select select {
+  min-height: 2rem;
+  padding-block: 0.25rem;
+  padding-inline: 0.75rem 2rem;
+  border: 1px solid var(--input-line);
+  border-radius: var(--radius-small);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+}
+.toolbar-end .select select:hover {
+  border-color: var(--ink-soft);
+}
+.toolbar-end .select select:focus-visible {
+  border-color: var(--accent);
+  outline-offset: 0;
+}
+.nowrap {
+  white-space: nowrap;
+}
 .split > .panel {
   margin-top: 0;
 }

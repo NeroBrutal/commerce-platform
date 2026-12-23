@@ -10,6 +10,7 @@ import {
   fillPath,
   makeAgentKey,
   ModuleCatalog,
+  resultOf,
   needsApproval,
   ownUrl,
   type EndpointOptions,
@@ -152,5 +153,24 @@ describe('agent keys', () => {
     expect(key).toMatch(AGENT_KEY);
     expect(makeAgentKey()).not.toBe(key);
     expect(key).not.toMatch(APPROVAL_TOKEN);
+  });
+});
+
+describe('how an agent’s call ended', () => {
+  it('is done, refused before it ran, or failed', () => {
+    expect(resultOf(200, undefined)).toBe('done');
+    expect(resultOf(201, undefined)).toBe('done');
+    for (const code of ['FORBIDDEN', 'PEOPLE_ONLY', 'NEEDS_APPROVAL', 'APP_IS_OFF', 'TOO_MANY_CALLS']) {
+      expect(resultOf(code === 'TOO_MANY_CALLS' ? 429 : 403, code), code).toBe('refused');
+    }
+    for (const [status, code] of [
+      [422, 'INVALID_INPUT'],
+      [404, 'NOT_FOUND'],
+      [409, 'ALREADY_DECIDED'],
+      [500, 'UNEXPECTED'],
+      [500, undefined],
+    ] as const) {
+      expect(resultOf(status, code), `${status} ${code}`).toBe('failed');
+    }
   });
 });

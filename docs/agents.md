@@ -83,6 +83,29 @@ A store can let a key skip approval when it is made: **Move money** and **Do wha
 chosen, and only by someone with `agents.approve`. Outside the MCP address, on the REST API, such actions answer
 `403 NEEDS_APPROVAL` unless the key may skip it.
 
+## What agents did
+
+**Agents → Calls** lists every call made with the store's keys in the last 90 days, newest first: when, which key,
+which action, how it ended, and how long it took. It can be narrowed to one key, one result and the last day, week,
+month or 90 days. Each key in **Keys** shows its calls in the last 24 hours, which opens its calls.
+
+A call ends one of four ways:
+
+- **Done**: the action ran. A change leads to exactly what it changed in Activity (`GET /activity?request=<id>`); a run
+  a person approved leads to its request under **Decided**.
+- **Refused** before it ran: its role does not allow it (`FORBIDDEN`), only a person can do it (`PEOPLE_ONLY`), it
+  needs a person's approval and was called directly rather than through MCP (`NEEDS_APPROVAL`), its app is off
+  (`APP_IS_OFF`), or the key made its calls for the hour (`TOO_MANY_CALLS`).
+- **Failed**: it ran and did not succeed, such as a wrong input or a record that is not there, with the error's code.
+- **Waiting**: it moves money or cannot be undone, so a request was saved for a person (see Approvals).
+
+Only the action and the ids in its address are kept, never what was sent or answered, so no customer's details end up
+here. A call with a made-up key, or another store's, belongs to no key and is not kept. The API can add calls and read
+them, never change or remove them; the worker forgets calls older than 90 days. What a call changed stays in Activity.
+
+`GET /v1/stores/<store id>/agents/calls` (permission `agents.edit`), with `key`, `result`, `from`, `to`, `limit` and
+`after`.
+
 ## Calls an hour
 
 Each key may make its number of calls in a clock hour, counted in the database so every API instance agrees. Past it,

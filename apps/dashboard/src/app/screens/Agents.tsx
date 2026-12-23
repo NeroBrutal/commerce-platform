@@ -7,6 +7,7 @@ import {
   Empty,
   Field,
   Form,
+  Link,
   Page,
   Panel,
   Ready,
@@ -19,6 +20,7 @@ import {
 import { Copy, Plus } from 'lucide-react';
 import { useState } from 'react';
 import { builtInRoles } from '../text.js';
+import { Calls } from './AgentCalls.js';
 import { Requests } from './AgentRequests.js';
 
 type State = 'active' | 'expired' | 'cancelled';
@@ -31,6 +33,7 @@ interface Key {
   expiresAt: string;
   cancelledAt: string | null;
   lastUsedAt: string | null;
+  callsToday: number;
   withoutApproval: string[];
   callsPerHour: number;
 }
@@ -48,7 +51,7 @@ interface Agents {
 
 const DAYS = [7, 30, 90, 365] as const;
 const SKIPPABLE = ['money', 'final'] as const;
-type View = 'waiting' | 'past' | 'keys';
+type View = 'waiting' | 'past' | 'keys' | 'calls';
 
 const text = {
   title: { en: 'Agents', ar: 'الوكلاء' },
@@ -78,6 +81,10 @@ const text = {
   views: { en: 'Show', ar: 'عرض' },
   waiting: { en: 'Waiting', ar: 'بانتظار الموافقة' },
   past: { en: 'Decided', ar: 'تم البت فيها' },
+  // The list of every call agents made: the name `calls` is the hourly limit's.
+  callsView: { en: 'Calls', ar: 'الطلبات' },
+  callsToday: { en: 'calls in 24 hours', ar: 'طلب خلال 24 ساعة' },
+  noCallsToday: { en: 'No calls in 24 hours', ar: 'لا طلبات خلال 24 ساعة' },
   perHour: { en: 'calls an hour', ar: 'طلب في الساعة' },
   calls: { en: 'Calls an hour', ar: 'الطلبات في الساعة' },
   callsHint: {
@@ -145,7 +152,7 @@ export function Agents() {
   const { say, can, query, go } = useDashboard();
   const views: View[] = [
     ...(can('agents.approve') ? (['waiting', 'past'] as const) : []),
-    ...(can('agents.edit') ? (['keys'] as const) : []),
+    ...(can('agents.edit') ? (['keys', 'calls'] as const) : []),
   ];
   const asked = query.get('show') as View | null;
   const view = asked && views.includes(asked) ? asked : views[0]!;
@@ -174,12 +181,14 @@ export function Agents() {
           <Choices
             label={say(text.views)}
             value={view}
-            options={views.map((each) => ({ value: each, label: say(text[each]) }))}
+            options={views.map((each) => ({ value: each, label: say(text[each === 'calls' ? 'callsView' : each]) }))}
             onChange={(next) => go(`/agents?show=${next}`, { replace: true })}
           />
         ) : null}
         {view === 'keys' ? (
           <Keys making={making} onDone={() => setMaking(false)} />
+        ) : view === 'calls' ? (
+          <Calls />
         ) : (
           <Requests key={view} show={view} />
         )}
@@ -240,6 +249,15 @@ function Keys({ making, onDone }: { making: boolean; onDone: () => void }) {
                             : `${say(key.state === 'active' ? text.ends : text.ended)} ${date(key.expiresAt)}`}{' '}
                           · {key.lastUsedAt ? `${say(text.used)} ${time(key.lastUsedAt)}` : say(text.neverUsed)} ·{' '}
                           {number(key.callsPerHour)} {say(text.perHour)}
+                        </p>
+                        <p className="soft">
+                          {key.callsToday > 0 ? (
+                            <Link to={`/agents?show=calls&key=${key.id}`}>
+                              {number(key.callsToday)} {say(text.callsToday)}
+                            </Link>
+                          ) : (
+                            say(text.noCallsToday)
+                          )}
                         </p>
                         {key.withoutApproval.length > 0 ? (
                           <div className="badges">

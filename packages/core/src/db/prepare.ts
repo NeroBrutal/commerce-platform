@@ -34,7 +34,7 @@ export function databaseUrl(adminUrl: string, user: string, password: string, da
  *
  *   commerce_owner   owns the tables and runs migrations
  *   commerce_api     the API: held to one store at a time by the row policies
- *   commerce_worker  passes events on, and can reach no other table
+ *   commerce_worker  passes events on, and forgets agents' calls after 90 days; it can reach nothing else
  */
 export async function prepareDatabase(options: PrepareOptions): Promise<void> {
   const { adminUrl, database, passwords, modules, identity } = options;

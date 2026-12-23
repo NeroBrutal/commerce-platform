@@ -4,6 +4,7 @@ export * from './access/access.guard.js';
 export * from './access/callers.js';
 export * from './access/permissions.js';
 export * from './agents/actions.js';
+export * from './agents/agent-calls.js';
 export * from './agents/agent-keys.js';
 export * from './agents/agent-requests.js';
 export * from './audit/audit.js';

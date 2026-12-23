@@ -1,14 +1,14 @@
 import { randomBytes } from 'node:crypto';
 import { Controller, Delete, Get, Inject, Injectable, Param, ParseUUIDPipe, Post } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
-import { and, asc, desc, eq, gt, isNull } from 'drizzle-orm';
+import { and, asc, count, desc, eq, gt, isNull } from 'drizzle-orm';
 import { z } from 'zod';
 import { hashKey } from '../access/access.guard.js';
 import type { Staff } from '../access/callers.js';
 import { can, canGive } from '../access/permissions.js';
 import { audit } from '../audit/audit.js';
 import { Database } from '../db/database.js';
-import { agentKeys, roles } from '../db/schema.js';
+import { agentCalls, agentKeys, roles } from '../db/schema.js';
 import { invalid, forbidden, notFound } from '../errors.js';
 import { CurrentStaff, Endpoint, Input } from '../http/endpoint.js';
 import { PublicAddress } from '../http/public-address.js';
@@ -39,6 +39,8 @@ const keyView = z.object({
   expiresAt: z.date(),
   cancelledAt: z.date().nullable(),
   lastUsedAt: z.date().nullable(),
+  /** Calls made with it in the last 24 hours (Agents → Calls). */
+  callsToday: z.number(),
   withoutApproval: z.array(z.string()),
   callsPerHour: z.number(),
   createdAt: z.date(),
@@ -67,9 +69,20 @@ export class AgentKeys {
         .orderBy(desc(agentKeys.id))
         .limit(200);
       const all = await tx.select().from(roles).orderBy(asc(roles.createdAt));
+      const today = await tx
+        .select({ keyId: agentCalls.keyId, calls: count() })
+        .from(agentCalls)
+        .where(gt(agentCalls.at, new Date(Date.now() - 86_400_000)))
+        .groupBy(agentCalls.keyId);
+      const callsOf = new Map(today.map((row) => [row.keyId, row.calls]));
       return {
         address: this.mcpAddress(by.storeId),
-        keys: rows.map(({ key, roleName }) => ({ ...key, roleName, state: stateOf(key) })),
+        keys: rows.map(({ key, roleName }) => ({
+          ...key,
+          roleName,
+          state: stateOf(key),
+          callsToday: callsOf.get(key.id) ?? 0,
+        })),
         roles: all.map((role) => ({ ...role, mayGive: canGive(by.permissions, role.permissions) })),
       };
     });
@@ -120,7 +133,7 @@ export class AgentKeys {
       return {
         key,
         address: this.mcpAddress(by.storeId),
-        agent: { ...made!, roleName: role.name, state: 'active' as const },
+        agent: { ...made!, roleName: role.name, state: 'active' as const, callsToday: 0 },
       };
     });
   }

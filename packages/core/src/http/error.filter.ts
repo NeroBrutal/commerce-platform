@@ -12,6 +12,7 @@ export class ErrorFilter implements ExceptionFilter {
     const http = host.switchToHttp();
     const request = http.getRequest<CommerceRequest>();
     const { status, code, message, fields } = this.describe(error);
+    request.failure = code;
     if (status >= 500) {
       const stack = error instanceof Error ? error.stack : String(error);
       this.logger.error(`${request.method} ${request.path} [${request.requestId}] ${stack}`);

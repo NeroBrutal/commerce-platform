@@ -1,4 +1,4 @@
-import { CORE_TASKS, events, type Database, type ModuleCatalog } from '@commerce/core';
+import { agentCalls, CORE_TASKS, events, KEEP_CALLS_DAYS, type Database, type ModuleCatalog } from '@commerce/core';
 import type { Queue } from 'bullmq';
 import { asc, inArray, isNull, lt } from 'drizzle-orm';
 
@@ -54,4 +54,10 @@ export async function relayEvents(db: Database, queue: Pick<Queue<EventJob>, 'ad
 
 export async function forgetOldEvents(db: Database): Promise<void> {
   await db.shared((tx) => tx.delete(events).where(lt(events.sentAt, new Date(Date.now() - KEEP_FOR))));
+}
+
+/** Agents' calls are kept 90 days, in every store. What they changed stays in each store's audit log. */
+export async function forgetOldAgentCalls(db: Database): Promise<void> {
+  const before = new Date(Date.now() - KEEP_CALLS_DAYS * 24 * 60 * 60 * 1000);
+  await db.shared((tx) => tx.delete(agentCalls).where(lt(agentCalls.at, before)));
 }

@@ -2,9 +2,11 @@ import { createHash } from 'node:crypto';
 import { Inject, Injectable, type CanActivate, type ExecutionContext } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { and, eq, gt, isNull, lt, or, sql } from 'drizzle-orm';
+import type { Response } from 'express';
 import { z } from 'zod';
 import { Database } from '../db/database.js';
-import { needsApproval } from '../agents/actions.js';
+import { ActionCatalog, needsApproval } from '../agents/actions.js';
+import { AgentCalls } from '../agents/agent-calls.js';
 import { countCall } from '../agents/calls.js';
 import { agentKeys, agentRequests, memberships, roles, storeModules, websites } from '../db/schema.js';
 import { forbidden, notFound, signInNeeded, AppError } from '../errors.js';
@@ -30,6 +32,8 @@ export class AccessGuard implements CanActivate {
     @Inject(Database) private readonly db: Database,
     @Inject(TokenVerifier) private readonly tokens: TokenVerifier,
     @Inject(ModuleCatalog) private readonly modules: ModuleCatalog,
+    @Inject(ActionCatalog) private readonly actions: ActionCatalog,
+    @Inject(AgentCalls) private readonly calls: AgentCalls,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -45,22 +49,40 @@ export class AccessGuard implements CanActivate {
       return true;
     }
     const token = bearer(request);
+    // Every call an agent makes to an action is recorded with how it ended, refusals here included, from the moment
+    // its key is known. The MCP address itself is not an action: the calls its tools make are.
+    const action = this.actions.of(context.getHandler());
+    const watch = (storeId: string, keyId: string, agentRequestId?: string) => {
+      if (!action) return;
+      const params = Object.fromEntries(
+        action.params.map((name) => [name, String(request.params[name]).slice(0, 100)]),
+      );
+      const response = context.switchToHttp().getResponse<Response>();
+      this.calls.watch(request, response, {
+        storeId,
+        keyId,
+        action: action.name,
+        risk: action.risk,
+        params,
+        ...(agentRequestId ? { agentRequestId } : {}),
+      });
+    };
     if (token?.startsWith('ap_')) {
       if (typeof access !== 'object' && access !== 'store-member') throw forbidden();
-      const agent = await this.approved(token, request);
+      const agent = await this.approved(token, request, watch);
       this.agentMay(endpoint, agent, true);
       await this.moduleIsOn(context, agent.storeId);
-      request.staff = agent;
+      request.staff = { ...agent, requestId: request.requestId };
       return true;
     }
     if (token?.startsWith('ak_') || access === 'agent') {
       if (access === 'signed-in' || access === 'platform-admin')
         throw forbidden('Agent keys work only in their store.');
       // The MCP address itself is not counted: the actions its tools take are.
-      const agent = await this.agent(token, request.params['storeId'], access !== 'agent');
+      const agent = await this.agent(token, request.params['storeId'], access !== 'agent', watch);
       if (access !== 'agent') this.agentMay(endpoint, agent);
       await this.moduleIsOn(context, agent.storeId);
-      request.staff = agent;
+      request.staff = { ...agent, requestId: request.requestId };
       return true;
     }
     const person = await this.person(request);
@@ -73,7 +95,7 @@ export class AccessGuard implements CanActivate {
     const staff = await this.staff(person, request.params['storeId']);
     if (access !== 'store-member' && !can(staff.permissions, access.permission)) throw forbidden();
     await this.moduleIsOn(context, staff.storeId);
-    request.staff = staff;
+    request.staff = { ...staff, requestId: request.requestId };
     return true;
   }
 
@@ -93,7 +115,12 @@ export class AccessGuard implements CanActivate {
   }
 
   /** An agent with one of the store's keys. A key of another store answers exactly like a wrong one. */
-  private async agent(key: string | undefined, storeId: unknown, counted: boolean): Promise<Staff> {
+  private async agent(
+    key: string | undefined,
+    storeId: unknown,
+    counted: boolean,
+    known: (storeId: string, keyId: string) => void,
+  ): Promise<Staff> {
     const refused = new AppError(
       401,
       'AGENT_KEY_NOT_ACCEPTED',
@@ -116,6 +143,7 @@ export class AccessGuard implements CanActivate {
         .innerJoin(roles, eq(roles.id, agentKeys.roleId))
         .where(and(eq(agentKeys.keyHash, keyHash), isNull(agentKeys.cancelledAt), gt(agentKeys.expiresAt, now)));
       if (!row) return undefined;
+      known(id, row.id);
       if (counted) await countCall(tx, row);
       // Once a minute is enough to show when a key was last used, without a write on every call.
       await tx
@@ -147,7 +175,11 @@ export class AccessGuard implements CanActivate {
    * The run of a request a person approved, sent by the API to itself (agents/agent-requests.ts). The token works
    * once, for the address and method that were approved, as the agent that asked, while its key still works.
    */
-  private async approved(token: string, request: CommerceRequest): Promise<Staff> {
+  private async approved(
+    token: string,
+    request: CommerceRequest,
+    known: (storeId: string, keyId: string, agentRequestId: string) => void,
+  ): Promise<Staff> {
     const refused = new AppError(401, 'APPROVAL_NOT_ACCEPTED', 'This approval has been used or does not exist.');
     const storeId = request.params['storeId'];
     if (!APPROVAL_TOKEN.test(token) || !z.uuid().safeParse(storeId).success) throw refused;
@@ -169,9 +201,10 @@ export class AccessGuard implements CanActivate {
         .from(agentKeys)
         .innerJoin(roles, eq(roles.id, agentKeys.roleId))
         .where(and(eq(agentKeys.id, asked.keyId), isNull(agentKeys.cancelledAt), gt(agentKeys.expiresAt, new Date())));
-      return key && { key, approvedBy: asked.decidedBy! };
+      return key && { key, approvedBy: asked.decidedBy!, requestId: asked.id };
     });
     if (!found) throw refused;
+    known(id, found.key.id, found.requestId);
     return {
       userId: found.key.id,
       agentKeyId: found.key.id,

@@ -3,7 +3,7 @@ import { ApiTags } from '@nestjs/swagger';
 import { z } from 'zod';
 import type { Person, Shop, Staff } from '../access/callers.js';
 import { CurrentShop, CurrentStaff, Endpoint, Input, SignedIn } from '../http/endpoint.js';
-import { pageOf, type ListQuery } from '../http/lists.js';
+import { pageOf } from '../http/lists.js';
 import { AREAS } from '../modules/module.js';
 import {
   activityQuery,
@@ -148,7 +148,7 @@ export class StoresController {
       }),
     ),
   })
-  activity(@CurrentStaff() staff: Staff, @Input('query') query: ListQuery) {
+  activity(@CurrentStaff() staff: Staff, @Input('query') query: z.output<typeof activityQuery>) {
     return this.service.activity(staff.storeId, query);
   }
 

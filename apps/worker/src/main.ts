@@ -17,7 +17,7 @@ import { Queue, Worker } from 'bullmq';
 import { Redis } from 'ioredis';
 import { z } from 'zod';
 import { handleEvent } from './handle.js';
-import { forgetOldEvents, relayEvents, type EventJob } from './relay.js';
+import { forgetOldAgentCalls, forgetOldEvents, relayEvents, type EventJob } from './relay.js';
 
 const config = readConfig(
   storageConfig.extend({
@@ -74,6 +74,7 @@ while (running) {
     const sent = await relayEvents(everyStore, queue, modules);
     if (Date.now() - cleanedAt > 60 * 60 * 1000) {
       await forgetOldEvents(everyStore);
+      await forgetOldAgentCalls(everyStore);
       cleanedAt = Date.now();
     }
     await writeFile(config.HEARTBEAT_FILE, String(Date.now()));

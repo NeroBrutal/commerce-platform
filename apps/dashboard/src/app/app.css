@@ -842,3 +842,32 @@ main.narrow .page {
   align-items: center;
   gap: 0.25rem;
 }
+
+/* Agents → Calls: the action, and under it why it stopped or what it led to */
+.call {
+  display: grid;
+  gap: 0.125rem;
+  min-width: 12rem;
+}
+.call-when {
+  display: none;
+}
+@media (max-width: 47.99rem) {
+  .call {
+    min-width: 0;
+  }
+  .call-when {
+    display: block;
+    font-size: 0.75rem;
+  }
+}
+.detail-links {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
+}
+
+/* Activity narrowed to one call: its heading lines up with the entries below */
+.toolbar.log-head {
+  padding-inline: 1rem;
+}

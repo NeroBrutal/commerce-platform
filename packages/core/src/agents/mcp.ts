@@ -24,6 +24,7 @@ import {
   takeAction,
   type Action,
 } from './actions.js';
+import { AgentCalls, resultOf, type CallResult } from './agent-calls.js';
 import { AgentRequests, WAITING_DAYS } from './agent-requests.js';
 import { countCall } from './calls.js';
 
@@ -47,6 +48,7 @@ export class McpController {
     @Inject(ActionCatalog) private readonly actions: ActionCatalog,
     @Inject(Database) private readonly db: Database,
     @Inject(AgentRequests) private readonly requests: AgentRequests,
+    @Inject(AgentCalls) private readonly calls: AgentCalls,
   ) {}
 
   @Post()
@@ -66,10 +68,18 @@ export class McpController {
     server.server.setRequestHandler(CallToolRequestSchema, async ({ params }) => {
       const input = params.arguments ?? {};
       try {
-        if (params.name === CHECK) return await this.check(agent, input);
+        if (params.name === CHECK) {
+          return await this.recorded(agent, request, { action: CHECK, risk: 'read', params: {} }, async () => ({
+            answer: await this.check(agent, input),
+          }));
+        }
         const action = tools.find((each) => each.name === params.name);
         if (!action) return failed(`There is no tool named ${params.name} for this key.`);
-        if (needsApproval(action.risk, agent.withoutApproval)) return await this.ask(action, agent, input);
+        if (needsApproval(action.risk, agent.withoutApproval)) {
+          const asked = { action: action.name, risk: action.risk, params: idsOf(action, input) };
+          return await this.recorded(agent, request, asked, () => this.ask(action, agent, input));
+        }
+        // Sent to the API with the key, where the call is recorded like any other.
         return await this.take(action, agent, input, request);
       } catch (error) {
         if (error instanceof AppError)
@@ -109,6 +119,41 @@ export class McpController {
     return this.actions.all.filter((action) => allowedToAgents(action, agent.permissions, appsOn));
   }
 
+  /**
+   * Records a tool call that does not reach the API, as the guard records those that do: a request saved for a person
+   * waits, a wrong input failed, and the key's hourly limit refused.
+   */
+  private async recorded(
+    agent: Staff,
+    request: CommerceRequest,
+    call: { action: string; risk: string; params: Record<string, string> },
+    work: () => Promise<{ answer: CallToolResult; agentRequestId?: string }>,
+  ): Promise<CallToolResult> {
+    const start = performance.now();
+    const record = (result: CallResult, status: number | null, code: string | null, agentRequestId?: string) =>
+      this.calls.record({
+        ...call,
+        storeId: agent.storeId,
+        keyId: agent.agentKeyId!,
+        result,
+        status,
+        code,
+        requestId: request.requestId,
+        agentRequestId: agentRequestId ?? null,
+        ms: Math.round(performance.now() - start),
+      });
+    try {
+      const { answer, agentRequestId } = await work();
+      if (answer.isError) await record('failed', 422, 'BAD_INPUT');
+      else if (agentRequestId) await record('waiting', null, null, agentRequestId);
+      else await record('done', 200, null);
+      return answer;
+    } catch (error) {
+      if (error instanceof AppError) await record(resultOf(error.status, error.code), error.status, error.code);
+      throw error;
+    }
+  }
+
   /** Counts a tool call that does not reach the API, so it counts toward the key's hour like the rest. */
   private count(agent: Staff): Promise<void> {
     return this.db.inStore(agent.storeId, (tx) =>
@@ -117,14 +162,18 @@ export class McpController {
   }
 
   /** Saves the action for a person to approve, after checking the input the same way the action will. */
-  private async ask(action: Action, agent: Staff, input: Record<string, unknown>): Promise<CallToolResult> {
+  private async ask(
+    action: Action,
+    agent: Staff,
+    input: Record<string, unknown>,
+  ): Promise<{ answer: CallToolResult; agentRequestId?: string }> {
     await this.count(agent);
     const filled = fillPath(action, agent.storeId, input);
-    if ('bad' in filled) return failed(`Give ${filled.bad} as an id.`);
+    if ('bad' in filled) return { answer: failed(`Give ${filled.bad} as an id.`) };
     const query = action.query?.safeParse(input['query'] ?? {});
-    if (query && !query.success) return failed(`The query is not right: ${z.prettifyError(query.error)}`);
+    if (query && !query.success) return { answer: failed(`The query is not right: ${z.prettifyError(query.error)}`) };
     const body = action.body?.safeParse(input['body'] ?? {});
-    if (body && !body.success) return failed(`The body is not right: ${z.prettifyError(body.error)}`);
+    if (body && !body.success) return { answer: failed(`The body is not right: ${z.prettifyError(body.error)}`) };
     const saved = await this.requests.ask(agent, action, {
       ...filled,
       query: action.query ? input['query'] : undefined,
@@ -138,7 +187,7 @@ export class McpController {
         `must approve it in the dashboard. Check it with ${CHECK} and this requestId. If nobody answers in ` +
         `${WAITING_DAYS} days it ends.`,
     };
-    return { content: [{ type: 'text', text: JSON.stringify(answer) }] };
+    return { answer: { content: [{ type: 'text', text: JSON.stringify(answer) }] }, agentRequestId: saved.id };
   }
 
   private async check(agent: Staff, input: Record<string, unknown>): Promise<CallToolResult> {
@@ -203,6 +252,10 @@ function asTool(action: Action, agent: Staff): Tool {
     },
   };
 }
+
+/** The ids an agent gave for the action's address, as the guard keeps them for a call. */
+const idsOf = (action: Action, input: Record<string, unknown>) =>
+  Object.fromEntries(action.params.map((name) => [name, String(input[name] ?? '').slice(0, 100)]));
 
 const failed = (message: string): CallToolResult => ({ isError: true, content: [{ type: 'text', text: message }] });
 

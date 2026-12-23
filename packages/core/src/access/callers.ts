@@ -20,6 +20,8 @@ export interface Staff extends Person {
   callsPerHour?: number;
   /** For an action a person approved for an agent: that person's name, kept with the action in Activity. */
   approvedBy?: string;
+  /** The API request this is part of, kept with every change it makes in Activity. */
+  requestId?: string;
 }
 
 /** A store's website, proven by its key. */
