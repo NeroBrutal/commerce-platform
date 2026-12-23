@@ -12,6 +12,8 @@ ends in), so what they show is the same either way, and today is always exact.
 | `sales.orders`          | `sales_days`                | day, customer's country and city, payment, status | sales, orders, items                   |
 | `sales.products`        | `sales_product_days`        | day, product                                      | its sales, orders with it, items, name |
 | `sales.product-details` | `sales_product_detail_days` | day, product, country, city, payment, status      | its sales, orders with it, items       |
+| `sales.variants`        | `sales_variant_days`        | day, variant                                      | its sales, orders with it, items, name |
+| `sales.options`         | `sales_option_days`         | day, option value across products                 | its sales, orders with it, items, name |
 | `customers.new`         | `customer_days`             | day, country, city                                | new customers                          |
 
 Products have two: the narrow one for the views most screens show, about one row per product a day, and the detailed
@@ -24,6 +26,8 @@ What the summaries cannot say is read from the orders, whatever the period:
 
 - a report grouped by customer;
 - sales with several products chosen at once, except grouped by product: an order with two of them would count twice.
+- sales by variant or option value filtered by the customer's country or city or the payment, and by option value with
+  products chosen: their summaries keep neither.
 
 ## Declaring one
 

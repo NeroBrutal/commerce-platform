@@ -76,7 +76,23 @@ without scripts, a chosen variant can be shared, and the price, picture and page
 is sold only with other values of the other options has a dashed edge: choosing it changes those too. The canonical
 address stays the product's, and search engines get the range of prices when variants cost differently.
 
+## Figures and reports
+
+Each order line also keeps its variant's values with their options' names, as they were when it was ordered
+(`choices`: Colour Navy, Size 50 × 50 cm).
+
+- The sales report groups by **Variant** ("Linen cushion – Navy / 50 × 50 cm") and by **Option** ("Colour: Navy"). An
+  option value is the same across products when its option and value are named alike, in English else Arabic, whatever
+  the capitals and spaces: two products' Colour: Navy are one row. By option, a line counts once for each of its values,
+  so a Colour row and a Size row hold the same line, and those rows overlap; the report says so. A product without
+  options is in no option row.
+- Dashboards can show **Best-selling variants**, whose parts do not overlap.
+- Names are those of the latest order in the period, as for products. Opening a row lists its orders, counting only
+  its lines.
+- Both are read from daily summaries, `sales.variants` and `sales.options` ([summaries.md](summaries.md)), with the
+  same result as the orders.
+
 ## Moving to variants
 
 Catalog migration `003_variants.sql` gave every product its one variant; sales migration `003_variant_lines.sql` pointed
-every order line at it. Nothing else changed: a product without options works as before.
+every order line at it, and `004_variant_figures.sql` gave each line its choices. Nothing else changed: a product without options works as before.

@@ -36,6 +36,8 @@ export const orderLines = pgTable('order_lines', {
   /** The variant's name then, such as "Navy / 50×50"; null for a product without options. */
   variantTitle: jsonb().$type<Translated>(),
   sku: text(),
+  /** The variant's values with their options' names then, in the options' order: Colour Navy, Size 50×50. */
+  choices: jsonb().$type<{ option: Translated; value: Translated }[]>().notNull().default([]),
   unitPrice: money().notNull(),
   quantity: integer().notNull(),
 });
@@ -94,4 +96,43 @@ export const salesProductDetailDays = pgTable(
     items: bigint({ mode: 'number' }).notNull(),
   },
   (t) => [primaryKey({ columns: [t.storeId, t.day, t.productId, t.country, t.city, t.paymentMethod, t.status] })],
+);
+
+/** By variant: what each variant sold for each day, and its product's and its own latest names. */
+export const salesVariantDays = pgTable(
+  'sales_variant_days',
+  {
+    storeId: storeId(),
+    day: date({ mode: 'string' }).notNull(),
+    variantId: uuid().notNull(),
+    productId: uuid().notNull(),
+    sales: money().notNull(),
+    orders: integer().notNull(),
+    items: bigint({ mode: 'number' }).notNull(),
+    title: jsonb().$type<Translated>().notNull(),
+    variantTitle: jsonb().$type<Translated>(),
+    lastAt: at().notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.storeId, t.day, t.variantId] }), index().on(t.storeId, t.variantId, t.day)],
+);
+
+/**
+ * By option value, across products: "Colour: Navy" adds up every line of a navy variant, whatever the product. A line
+ * counts once for each of its values, so the rows of two options overlap.
+ */
+export const salesOptionDays = pgTable(
+  'sales_option_days',
+  {
+    storeId: storeId(),
+    day: date({ mode: 'string' }).notNull(),
+    /** The option's and the value's names, in small letters, English else Arabic (`optionKey`). */
+    key: text().notNull(),
+    sales: money().notNull(),
+    orders: integer().notNull(),
+    items: bigint({ mode: 'number' }).notNull(),
+    option: jsonb().$type<Translated>().notNull(),
+    value: jsonb().$type<Translated>().notNull(),
+    lastAt: at().notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.storeId, t.day, t.key] }), index().on(t.storeId, t.key, t.day)],
 );

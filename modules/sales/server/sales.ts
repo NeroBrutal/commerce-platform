@@ -12,7 +12,16 @@ import {
 } from '@commerce/core';
 import { and, count, desc, eq, gte, inArray, lt, ne, sql, sum, type SQL } from 'drizzle-orm';
 import { cityKey, customers, whereCustomer } from '../../customers/public.js';
-import { orderLines, orders, PAYMENT_METHODS, salesDays, salesProductDays, salesProductDetailDays } from './tables.js';
+import {
+  orderLines,
+  orders,
+  PAYMENT_METHODS,
+  salesDays,
+  salesOptionDays,
+  salesProductDays,
+  salesProductDetailDays,
+  salesVariantDays,
+} from './tables.js';
 
 export const VIEW = 'orders.view';
 export const COUNTRY = 'customers.country';
@@ -29,6 +38,18 @@ export const FILTERS = [COUNTRY, CITY, PAYMENT, PRODUCT];
 export const ORDER_SUMMARY = 'sales.orders';
 export const PRODUCT_SUMMARY = 'sales.products';
 export const PRODUCT_DETAIL_SUMMARY = 'sales.product-details';
+/** By variant, and by option value across products (docs/variants.md). */
+export const VARIANT_SUMMARY = 'sales.variants';
+export const OPTION_SUMMARY = 'sales.options';
+
+/** One part of a name, English else Arabic, trimmed and in small letters. */
+const keyPart = (name: SQL) => sql`lower(btrim(coalesce(nullif(${name} ->> 'en', ''), ${name} ->> 'ar', '')))`;
+/**
+ * The key of an option value across products, from one of an order line's choices: "colour" and "navy", joined by a
+ * character no one types. Two products' Colour: Navy are one row; Navy and navy too.
+ */
+export const optionKey = (choice: SQL) =>
+  sql<string>`${keyPart(sql`${choice} -> 'option'`)} || chr(31) || ${keyPart(sql`${choice} -> 'value'`)}`;
 
 /** The products chosen, as text, so a value that is no product id simply matches nothing. */
 export const productsIn = (window: Window) => {
@@ -64,7 +85,7 @@ export type By =
   | { kind: 'all' }
   | { kind: 'point'; step: Step }
   | { kind: 'time'; unit: TimeUnit }
-  | { kind: 'product' | 'country' | 'city' | 'payment' | 'status' | 'customer' };
+  | { kind: 'product' | 'variant' | 'option' | 'country' | 'city' | 'payment' | 'status' | 'customer' };
 
 export const ALL: By = { kind: 'all' };
 
@@ -77,13 +98,18 @@ export interface Sum {
   name?: string | null;
 }
 
+/** Rows of what was sold: each adds up order lines. */
+const LINE_ROWS: By['kind'][] = ['product', 'variant', 'option'];
+
 /** With products grouped or chosen, sales are what the products sold for, from the order lines, not whole orders. */
-const byLines = (window: Window, by: By) => by.kind === 'product' || !!productsIn(window);
+const byLines = (window: Window, by: By) => LINE_ROWS.includes(by.kind) || !!productsIn(window);
+
+/** Filters that only the detailed summaries keep: the customer's country and city, and the payment. */
+const detailFilters = (window: Window) => [COUNTRY, CITY, PAYMENT].some((filter) => chosen(window, filter));
 
 /** Rows that need what only the detailed summaries keep: the customer's country and city, the payment, the status. */
 const detailed = (window: Window, by: By) =>
-  ['country', 'city', 'payment', 'status'].includes(by.kind) ||
-  [COUNTRY, CITY, PAYMENT].some((filter) => chosen(window, filter));
+  ['country', 'city', 'payment', 'status'].includes(by.kind) || detailFilters(window);
 
 /**
  * Sales, orders and items, by what is asked, or one row for the whole. The days the summaries hold are read from them
@@ -93,8 +119,17 @@ const detailed = (window: Window, by: By) =>
 export async function salesBy(tx: StoreTx, window: Window, by: By): Promise<Sum[]> {
   const lines = byLines(window, by);
   const products = chosen(window, PRODUCT)?.length ?? 0;
-  if (by.kind === 'customer' || (lines && by.kind !== 'product' && products > 1)) {
+  if (by.kind === 'customer' || (lines && !LINE_ROWS.includes(by.kind) && products > 1)) {
     return fromOrders(tx, window, by, lines);
+  }
+  if (by.kind === 'variant' || by.kind === 'option') {
+    // Their summaries keep no country, city or payment, and options no product: those views read the orders.
+    if (detailFilters(window) || (by.kind === 'option' && products > 0)) return fromOrders(tx, window, by, true);
+    const { days, rest } = await summarised(tx, by.kind === 'variant' ? VARIANT_SUMMARY : OPTION_SUMMARY, window);
+    const parts: Sum[][] = [];
+    if (days) parts.push(await fromChoiceSummary(tx, days, window, by.kind));
+    for (const part of rest) parts.push(await fromOrders(tx, part, by, true));
+    return merged(parts, by);
   }
   const table = !lines ? salesDays : detailed(window, by) ? salesProductDetailDays : salesProductDays;
   const summary = !lines ? ORDER_SUMMARY : table === salesProductDays ? PRODUCT_SUMMARY : PRODUCT_DETAIL_SUMMARY;
@@ -182,6 +217,155 @@ async function fromSummary(tx: StoreTx, table: SummaryTable, days: Days, window:
   return (await (by.kind === 'all' ? query : query.groupBy(sql`1`))).map(asSum);
 }
 
+/** Sales by variant or option value from their summaries, for the whole days they hold. */
+async function fromChoiceSummary(tx: StoreTx, days: Days, window: Window, kind: 'variant' | 'option') {
+  if (kind === 'option') {
+    const t = salesOptionDays;
+    return (
+      await tx
+        .select({ key: t.key, sales: sum(t.sales), orders: sum(t.orders), items: sum(t.items) })
+        .from(t)
+        .where(and(gte(t.day, days.from), lt(t.day, days.to)))
+        .groupBy(t.key)
+    ).map(asSum);
+  }
+  const t = salesVariantDays;
+  const products = chosen(window, PRODUCT);
+  return (
+    await tx
+      .select({
+        key: sql<string>`${t.variantId}::text`,
+        sales: sum(t.sales),
+        orders: sum(t.orders),
+        items: sum(t.items),
+      })
+      .from(t)
+      .where(
+        and(
+          gte(t.day, days.from),
+          lt(t.day, days.to),
+          products ? inArray(sql`${t.productId}::text`, [...products]) : undefined,
+        ),
+      )
+      .groupBy(sql`1`)
+  ).map(asSum);
+}
+
+/** The latest of each key's names, from parts read one after another. */
+function latest<T>() {
+  const names = new Map<string, { name: T; at: Date }>();
+  return {
+    keep: (key: string, name: T, at: Date) => {
+      const known = names.get(key);
+      if (!known || at > known.at) names.set(key, { name, at });
+    },
+    names: () => new Map([...names].map(([key, { name }]) => [key, name])),
+  };
+}
+
+/** Two names in one, in each language either has: "Linen cushion – Navy / 50 × 50 cm", "Colour: Navy". */
+function joined(first: Translated, second: Translated | null, between: string): Translated {
+  const languages = new Set([...Object.keys(first), ...Object.keys(second ?? {})].filter(Boolean));
+  const any = (text: Translated) => Object.values(text).find(Boolean) ?? '';
+  return Object.fromEntries(
+    [...languages].map((language) => {
+      const a = first[language as keyof Translated] || any(first);
+      const b = second ? second[language as keyof Translated] || any(second) : '';
+      return [language, b ? `${a}${between}${b}` : a];
+    }),
+  ) as Translated;
+}
+
+/** Each variant's name, its product's with its own, as on its latest order of the window, whatever the filters. */
+export async function variantNames(tx: StoreTx, window: Window, keys: string[]): Promise<Map<string, Translated>> {
+  if (keys.length === 0) return new Map();
+  const found = latest<{ title: Translated; variantTitle: Translated | null }>();
+  const { days, rest } = await summarised(tx, VARIANT_SUMMARY, { ...window, filters: {} });
+  if (days) {
+    const t = salesVariantDays;
+    const list = sql.join(
+      keys.map((key) => sql`${key}`),
+      sql`, `,
+    );
+    const { rows } = await tx.execute<{
+      key: string;
+      title: Translated;
+      variant_title: Translated | null;
+      at: string;
+    }>(sql`
+      select k.key, latest.title, latest.variant_title, latest.last_at as at
+      from unnest(array[${list}]::uuid[]) as k(key)
+      cross join lateral (
+        select ${t.title} as title, ${t.variantTitle} as variant_title, ${t.lastAt} as last_at from ${t}
+        where ${t.storeId} = ${tx.storeId} and ${t.variantId} = k.key and ${t.day} >= ${days.from} and ${t.day} < ${days.to}
+        order by ${t.day} desc, ${t.lastAt} desc
+        limit 1
+      ) latest`);
+    for (const row of rows) {
+      found.keep(String(row.key), { title: row.title, variantTitle: row.variant_title }, new Date(row.at));
+    }
+  }
+  for (const part of rest) {
+    const rows = await tx
+      .selectDistinctOn([orderLines.variantId], {
+        key: sql<string>`${orderLines.variantId}::text`,
+        title: orderLines.title,
+        variantTitle: orderLines.variantTitle,
+        at: orders.placedAt,
+      })
+      .from(orderLines)
+      .innerJoin(orders, eq(orders.id, orderLines.orderId))
+      .where(
+        and(
+          gte(orders.placedAt, part.from),
+          lt(orders.placedAt, part.to),
+          ne(orders.status, 'cancelled'),
+          inArray(sql`${orderLines.variantId}::text`, keys),
+        ),
+      )
+      .orderBy(orderLines.variantId, desc(orders.placedAt), desc(orderLines.id));
+    for (const row of rows) found.keep(row.key, { title: row.title, variantTitle: row.variantTitle }, row.at);
+  }
+  return new Map([...found.names()].map(([key, name]) => [key, joined(name.title, name.variantTitle, ' – ')]));
+}
+
+/** Each option value's name, "Colour: Navy", as on its latest order of the window, whatever the filters. */
+export async function optionNames(tx: StoreTx, window: Window, keys: string[]): Promise<Map<string, Translated>> {
+  if (keys.length === 0) return new Map();
+  const found = latest<{ option: Translated; value: Translated }>();
+  const list = sql.join(
+    keys.map((key) => sql`${key}`),
+    sql`, `,
+  );
+  const { days, rest } = await summarised(tx, OPTION_SUMMARY, { ...window, filters: {} });
+  if (days) {
+    const t = salesOptionDays;
+    const { rows } = await tx.execute<{ key: string; option: Translated; value: Translated; at: string }>(sql`
+      select k.key, latest.option, latest.value, latest.last_at as at
+      from unnest(array[${list}]::text[]) as k(key)
+      cross join lateral (
+        select ${t.option} as option, ${t.value} as value, ${t.lastAt} as last_at from ${t}
+        where ${t.storeId} = ${tx.storeId} and ${t.key} = k.key and ${t.day} >= ${days.from} and ${t.day} < ${days.to}
+        order by ${t.day} desc, ${t.lastAt} desc
+        limit 1
+      ) latest`);
+    for (const row of rows) found.keep(row.key, { option: row.option, value: row.value }, new Date(row.at));
+  }
+  for (const part of rest) {
+    const { rows } = await tx.execute<{ key: string; option: Translated; value: Translated; at: string }>(sql`
+      select distinct on (1) ${optionKey(sql`c.choice`)} as key, c.choice -> 'option' as option,
+        c.choice -> 'value' as value, ${orders.placedAt} as at
+      from ${orderLines}
+      cross join lateral jsonb_array_elements(${orderLines.choices}) as c(choice)
+      join ${orders} on ${orders.id} = ${orderLines.orderId}
+      where ${orders.placedAt} >= ${part.from} and ${orders.placedAt} < ${part.to} and ${orders.status} <> 'cancelled'
+        and ${optionKey(sql`c.choice`)} in (${list})
+      order by 1, ${orders.placedAt} desc, ${orderLines.id} desc`);
+    for (const row of rows) found.keep(row.key, { option: row.option, value: row.value }, new Date(row.at));
+  }
+  return new Map([...found.names()].map(([key, name]) => [key, joined(name.option, name.value, ': ')]));
+}
+
 /**
  * Each product's name on its latest order of the window, whatever the filters, so a product renamed since shows its
  * new name, and the same name on every view. Asked only for the products shown.
@@ -250,6 +434,12 @@ function keyOf(window: Window, by: By): { key: SQL<string>; named: Record<string
         // Named afterwards, for the products shown: productNames.
         named: {},
       };
+    case 'variant':
+      // Named afterwards too: variantNames.
+      return { key: sql<string>`${orderLines.variantId}::text`, named: {} };
+    case 'option':
+      // Read by optionsFromOrders: a line has one row for each of its values.
+      return { key: sql<string>`''`, named: {} };
     case 'country':
       return { key: sql<string>`${customers.country}`, named: {} };
     case 'city':
@@ -265,6 +455,7 @@ function keyOf(window: Window, by: By): { key: SQL<string>; named: Record<string
 
 /** The same sums, read from the orders themselves. */
 async function fromOrders(tx: StoreTx, window: Window, by: By, lines: boolean): Promise<Sum[]> {
+  if (by.kind === 'option') return optionsFromOrders(tx, window);
   const { key, named } = keyOf(window, by);
   if (lines) {
     const query = tx
@@ -303,3 +494,18 @@ async function fromOrders(tx: StoreTx, window: Window, by: By, lines: boolean): 
 /** The biggest rows first, then by key, at most `limit`. */
 export const biggest = (rows: Sum[], limit: number) =>
   [...rows].sort((a, b) => b.sales - a.sales || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0)).slice(0, limit);
+
+/** Sales by option value from the order lines: each line once for each of its values. */
+async function optionsFromOrders(tx: StoreTx, window: Window): Promise<Sum[]> {
+  const { rows } = await tx.execute<{ key: string; sales: string; orders: number; items: string }>(sql`
+    select ${optionKey(sql`c.choice`)} as key,
+      sum(${orderLines.unitPrice} * ${orderLines.quantity}) as sales,
+      count(distinct ${orders.id})::int as orders,
+      sum(${orderLines.quantity}) as items
+    from ${orderLines}
+    cross join lateral jsonb_array_elements(${orderLines.choices}) as c(choice)
+    join ${orders} on ${orders.id} = ${orderLines.orderId}
+    where ${and(sold(tx, window), productsIn(window))}
+    group by 1`);
+  return rows.map(asSum);
+}

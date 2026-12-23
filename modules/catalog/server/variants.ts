@@ -105,6 +105,12 @@ export const variantView = z.object({
 export type OptionView = z.output<typeof optionView>;
 export type VariantView = z.output<typeof variantView>;
 
+/** One of a variant's values with its option's name, as an order line keeps it: Colour, Navy. */
+export interface Choice {
+  option: Translated;
+  value: Translated;
+}
+
 type Product = Pick<typeof products.$inferSelect, 'id' | 'title' | 'price'>;
 type Variant = typeof variants.$inferSelect;
 type Value = typeof optionValues.$inferSelect;
@@ -437,6 +443,7 @@ export class ProductVariants {
       variantTitle: Translated | null;
       sku: string | null;
       unitPrice: number;
+      choices: Choice[];
     }[]
   > {
     const variantIds = lines.flatMap((line) => line.variantId ?? []);
@@ -454,6 +461,26 @@ export class ProductVariants {
           })`,
         ),
       );
+    // Each variant's values with their options' names, in the options' order: kept on the order line as they are now.
+    const valueIds = [...new Set(rows.flatMap((row) => row.variant.values))];
+    const named = valueIds.length
+      ? await tx
+          .select({
+            id: optionValues.id,
+            value: optionValues.name,
+            option: productOptions.name,
+            position: productOptions.position,
+          })
+          .from(optionValues)
+          .innerJoin(productOptions, eq(productOptions.id, optionValues.optionId))
+          .where(inArray(optionValues.id, valueIds))
+      : [];
+    const byId = new Map(named.map((each) => [each.id, each]));
+    const choicesOf = (values: string[]) =>
+      values
+        .flatMap((id) => byId.get(id) ?? [])
+        .sort((a, b) => a.position - b.position)
+        .map(({ option, value }) => ({ option, value }));
     return lines.map((line) => {
       const found = line.variantId
         ? rows.filter((row) => row.variant.id === line.variantId)
@@ -472,6 +499,7 @@ export class ProductVariants {
         variantTitle: variant.values.length > 0 ? variant.title : null,
         sku: variant.sku,
         unitPrice: variant.price ?? product.price,
+        choices: choicesOf(variant.values),
       };
     });
   }

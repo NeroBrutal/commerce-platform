@@ -320,6 +320,71 @@ describe('variants', () => {
   });
 });
 
+describe('sales by variant and option', () => {
+  interface Row {
+    key: string;
+    name?: Record<string, string>;
+    values: { sales: number; orders: number; items: number };
+  }
+  const report = async (group: string, filter = '') =>
+    (await admin('GET', `/stores/${demo}/reports/sales.sales?period=90d&group=${group}${filter}`)).body.rows as Row[];
+  const counted = async (group: string, key: string) =>
+    (
+      await admin(
+        'GET',
+        `/stores/${demo}/reports/sales.sales/records?period=90d&group=${group}&key=${encodeURIComponent(key)}&limit=100`,
+      )
+    ).body.items.reduce((all: number, item: { values: { counted: number } }) => all + item.values.counted, 0);
+
+  it('add up each variant, and each option value across products, with the names they were ordered by', async () => {
+    const list = (await admin('GET', `/stores/${demo}/products?search=cushion`)).body.items;
+    const cushion = (await admin('GET', `/stores/${demo}/products/${list[0].id}`)).body as Detail;
+    const sand = cushion.variants.filter((variant) => variant.title['en']?.startsWith('Sand'));
+    await place(demo, [
+      { variantId: sand[0]!.id, quantity: 2 },
+      { variantId: sand[1]!.id, quantity: 1 },
+    ]);
+    // Another product's Colour: Sand, written in small letters, is the same row.
+    const throw_ = await newProduct(demo, 'Linen throw', 30000);
+    const made = (
+      await setOptions(demo, throw_.id, [
+        { name: { en: 'colour' }, kind: 'colour', values: [{ name: { en: 'sand ' }, swatch: '#d9c7a7' }] },
+      ])
+    ).body as Detail;
+    await place(demo, [{ variantId: made.variants[0]!.id, quantity: 1 }]);
+
+    const variants = await report('variant');
+    const sandRows = variants.filter((row) => row.name?.['en']?.startsWith('Linen cushion – Sand'));
+    expect(sandRows.length).toBeGreaterThanOrEqual(2);
+    expect(variants.find((row) => row.key === made.variants[0]!.id)?.name).toEqual({ en: 'Linen throw – sand' });
+
+    const options = await report('option');
+    const sandOption = options.find((row) => row.name?.['en']?.toLowerCase() === 'colour: sand')!;
+    const throwSales = variants.find((row) => row.key === made.variants[0]!.id)!.values.sales;
+    expect(sandOption.values.sales).toBe(sandRows.reduce((all, row) => all + row.values.sales, 0) + throwSales);
+    // Sizes are rows of their own: by option, a line counts once for each of its values.
+    expect(options.some((row) => row.name?.['en'] === 'Size: 50 × 50 cm')).toBe(true);
+    // A product without options is in no option row.
+    expect(options.every((row) => !row.name?.['en']?.startsWith('Plain'))).toBe(true);
+
+    // The orders behind a row count only its lines.
+    expect(await counted('option', sandOption.key)).toBe(sandOption.values.sales);
+    expect(await counted('variant', sandRows[0]!.key)).toBe(sandRows[0]!.values.sales);
+    // Narrowed to one product, an option row is only that product's.
+    const onlyThrow = await report('option', `&filter=catalog.product:${throw_.id}`);
+    expect(onlyThrow).toEqual([expect.objectContaining({ values: expect.objectContaining({ sales: throwSales }) })]);
+  });
+
+  it('show the best-selling variants on dashboards', async () => {
+    const { body } = await admin('GET', `/stores/${demo}/breakdowns?id=sales.variants&period=90d&limit=3`);
+    expect(body.parts).toHaveLength(3);
+    expect(body.parts[0].name.en).toContain(' – ');
+    expect(body.total).toBeGreaterThanOrEqual(
+      body.parts.reduce((all: number, part: { value: number }) => all + part.value, 0),
+    );
+  });
+});
+
 describe('store separation', () => {
   it('keeps one store’s products, options and variants from another', async () => {
     const theirs = (await setOptions(other, (await newProduct(other, 'Lamp')).id, [size(['S', 'M'])])).body as Detail;

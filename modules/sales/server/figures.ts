@@ -1,7 +1,7 @@
 import { defineBreakdown, defineFigure, defineFilter, type StoreTx, type Window } from '@commerce/core';
 import { count, eq } from 'drizzle-orm';
 import { countryName } from '../../customers/public.js';
-import { ALL, biggest, FILTERS, productNames, salesBy, VIEW } from './sales.js';
+import { ALL, biggest, FILTERS, productNames, salesBy, variantNames, VIEW } from './sales.js';
 import { orders, PAYMENT_METHODS } from './tables.js';
 
 export { COUNTRY, CITY, FILTERS, lineSales, PAYMENT, PRODUCT, productsIn, sold, VIEW } from './sales.js';
@@ -103,6 +103,28 @@ export const breakdowns = [
     // Every product's sales together: the order lines, not whole orders.
     total: async (tx, window) =>
       (await salesBy(tx, window, { kind: 'product' })).reduce((total, row) => total + row.sales, 0),
+  }),
+  defineBreakdown({
+    id: 'variants',
+    label: { en: 'Best-selling variants', ar: 'الأنواع الأكثر مبيعًا' },
+    about: {
+      en: 'Sales of each variant, such as a colour and size of a product: price times quantity on every order line, cancelled orders left out',
+      ar: 'مبيعات كل نوع، مثل لون ومقاس منتج: السعر مضروبًا في الكمية في كل بند، من غير الطلبات الملغاة',
+    },
+    measure: 'money',
+    permission: VIEW,
+    filters: FILTERS,
+    parts: async (tx, window, limit) => {
+      const rows = biggest(await salesBy(tx, window, { kind: 'variant' }), limit);
+      const names = await variantNames(
+        tx,
+        window,
+        rows.map((row) => row.key),
+      );
+      return rows.map((row) => ({ key: row.key, name: names.get(row.key) ?? {}, value: row.sales }));
+    },
+    total: async (tx, window) =>
+      (await salesBy(tx, window, { kind: 'variant' })).reduce((total, row) => total + row.sales, 0),
   }),
   defineBreakdown({
     id: 'countries',

@@ -14,7 +14,14 @@ let other: string;
 let products: string[];
 
 const DAY = 24 * 60 * 60 * 1000;
-const SUMMARIES = ['customers.new', 'sales.orders', 'sales.product-details', 'sales.products'];
+const SUMMARIES = [
+  'customers.new',
+  'sales.options',
+  'sales.orders',
+  'sales.product-details',
+  'sales.products',
+  'sales.variants',
+];
 const warnings: string[] = [];
 const errors: string[] = [];
 const log = {
@@ -67,7 +74,18 @@ async function fill(storeId: string, zone: string, seed: number): Promise<string
   const now = Date.now();
   const first = now - 420 * DAY;
   const goods = Array.from({ length: 6 }, () => randomUUID());
-  const kinds = goods.map(() => randomUUID());
+  // Thing 0 in two colours and two sizes; Thing 1 in "colour" "red" and Green, written so that its red is Thing 0's Red;
+  // the rest sold as they are.
+  const choice = (option: string, value: string) => ({ option: { en: option }, value: { en: value } });
+  const kindsOf: { id: string; choices: { option: { en: string }; value: { en: string } }[] }[][] = goods.map((_, i) =>
+    i === 0
+      ? ['Red', 'Blue'].flatMap((colour) =>
+          ['S', 'M'].map((size) => ({ id: randomUUID(), choices: [choice('Colour', colour), choice('Size', size)] })),
+        )
+      : i === 1
+        ? ['red', 'Green'].map((colour) => ({ id: randomUUID(), choices: [choice('colour ', colour)] }))
+        : [{ id: randomUUID(), choices: [] }],
+  );
   const people = Array.from({ length: 90 }, (_, i) => {
     const [country, city] = CITIES[i % CITIES.length]!;
     return { id: randomUUID(), country, city, at: new Date(first + next() * (now - first - 60_000)) };
@@ -87,8 +105,12 @@ async function fill(storeId: string, zone: string, seed: number): Promise<string
     for (const [i, id] of goods.entries()) {
       await tx.execute(sql`insert into products (id, store_id, slug, title, description, price, status)
         values (${id}, ${storeId}, ${`thing-${i}`}, ${JSON.stringify({ en: `Thing ${i}` })}::jsonb, '{}'::jsonb, 100, 'active')`);
-      await tx.execute(sql`insert into variants (id, store_id, product_id, title, position)
-        values (${kinds[i]!}, ${storeId}, ${id}, '{}'::jsonb, 1)`);
+      for (const [position, kind] of kindsOf[i]!.entries()) {
+        const title = { en: kind.choices.map((each) => each.value.en).join(' / ') };
+        const values = kind.choices.map(() => randomUUID());
+        await tx.execute(sql`insert into variants (id, store_id, product_id, "values", title, position)
+          values (${kind.id}, ${storeId}, ${id}, ${`{${values.join(',')}}`}::uuid[], ${JSON.stringify(kind.choices.length ? title : {})}::jsonb, ${position + 1})`);
+      }
     }
     await tx.execute(
       sql`insert into customers (id, store_id, name, country, city, created_at) values ${sql.join(
@@ -111,8 +133,13 @@ async function fill(storeId: string, zone: string, seed: number): Promise<string
         total += price * quantity;
         // Renamed halfway: each product shows the name of its latest order.
         const name = `Thing ${goods.indexOf(product)}${at.getTime() > now - 200 * DAY ? ' (new)' : ''}`;
+        const kind = pick(kindsOf[goods.indexOf(product)]!);
+        const variantTitle = kind.choices.length
+          ? JSON.stringify({ en: kind.choices.map((each) => each.value.en).join(' / ') })
+          : null;
         lineRows.push(
-          sql`(${storeId}, ${id}, ${product}, ${kinds[goods.indexOf(product)]!}, ${JSON.stringify({ en: name })}::jsonb, ${price}, ${quantity})`,
+          sql`(${storeId}, ${id}, ${product}, ${kind.id}, ${JSON.stringify({ en: name })}::jsonb, ${variantTitle}::jsonb,
+               ${JSON.stringify(kind.choices)}::jsonb, ${price}, ${quantity})`,
         );
       }
       const buyer = pick(people);
@@ -126,7 +153,8 @@ async function fill(storeId: string, zone: string, seed: number): Promise<string
         placed_at) values ${sql.join(orderRows.slice(start, start + 500), sql`, `)}`);
     }
     for (let start = 0; start < lineRows.length; start += 500) {
-      await tx.execute(sql`insert into order_lines (store_id, order_id, product_id, variant_id, title, unit_price, quantity)
+      await tx.execute(sql`insert into order_lines (store_id, order_id, product_id, variant_id, title, variant_title,
+        choices, unit_price, quantity)
         values ${sql.join(lineRows.slice(start, start + 500), sql`, `)}`);
     }
   });
@@ -184,13 +212,29 @@ function questions(storeId: string): string[] {
     for (const filter of filters) {
       const both = [period, filter].filter(Boolean).join('&');
       asked.push(`${at}/figures?${both}&points=sales.sales,sales.orders,sales.average,customers.new`);
-      asked.push(`${at}/breakdowns?id=sales.products&${both}`, `${at}/breakdowns?id=sales.countries&${both}&limit=3`);
+      asked.push(
+        `${at}/breakdowns?id=sales.products&${both}`,
+        `${at}/breakdowns?id=sales.countries&${both}&limit=3`,
+        `${at}/breakdowns?id=sales.variants&${both}`,
+      );
     }
   }
   // Reports read the same sums as figures: three periods are enough for every group.
   for (const period of [periods[1]!, periods[7]!, periods.at(-1)!]) {
     for (const filter of filters) {
-      for (const group of ['day', 'week', 'month', 'product', 'country', 'city', 'payment', 'status', 'customer']) {
+      for (const group of [
+        'day',
+        'week',
+        'month',
+        'product',
+        'variant',
+        'option',
+        'country',
+        'city',
+        'payment',
+        'status',
+        'customer',
+      ]) {
         asked.push(`${at}/reports/sales.sales?${[period, filter].filter(Boolean).join('&')}&group=${group}`);
       }
     }
@@ -285,6 +329,21 @@ describe('summaries', () => {
     );
     const [rows] = await platform.adminQuery(`select count(*)::int as n from sales_days where store_id = '${store}'`);
     expect(rows!['n']).toBeGreaterThan(300);
+    // Thing 0's four variants and Thing 1's two; Red is one value across both, however each wrote it.
+    const [variants] = await platform.adminQuery(
+      `select count(distinct variant_id)::int as n from sales_variant_days where store_id = '${store}'`,
+    );
+    expect(variants!['n']).toBe(10);
+    const keys = await platform.adminQuery(
+      `select distinct replace(key, chr(31), ': ') as key from sales_option_days where store_id = '${store}' order by 1`,
+    );
+    expect(keys.map((row) => row['key'])).toEqual([
+      'colour: blue',
+      'colour: green',
+      'colour: red',
+      'size: m',
+      'size: s',
+    ]);
     same(await answers(store), before);
   }, 300_000);
 
@@ -334,6 +393,8 @@ describe('summaries', () => {
         'summaries.sales.orders.order.moved',
         'summaries.sales.products.order.moved',
         'summaries.sales.product-details.order.moved',
+        'summaries.sales.variants.order.moved',
+        'summaries.sales.options.order.moved',
       ]),
     );
     // Twice, and the second time backwards.
@@ -343,7 +404,9 @@ describe('summaries', () => {
       `select summary from summary_changes where store_id = '${store}' order by 1`,
     );
     expect(marked.map((row) => row['summary'])).toEqual(
-      ['sales.orders', 'sales.product-details', 'sales.products'].flatMap((summary) => [summary, summary]),
+      ['sales.options', 'sales.orders', 'sales.product-details', 'sales.products', 'sales.variants'].flatMap(
+        (summary) => [summary, summary],
+      ),
     );
     await summaries().round(clock);
     expect(await platform.adminQuery(`select * from summary_changes where store_id = '${store}'`)).toEqual([]);
@@ -379,7 +442,7 @@ describe('summaries', () => {
     );
     expect(mine.other).toBe(0);
     // The other store's figures are its own, from its own summaries.
-    expect(await states(other)).toHaveLength(4);
+    expect(await states(other)).toHaveLength(SUMMARIES.length);
     const path = `/stores/${other}/figures?period=12m&ids=sales.sales`;
     const kept = steady((await admin('GET', path)).body);
     await platform.adminQuery(`update summary_states set through = null where store_id = '${other}'`);

@@ -327,9 +327,9 @@ question in under a minute.
 
 - [ ] 9.1 Catalog: products, options, prices per country and currency, pictures (from the media library, 3.13),
       languages including right to left
-- [ ] 9.1a Variants: options such as Colour and Size, every choice a variant with its own SKU, barcode, price and
-      picture, sold and ordered by variant, edited in the dashboard, chosen on the website (docs/variants.md); then
-      figures and reports by variant and option
+- [x] 9.1a Variants: options such as Colour and Size, every choice a variant with its own SKU, barcode, price and
+      picture, sold and ordered by variant, edited in the dashboard, chosen on the website, with figures and reports
+      by variant and option (docs/variants.md)
 - [ ] 9.2 Cart, checkout, delivery, tax and discounts
 - [ ] 9.3 Payments: cash on delivery first, then gateways for the Gulf and India (S.4, S.5)
 - [ ] 9.4 Orders, shipments, returns and refunds
@@ -418,7 +418,6 @@ Our own payment processing, a drag-and-drop website builder, and running outside
 
 ## Next steps
 
-1. 9.1a, variants: figures and reports by variant and by option, from a daily summary.
-2. Phase 5: 5.8, reports as PDF made on the server (Arabic shaped right) for scheduled emails; then 5.9, pinning an
+1. Phase 5: 5.8, reports as PDF made on the server (Arabic shaped right) for scheduled emails; then 5.9, pinning an
    assistant's chart to a dashboard.
-3. Settle 0.2 (the name and logo) and 0.3 (the first customer).
+2. Settle 0.2 (the name and logo) and 0.3 (the first customer).
