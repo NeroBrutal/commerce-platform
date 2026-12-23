@@ -24,6 +24,12 @@ export async function handleEvent(
       .select({ enabled: storeModules.enabled })
       .from(storeModules)
       .where(eq(storeModules.module, module.id));
-    if (state?.enabled) await subscription.handle(tx, job.payload);
+    if (state?.enabled) {
+      await subscription.handle(tx, job.payload, {
+        eventId: job.eventId ?? '',
+        type: job.type ?? subscription.event.type,
+        agentKeyId: job.agentKeyId ?? null,
+      });
+    }
   });
 }

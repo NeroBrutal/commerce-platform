@@ -1,7 +1,7 @@
 import { defineModule } from '@commerce/core';
 import { demoProducts } from './server/demo.js';
 import { ProductsController, ShopProductsController } from './server/products.controller.js';
-import { ProductsService } from './server/products.service.js';
+import { productChanged, ProductsService } from './server/products.service.js';
 
 export default defineModule({
   id: 'catalog',
@@ -15,5 +15,8 @@ export default defineModule({
   ],
   controllers: [ProductsController, ShopProductsController],
   providers: [ProductsService],
+  announces: [
+    { event: productChanged, label: { en: 'When a product is added or changed', ar: 'عند إضافة منتج أو تعديله' } },
+  ],
   demo: demoProducts,
 });

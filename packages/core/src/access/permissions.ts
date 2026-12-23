@@ -3,16 +3,26 @@ export interface Permission {
   id: string;
   /** Shown to the person choosing what a role may do. */
   label: Record<'en' | 'ar', string>;
+  /**
+   * It gives access to the store, as making an agent key does: the built-in Manager does not get it, so only the owner
+   * hands it out, to whichever role they choose.
+   */
+  ownerOnly?: boolean;
 }
 
 export const CORE_PERMISSIONS: Permission[] = [
   { id: 'store.edit', label: { en: 'Change store settings', ar: 'تعديل إعدادات المتجر' } },
   { id: 'team.view', label: { en: 'See the team and its roles', ar: 'عرض الفريق وأدواره' } },
-  { id: 'team.edit', label: { en: 'Add people and change roles', ar: 'إضافة أشخاص وتعديل الأدوار' } },
+  {
+    id: 'team.edit',
+    label: { en: 'Add people and change roles', ar: 'إضافة أشخاص وتعديل الأدوار' },
+    ownerOnly: true,
+  },
   { id: 'activity.view', label: { en: 'See the activity log', ar: 'عرض سجل النشاط' } },
   {
     id: 'agents.edit',
     label: { en: 'Make and cancel agent keys', ar: 'إنشاء مفاتيح الوكلاء وإلغاؤها' },
+    ownerOnly: true,
   },
   {
     id: 'agents.approve',
@@ -59,10 +69,11 @@ export class PermissionCatalog {
 
   builtInRoles(): { name: string; permissions: string[] }[] {
     const ids = this.all.map((p) => p.id);
+    const ownerOnly = new Set(this.all.filter((p) => p.ownerOnly).map((p) => p.id));
     return [
       { name: 'Owner', permissions: [EVERYTHING] },
       // Who has access, people or agents, is the owner's to decide.
-      { name: 'Manager', permissions: ids.filter((id) => id !== 'team.edit' && id !== 'agents.edit') },
+      { name: 'Manager', permissions: ids.filter((id) => !ownerOnly.has(id)) },
       { name: 'Viewer', permissions: ids.filter((id) => id.endsWith('.view') && id !== 'activity.view') },
     ];
   }

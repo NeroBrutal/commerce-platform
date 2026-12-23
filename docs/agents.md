@@ -69,6 +69,35 @@ It is `POST /v1/stores/<store id>/ai/assistant`, for people only, and answers on
 `{"type":"step",…}`, `{"type":"proposal","id":…,"action":…,"summary":…,"risk":…,"method":…,"path":…,"query":…,"body":…}`,
 `{"type":"answer","text":…}` or `{"type":"error","code":…,"message":…}`.
 
+## Routines
+
+A routine is an instruction the AI carries out on its own, in plain words ("every morning at 8, list the orders not
+shipped yet"), set up under **Routines**. It runs on a schedule (every hour at a minute, every day at a time, or at a
+time on chosen weekdays, in the routine's own time zone) or when something happens in the store (an order is placed,
+an order's status changes, a product is added or changed: whatever the apps that are on announce). **Run now** tries it
+at once, even while it is paused.
+
+- **It is an agent.** Each routine gets its own agent key, named "_name_ (routine)", with the role chosen for it, and
+  works through the store's MCP address with that key exactly as an outside agent does: the same tools, the role's
+  limits, money and final actions saved for a person under **Agents → Waiting**, every call under **Agents → Calls**,
+  every change in Activity under its name. Nobody gives a routine a role that allows more than their own. The key lasts a
+  year; a new role, or saving a routine whose key was stopped or has ended, gives it a new key and stops the old one.
+  Stopping the key under Agents stops the routine; removing the routine stops the key.
+- **Who sets them up.** The permission `ai.routines`. A routine works with a key of its own, and who has access is the
+  owner's to decide, so the built-in Manager does not have it: the owner adds it to the roles they choose.
+- **When it runs.** The worker looks every few seconds. Events gather in one run for 15 seconds, and a routine starts at
+  most once a minute, so a busy hour is a few runs, not hundreds; the run is told the ids of up to 20 of them and how
+  many there were. What the routine's own key did never starts it again, so it cannot set itself off.
+- **Limits.** One run at a time a routine, three at once on each worker. A run has at most 8 rounds of tools and must
+  answer within 90 seconds; it is stopped at 2 minutes. At most 10 routines in a store and 48 runs a routine in 24
+  hours: the store's AI account pays for each run. Paused, it does not run on its schedule or on events.
+- **What it did.** Each run keeps why it ran, the tools it used in order, and its report (or why it failed), for 90
+  days. The report is the AI's; what the routine changed stays in Activity.
+
+The endpoints are under `/v1/stores/<store id>/ai/routines`, for people only, with the permission `ai.routines`: list
+and make (`GET`, `POST`), change or pause (`PUT /<id>`), remove (`DELETE /<id>`), run now (`POST /<id>/run`), its runs
+(`GET /<id>/runs`) and one run (`GET /runs/<run id>`).
+
 ## Approvals
 
 When an agent calls a tool that moves money or cannot be undone, nothing is done yet. The platform saves a request with

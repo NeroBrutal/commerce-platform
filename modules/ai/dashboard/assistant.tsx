@@ -594,7 +594,8 @@ function Steps({ steps }: { steps: string[] }) {
   ) : null;
 }
 
-function Answer({ text: answer, paths, onLink }: { text: string; paths: string[]; onLink: () => void }) {
+/** An answer in the safe markdown the AI is asked for: also a routine's report. */
+export function Answer({ text: answer, paths = [], onLink }: { text: string; paths?: string[]; onLink?: () => void }) {
   const screens = paths.join(' ');
   const blocks = useMemo(() => readAnswer(answer, screens.split(' ')), [answer, screens]);
   const words = (parts: Inline[]): ReactNode =>

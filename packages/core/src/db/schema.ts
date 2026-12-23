@@ -159,6 +159,8 @@ export const events = pgTable(
     storeId: storeId(),
     type: text().notNull(),
     payload: jsonb().$type<Record<string, unknown>>().notNull(),
+    /** The agent key whose request announced it, if an agent's: a routine is never started by what it did itself. */
+    agentKeyId: uuid(),
     occurredAt: createdAt(),
     sentAt: at(),
   },

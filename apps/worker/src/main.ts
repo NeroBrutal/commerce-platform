@@ -12,11 +12,13 @@ import {
   storageConfig,
   storageFrom,
   StoreStorage,
+  type TaskTools,
 } from '@commerce/core';
 import { Queue, Worker } from 'bullmq';
 import { Redis } from 'ioredis';
 import { z } from 'zod';
 import { handleEvent } from './handle.js';
+import { Tasks } from './tasks.js';
 import { forgetOldAgentCalls, forgetOldEvents, relayEvents, type EventJob } from './relay.js';
 
 const config = readConfig(
@@ -27,6 +29,8 @@ const config = readConfig(
     /** To open a store's own storage keys, when it moves its files. The API's. */
     ENCRYPTION_KEY: z.string().min(1),
     OUTSIDE_CALLS_ALLOW_LOCAL: z.stringbool().default(false),
+    /** The API on the inside network: tasks such as routines work through it, as an agent would. */
+    API_INTERNAL_URL: z.url(),
     /** Touched after every round, so the container's health check can tell a stuck worker from a quiet one. */
     HEARTBEAT_FILE: z.string().default('/tmp/worker-alive'),
   }),
@@ -43,6 +47,13 @@ const files = new StoreStorage(
   new OutsideCalls({ allowLocal: config.OUTSIDE_CALLS_ALLOW_LOCAL }),
 );
 const connection = new Redis(config.REDIS_URL, { maxRetriesPerRequest: null });
+const tools: TaskTools = {
+  db,
+  everyStore,
+  secrets: new SecretBox(config.ENCRYPTION_KEY),
+  apiUrl: config.API_INTERNAL_URL.replace(/\/$/, ''),
+};
+const tasks = new Tasks(modules.all.flatMap((module) => module.tasks ?? []));
 
 const queue = new Queue<EventJob>('events', {
   connection,
@@ -72,6 +83,7 @@ let cleanedAt = 0;
 while (running) {
   try {
     const sent = await relayEvents(everyStore, queue, modules);
+    tasks.startDue(tools);
     if (Date.now() - cleanedAt > 60 * 60 * 1000) {
       await forgetOldEvents(everyStore);
       await forgetOldAgentCalls(everyStore);
@@ -85,6 +97,7 @@ while (running) {
     await wait(5000);
   }
 }
+await tasks.finish();
 await worker.close();
 await queue.close();
 await connection.quit();

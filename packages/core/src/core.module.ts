@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { Module, type DynamicModule, type MiddlewareConsumer, type NestModule } from '@nestjs/common';
 import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import type { NextFunction, Request, Response } from 'express';
+import { acting } from './access/acting.js';
 import { AccessGuard } from './access/access.guard.js';
 import { ActionCatalog } from './agents/actions.js';
 import { AgentCalls, AgentCallsController } from './agents/agent-calls.js';
@@ -110,7 +111,8 @@ export class PlatformModule implements NestModule {
       .apply((request: Request & { requestId: string }, response: Response, next: NextFunction) => {
         request.requestId = randomUUID();
         response.setHeader('x-request-id', request.requestId);
-        next();
+        // Everything the request does from here runs with it: the gate fills in who it acts for.
+        acting.run({}, next);
       })
       .forRoutes('{*path}');
   }

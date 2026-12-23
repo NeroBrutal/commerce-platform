@@ -1,8 +1,9 @@
 import type { Provider, Type } from '@nestjs/common';
 import type { Permission } from '../access/permissions.js';
 import type { Connector } from '../connectors/contracts.js';
-import type { StoreTx } from '../db/database.js';
-import type { Subscription } from '../events/events.js';
+import type { Database, StoreTx } from '../db/database.js';
+import type { EventType, Subscription } from '../events/events.js';
+import type { SecretBox } from '../secrets.js';
 import type { SettingField } from '../settings/fields.js';
 
 type Text = Record<'en' | 'ar', string>;
@@ -59,8 +60,34 @@ export interface ModuleDefinition {
   controllers?: Type[];
   providers?: Provider[];
   subscriptions?: Subscription[];
+  /** What can happen in this app that a store may act on, such as starting a routine: its events, named for people. */
+  announces?: { event: EventType; label: Text }[];
+  /** Work the worker does again and again, across every store, such as running what is due. */
+  tasks?: Task[];
   /** Fills the demo store, after the modules it requires have filled theirs. `get` gives a running service. */
   demo?: (tx: StoreTx, get: <T>(service: Type<T>) => T) => Promise<void>;
+}
+
+/**
+ * Work the worker starts every `seconds`, unless its last start has not finished. Several workers may run it at once,
+ * so it claims each piece of work, in its store and checking it is still to do, before doing it.
+ */
+export interface Task {
+  /** Unique, such as `ai.routines`. */
+  name: string;
+  seconds: number;
+  run(tools: TaskTools): Promise<void>;
+}
+
+/** What a task is given. */
+export interface TaskTools {
+  /** Work inside one store, as the API does. */
+  db: Database;
+  /** Finds work across stores: only what the worker's own policies show it (see a module's migrations). */
+  everyStore: Database;
+  secrets: SecretBox;
+  /** The API, for work done through it as an agent would, such as a routine's calls. */
+  apiUrl: string;
 }
 
 export const defineModule = (definition: ModuleDefinition): ModuleDefinition => definition;

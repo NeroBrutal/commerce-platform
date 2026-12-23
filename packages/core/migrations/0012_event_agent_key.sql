@@ -1,0 +1,1 @@
+ALTER TABLE "events" ADD COLUMN "agent_key_id" uuid;

@@ -155,13 +155,18 @@ values are, each tried with a Test button. See [api-services.md](api-services.md
 - List a module in `requires`, then import from its `public.ts`. Nothing else in its folder is yours.
 - To react to something, subscribe to its event in `module.ts`. The worker runs it, again if it fails, so handling the same
   event twice must give the same result. `modules/sales/module.ts` has examples.
+- List your own events people may act on in `announces`, each with a name ("When an order is placed"): a routine can
+  then start when one happens ([agents.md](agents.md#routines)). Events carry ids only, never personal details.
+- Work that comes round again, across every store, is a `task`: the worker starts it every `seconds`, never while the
+  last start is still going. Several workers may run it at once, so it claims each piece of work in its store, checking
+  it is still to do, before doing it. `modules/ai/server/routine-runner.ts` is one.
 
 ## Using AI
 
 The `ai` module holds the store's own Anthropic or OpenAI key, pasted once in the dashboard. Require `ai`, inject
 `AiService` from `../ai/public.js`, and call `ask`. Your module never sees the key.
 
-Your module's staff endpoints are also what the dashboard's assistant uses ([agents.md](agents.md)): it reads with
+Your module's staff endpoints are also what the dashboard's assistant and routines use ([agents.md](agents.md)): it reads with
 them and proposes changes with them. A clear `summary` (its first sentence titles the proposal card), good list filters
 and the right `risk` help it; mark an action `peopleOnly` if the assistant must never offer it.
 

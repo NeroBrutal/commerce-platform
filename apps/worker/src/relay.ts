@@ -1,4 +1,12 @@
-import { agentCalls, CORE_TASKS, events, KEEP_CALLS_DAYS, type Database, type ModuleCatalog } from '@commerce/core';
+import {
+  agentCalls,
+  CORE_TASKS,
+  events,
+  EVERY_EVENT,
+  KEEP_CALLS_DAYS,
+  type Database,
+  type ModuleCatalog,
+} from '@commerce/core';
 import type { Queue } from 'bullmq';
 import { asc, inArray, isNull, lt } from 'drizzle-orm';
 
@@ -6,6 +14,10 @@ export interface EventJob {
   subscription: string;
   storeId: string;
   payload: Record<string, unknown>;
+  /** Older jobs, queued before these were kept, have none. */
+  eventId?: string;
+  type?: string;
+  agentKeyId?: string | null;
 }
 
 const BATCH = 200;
@@ -31,10 +43,19 @@ export async function relayEvents(db: Database, queue: Pick<Queue<EventJob>, 'ad
     await queue.addBulk(
       waiting.flatMap((event) =>
         subscriptions
-          .filter((subscription) => subscription.event.type === event.type)
+          .filter(
+            (subscription) => subscription.event.type === event.type || subscription.event.type === EVERY_EVENT.type,
+          )
           .map((subscription) => ({
             name: event.type,
-            data: { subscription: subscription.name, storeId: event.storeId, payload: event.payload },
+            data: {
+              subscription: subscription.name,
+              storeId: event.storeId,
+              payload: event.payload,
+              eventId: event.id,
+              type: event.type,
+              agentKeyId: event.agentKeyId,
+            },
             opts: { jobId: `${event.id}.${subscription.name}` },
           })),
       ),

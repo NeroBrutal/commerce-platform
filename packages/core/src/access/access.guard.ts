@@ -13,6 +13,7 @@ import { forbidden, notFound, signInNeeded, AppError } from '../errors.js';
 import { ENDPOINT, type CommerceRequest, type EndpointOptions } from '../http/endpoint.js';
 import { TokenVerifier } from '../identity/token-verifier.js';
 import { ModuleCatalog } from '../modules/catalog.js';
+import { acting } from './acting.js';
 import type { Person, Shop, Staff } from './callers.js';
 import { can } from './permissions.js';
 
@@ -73,6 +74,7 @@ export class AccessGuard implements CanActivate {
       this.agentMay(endpoint, agent, true);
       await this.moduleIsOn(context, agent.storeId);
       request.staff = { ...agent, requestId: request.requestId };
+      actingFor(agent);
       return true;
     }
     if (token?.startsWith('ak_') || access === 'agent') {
@@ -83,6 +85,7 @@ export class AccessGuard implements CanActivate {
       if (access !== 'agent') this.agentMay(endpoint, agent);
       await this.moduleIsOn(context, agent.storeId);
       request.staff = { ...agent, requestId: request.requestId };
+      actingFor(agent);
       return true;
     }
     const person = await this.person(request);
@@ -282,4 +285,10 @@ export class AccessGuard implements CanActivate {
     );
     if (!row?.enabled) throw new AppError(403, 'APP_IS_OFF', `${module.name.en} is switched off in this store.`);
   }
+}
+
+/** Marks the request as an agent's, for the events it announces. */
+function actingFor(agent: Staff): void {
+  const now = acting.getStore();
+  if (now && agent.agentKeyId) now.agentKeyId = agent.agentKeyId;
 }

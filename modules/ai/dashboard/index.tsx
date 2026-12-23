@@ -14,9 +14,10 @@ import {
   useDashboard,
   type Text,
 } from '@commerce/ui';
-import { Sparkles } from 'lucide-react';
+import { Repeat, Sparkles } from 'lucide-react';
 import { useState } from 'react';
 import { AssistantCorner } from './assistant.js';
+import { RoutinesScreen } from './routines.js';
 
 type Provider = 'anthropic' | 'openai';
 interface Ai {
@@ -305,10 +306,24 @@ function Ask() {
 }
 
 export default defineDashboard({
-  screens: [{ path: '/ai', label: text.ai, icon: Sparkles, permission: 'ai.use', component: AiPage }],
+  screens: [
+    { path: '/ai', label: text.ai, icon: Sparkles, permission: 'ai.use', component: AiPage },
+    {
+      path: '/routines',
+      label: { en: 'Routines', ar: 'المهام الروتينية' },
+      icon: Repeat,
+      permission: 'ai.routines',
+      component: RoutinesScreen,
+    },
+  ],
   corner: { permission: 'ai.use', component: AssistantCorner },
   activity: {
     'ai.connected': { en: 'connected AI', ar: 'ربط الذكاء الاصطناعي' },
     'ai.disconnected': { en: 'disconnected AI', ar: 'ألغى ربط الذكاء الاصطناعي' },
+    'routine.made': { en: 'made the routine', ar: 'أنشأ المهمة الروتينية' },
+    'routine.changed': { en: 'changed the routine', ar: 'عدّل المهمة الروتينية' },
+    'routine.paused': { en: 'paused the routine', ar: 'أوقف مؤقتاً المهمة الروتينية' },
+    'routine.removed': { en: 'removed the routine', ar: 'حذف المهمة الروتينية' },
+    'routine.started': { en: 'ran the routine', ar: 'شغّل المهمة الروتينية' },
   },
 });

@@ -58,3 +58,10 @@ export function formatBytes(bytes: number, language: Language): string {
     maximumFractionDigits: amount < 10 && unit !== 'byte' ? 1 : 0,
   }).format(amount);
 }
+
+/** The roles every store starts with. Roles a store makes keep the name it gave them. */
+export const builtInRoles: Record<string, Text> = {
+  Owner: { en: 'Owner', ar: 'مالك' },
+  Manager: { en: 'Manager', ar: 'مدير' },
+  Viewer: { en: 'Viewer', ar: 'مشاهد' },
+};

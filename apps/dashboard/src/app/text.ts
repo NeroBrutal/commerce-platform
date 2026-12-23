@@ -12,12 +12,7 @@ export const areas: Record<string, Text> = {
   tools: { en: 'Tools', ar: 'الأدوات' },
 };
 
-/** The roles every store starts with. Roles a store makes keep the name it gave them. */
-export const builtInRoles: Record<string, Text> = {
-  Owner: { en: 'Owner', ar: 'مالك' },
-  Manager: { en: 'Manager', ar: 'مدير' },
-  Viewer: { en: 'Viewer', ar: 'مشاهد' },
-};
+export { builtInRoles } from '@commerce/ui';
 
 export const activity: Record<string, Text> = {
   'agent_key.cancelled': { en: 'stopped the agent key', ar: 'أوقف مفتاح الوكيل' },

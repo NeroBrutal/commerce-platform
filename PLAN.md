@@ -258,8 +258,10 @@ they become the API, the dashboard's actions and an agent's tools at the same ti
       sent, and nothing is done until the person confirms it, as themselves; money and final actions take a red card and
       a tick before Confirm; Activity marks it "through the assistant"
       ([docs/agents.md](docs/agents.md#the-assistant-in-the-dashboard)) (after: 4.6)
-- [ ] 4.7 Agents that run on their own: on a schedule or when something happens ("every morning, list orders not
-      shipped"), with the same rules
+- [x] 4.7 Agents that run on their own: on a schedule or when something happens ("every morning, list orders not
+      shipped"), with the same rules. Routines: each with its own agent key and role, run by the worker through the
+      store's MCP address, never started by what it did itself; runs and reports kept 90 days
+      ([docs/agents.md](docs/agents.md#routines))
 - [ ] 4.8 Guides and examples for connecting the common agents
 - [ ] 4.9 An agent fills in the steps of a service with an API (3.9) from the service's API documentation, tries each
       step with the Test button, and leaves it for a person to check and save
