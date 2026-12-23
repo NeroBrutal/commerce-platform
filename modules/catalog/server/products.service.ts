@@ -20,7 +20,8 @@ import {
 import { Inject, Injectable } from '@nestjs/common';
 import { and, asc, desc, eq, inArray, lt, sql } from 'drizzle-orm';
 import { z } from 'zod';
-import { PRODUCT_STATUSES, products } from './tables.js';
+import { PRODUCT_STATUSES, products, variants } from './tables.js';
+import { optionsInput, optionView, ProductVariants, variantsChange, variantView } from './variants.js';
 
 const text = (max: number) => z.partialRecord(z.enum(LANGUAGES), z.string().trim().max(max));
 
@@ -53,6 +54,9 @@ export const productView = productInput.extend({
   updatedAt: z.date(),
 });
 
+/** One product with what it comes in and what is really sold: see docs/variants.md. */
+export const productDetail = productView.extend({ options: z.array(optionView), variants: z.array(variantView) });
+
 type Row = typeof products.$inferSelect;
 
 /** Where the library shows a product's picture as used. */
@@ -82,6 +86,7 @@ export class ProductsService {
     @Inject(Database) private readonly db: Database,
     @Inject(PublicAddress) private readonly address: PublicAddress,
     @Inject(MediaLibrary) private readonly library: MediaLibrary,
+    @Inject(ProductVariants) private readonly variants: ProductVariants,
   ) {}
 
   /** Products as the API answers them, with their pictures. */
@@ -101,8 +106,11 @@ export class ProductsService {
     };
   }
 
+  /** One product, with its options and variants. */
   private async viewOne(tx: StoreTx, row: Row) {
-    return (await this.views(tx, [row]))[0]!;
+    const [view] = await this.views(tx, [row]);
+    const { options, variants } = (await this.variants.of(tx, [row])).get(row.id)!;
+    return { ...view!, options, variants };
   }
 
   list(storeId: string, query: z.output<typeof productQuery>) {
@@ -148,6 +156,8 @@ export class ProductsService {
         .onConflictDoNothing()
         .returning();
       if (product) {
+        // Sold as it is, until it has options.
+        await this.variants.first(tx, product.id);
         if (input.pictureId) await this.usePicture(tx, product, input.pictureId);
         await announce(tx, productChanged, { productId: product.id });
         return product;
@@ -192,6 +202,43 @@ export class ProductsService {
     });
   }
 
+  /** Sets what a product comes in, such as Colour and Size. Its variants follow: see ProductVariants.setOptions. */
+  setOptions(by: Staff, id: string, input: z.output<typeof optionsInput>) {
+    return this.db.inStore(by.storeId, async (tx) => {
+      const product = await this.find(tx, id, true);
+      const options = await this.variants.setOptions(tx, product, input);
+      await audit(tx, by, {
+        storeId: by.storeId,
+        action: 'product.options-changed',
+        subject: nameOf(product.title),
+        details: { options },
+      });
+      await announce(tx, productChanged, { productId: id });
+      return this.viewOne(tx, product);
+    });
+  }
+
+  /** Changes some of a product's variants at once. */
+  changeVariants(by: Staff, id: string, input: z.output<typeof variantsChange>) {
+    return this.db.inStore(by.storeId, async (tx) => {
+      const product = await this.find(tx, id, true);
+      const changed = await this.variants.change(tx, product, input);
+      await audit(tx, by, {
+        storeId: by.storeId,
+        action: 'product.variants-changed',
+        subject: nameOf(product.title),
+        details: { variants: changed },
+      });
+      await announce(tx, productChanged, { productId: id });
+      return this.viewOne(tx, product);
+    });
+  }
+
+  /** What each line of an order is, priced as now. For other modules, within their transaction. */
+  forSale(tx: StoreTx, lines: { productId?: string; variantId?: string }[]) {
+    return this.variants.forSale(tx, lines);
+  }
+
   /** Refuses a picture the store does not have, before the database would. */
   private async ownPicture(tx: StoreTx, pictureId: string) {
     if (!(await this.library.pictures(tx, [pictureId])).has(pictureId)) {
@@ -228,13 +275,28 @@ export class ProductsService {
     return tx.select().from(products).where(inArray(products.id, ids));
   }
 
+  /**
+   * The variants on sale, the products' oldest first: each product without options once, and each variant of one with
+   * options. For other modules, within their transaction.
+   */
+  variantsOnSale(tx: StoreTx) {
+    return tx
+      .select({ id: variants.id, productId: variants.productId })
+      .from(variants)
+      .innerJoin(products, eq(products.id, variants.productId))
+      .where(and(eq(products.status, 'active'), eq(variants.status, 'active')))
+      .orderBy(asc(products.id), asc(variants.position));
+  }
+
   /** Every product on sale, oldest first. For other modules, within their transaction. */
   onSale(tx: StoreTx) {
     return tx.select().from(products).where(eq(products.status, 'active')).orderBy(asc(products.id));
   }
 
-  private async find(tx: StoreTx, id: string) {
-    const [product] = await tx.select().from(products).where(eq(products.id, id));
+  /** A product; `locked` holds it while its options or variants change, so two changes never cross. */
+  private async find(tx: StoreTx, id: string, locked = false) {
+    const query = tx.select().from(products).where(eq(products.id, id));
+    const [product] = await (locked ? query.for('update') : query);
     if (!product) throw notFound('product');
     return product;
   }

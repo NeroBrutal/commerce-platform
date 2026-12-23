@@ -10,7 +10,8 @@ import { orders, type OrderStatus } from './tables.js';
 export async function demoOrders(tx: StoreTx, get: <T>(service: Type<T>) => T): Promise<void> {
   const service = get(OrdersService);
   const people = await tx.select({ id: customers.id }).from(customers).orderBy(asc(customers.id));
-  const goods = (await get(ProductsService).onSale(tx)).map((product) => product.id);
+  // One variant of each product on sale: the first of a product that comes in several.
+  const goods = (await get(ProductsService).variantsOnSale(tx)).map((variant) => variant.id);
   const day = 24 * 60 * 60 * 1000;
   const total = 24;
   for (let i = 0; i < total; i++) {
@@ -19,8 +20,8 @@ export async function demoOrders(tx: StoreTx, get: <T>(service: Type<T>) => T): 
       customerId: people[(i * 7) % people.length]!.id,
       paymentMethod: i % 3 === 0 ? 'card' : 'cash_on_delivery',
       lines: [
-        { productId: goods[(i * 3) % goods.length]!, quantity: 1 + (i % 2) },
-        ...(i % 4 === 1 ? [{ productId: goods[(i * 3 + 2) % goods.length]!, quantity: 1 }] : []),
+        { variantId: goods[(i * 3) % goods.length]!, quantity: 1 + (i % 2) },
+        ...(i % 4 === 1 ? [{ variantId: goods[(i * 3 + 2) % goods.length]!, quantity: 1 }] : []),
       ],
       placedAt: new Date(Date.now() - daysAgo * day - i * 11 * 60 * 1000),
     });

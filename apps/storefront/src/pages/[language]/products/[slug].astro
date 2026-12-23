@@ -10,6 +10,7 @@ import {
   srcSetOf,
   type Language,
 } from '../../../lib/shop.js';
+import { choiceOf, chosenOf, priceRange } from '../../../lib/variants.js';
 import { words } from '../../../lib/words.js';
 
 const language = Astro.params.language as Language;
@@ -19,31 +20,55 @@ const title = inLanguage(product.title, language);
 const description = inLanguage(product.description, language);
 const path = `/products/${product.slug}`;
 
+// A product with options shows the variant chosen in the address, or the first; each choice is a link to another.
+const chosen = product.options.length ? chosenOf(product.variants, Astro.url.searchParams.get('variant')) : undefined;
+const query = chosen && chosen.id !== product.variants[0]?.id ? `?variant=${chosen.id}` : '';
+const price = chosen?.price ?? product.price;
+const picture = chosen?.picture ?? product.picture;
+const pictureUrl = chosen?.picture ? chosen.picture.sizes.at(-1)!.url : product.pictureUrl;
+const chosenName = chosen ? inLanguage(chosen.title, language) : '';
+const word = words[language];
+
 /** For search engines. "<" is escaped so that a product's text cannot end the script. */
+const url = `${settings().SITE_URL}/${language}${path}`;
+const range = chosen ? priceRange(product.variants) : undefined;
 const facts = JSON.stringify({
   '@context': 'https://schema.org',
   '@type': 'Product',
   name: title,
   ...(description ? { description } : {}),
   ...(product.pictureUrl ? { image: product.pictureUrl } : {}),
-  offers: {
-    '@type': 'Offer',
-    url: `${settings().SITE_URL}/${language}${path}`,
-    price: decimalPrice(product.price, shop.currency),
-    priceCurrency: shop.currency,
-  },
+  offers:
+    range && range.low !== range.high
+      ? {
+          '@type': 'AggregateOffer',
+          url,
+          lowPrice: decimalPrice(range.low, shop.currency),
+          highPrice: decimalPrice(range.high, shop.currency),
+          offerCount: product.variants.length,
+          priceCurrency: shop.currency,
+        }
+      : { '@type': 'Offer', url, price: decimalPrice(price, shop.currency), priceCurrency: shop.currency },
 }).replaceAll('<', '\\u003c');
 ---
 
-<Layout shop={shop} language={language} path={path} title={title} description={description} image={product.pictureUrl}>
+<Layout
+  shop={shop}
+  language={language}
+  path={path}
+  query={query}
+  title={chosenName ? `${title} – ${chosenName}` : title}
+  description={description}
+  image={pictureUrl}
+>
   <article class="product">
     <div class="picture">
-      {product.pictureUrl && (
+      {pictureUrl && (
         <img
-          src={product.pictureUrl}
-          srcset={srcSetOf(product.picture)}
+          src={pictureUrl}
+          srcset={srcSetOf(picture)}
           sizes="(max-width: 48rem) 100vw, 46rem"
-          alt={title}
+          alt={chosenName ? `${title}, ${chosenName}` : title}
           width="900"
           height="900"
         />
@@ -51,10 +76,53 @@ const facts = JSON.stringify({
     </div>
     <div>
       <a class="back" href={`/${language}`}>
-        {words[language].back}
+        {word.back}
       </a>
       <h1>{title}</h1>
-      <p class="price">{formatPrice(product.price, shop.currency, language)}</p>
+      <p class="price">{formatPrice(price, shop.currency, language)}</p>
+      {chosen &&
+        product.options.map((option, position) => {
+          const value = option.values.find((each) => each.id === chosen.values[position]);
+          const name = inLanguage(option.name, language);
+          return (
+            <fieldset class:list={['choose', option.kind === 'colour' && 'choose-colour']}>
+              <legend>
+                {name}: <strong>{value ? inLanguage(value.name, language) : ''}</strong>
+              </legend>
+              <ul>
+                {option.values.map((each) => {
+                  const to = choiceOf(product.variants, chosen, position, each.id);
+                  if (!to) return null;
+                  const called = inLanguage(each.name, language);
+                  const here = each.id === value?.id;
+                  const first = to.variant.id === product.variants[0]?.id;
+                  return (
+                    <li>
+                      <a
+                        href={`/${language}${path}${first ? '' : `?variant=${to.variant.id}`}`}
+                        aria-current={here ? 'true' : undefined}
+                        class:list={[!to.exact && 'apart']}
+                        title={to.exact ? called : `${called}, ${word.unavailable}`}
+                        rel="nofollow"
+                      >
+                        {option.kind === 'colour' && each.swatch ? (
+                          <>
+                            <svg viewBox="0 0 32 32" aria-hidden="true">
+                              <circle cx="16" cy="16" r="15" fill={each.swatch} />
+                            </svg>
+                            <span class="hidden">{called}</span>
+                          </>
+                        ) : (
+                          called
+                        )}
+                      </a>
+                    </li>
+                  );
+                })}
+              </ul>
+            </fieldset>
+          );
+        })}
       {description && <p class="description">{description}</p>}
     </div>
   </article>

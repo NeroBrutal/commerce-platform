@@ -197,6 +197,9 @@ describe("the store's MCP address", () => {
       expect.arrayContaining([
         'get_products',
         'post_products',
+        // What a product comes in, and its variants, are set the same way people set them.
+        'put_products_by_id_options',
+        'patch_products_by_id_variants',
         'get_orders',
         'get_activity',
         'get_approval',

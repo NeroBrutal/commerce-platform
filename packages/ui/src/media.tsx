@@ -1,4 +1,4 @@
-import { ImagePlus, Upload } from 'lucide-react';
+import { ImagePlus, Upload, X } from 'lucide-react';
 import { useId, useRef, useState, type DragEvent, type ReactNode } from 'react';
 import { ApiError, queryOf, upload, useList } from './api.js';
 import { Button, Dialog, SearchBox } from './components.js';
@@ -216,6 +216,7 @@ export function PictureChooser({
   onChange,
   disabled,
   error,
+  compact,
 }: {
   label: string;
   hint?: ReactNode;
@@ -224,6 +225,8 @@ export function PictureChooser({
   onChange: (picture: Picture | null) => void;
   disabled?: boolean;
   error?: string | undefined;
+  /** Only the picture, as a small button, such as for one colour in a list of them. `label` names it. */
+  compact?: boolean;
 }) {
   const { say, can } = useDashboard();
   const [open, setOpen] = useState(false);
@@ -244,42 +247,69 @@ export function PictureChooser({
   const mayChoose = !disabled && (can('media.view') || can('media.edit'));
   const shown = value ? sizeFor(value, 64) : shownFrom;
 
+  const small = compact ? (
+    <span className="chooser-small">
+      <button
+        type="button"
+        className="chooser-small-picture"
+        aria-label={`${label}: ${say(shown ? words.change : words.choose)}`}
+        title={label}
+        disabled={!mayChoose}
+        onClick={() => setOpen(true)}
+      >
+        {shown ? <img src={shown} alt="" /> : <ImagePlus aria-hidden size={16} />}
+      </button>
+      {value && mayChoose ? (
+        <button
+          type="button"
+          className="chooser-small-remove"
+          aria-label={`${label}: ${say(words.remove)}`}
+          onClick={() => onChange(null)}
+        >
+          <X aria-hidden size={12} />
+        </button>
+      ) : null}
+    </span>
+  ) : null;
+
   return (
     <>
-      <div className={error ? 'field field-wrong' : 'field'} role="group" aria-labelledby={labelId}>
-        <span id={labelId} className="legend">
-          {label}
-        </span>
-        <div className="chooser">
-          {shown ? <img className="chooser-picture" src={shown} alt="" /> : <i className="chooser-picture" />}
-          <span className="chooser-about">
-            <strong>
-              <bdi>{value ? value.name : shownFrom ? say(words.fromAddress) : say(words.noPicture)}</bdi>
-            </strong>
-            {value?.width ? (
-              <small className="soft">
-                <bdi dir="ltr">
-                  {value.width} × {value.height}
-                </bdi>
-              </small>
-            ) : null}
+      {small ?? (
+        <div className={error ? 'field field-wrong' : 'field'} role="group" aria-labelledby={labelId}>
+          <span id={labelId} className="legend">
+            {label}
           </span>
-          {mayChoose ? (
-            <span className="chooser-actions">
-              <Button onClick={() => setOpen(true)}>
-                {shown ? null : <ImagePlus aria-hidden size={16} />}
-                {say(shown ? words.change : words.choose)}
-              </Button>
-              {shown ? (
-                <Button look="quiet" onClick={() => onChange(null)}>
-                  {say(words.remove)}
-                </Button>
+          <div className="chooser">
+            {shown ? <img className="chooser-picture" src={shown} alt="" /> : <i className="chooser-picture" />}
+            <span className="chooser-about">
+              <strong>
+                <bdi>{value ? value.name : shownFrom ? say(words.fromAddress) : say(words.noPicture)}</bdi>
+              </strong>
+              {value?.width ? (
+                <small className="soft">
+                  <bdi dir="ltr">
+                    {value.width} × {value.height}
+                  </bdi>
+                </small>
               ) : null}
             </span>
-          ) : null}
+            {mayChoose ? (
+              <span className="chooser-actions">
+                <Button onClick={() => setOpen(true)}>
+                  {shown ? null : <ImagePlus aria-hidden size={16} />}
+                  {say(shown ? words.change : words.choose)}
+                </Button>
+                {shown ? (
+                  <Button look="quiet" onClick={() => onChange(null)}>
+                    {say(words.remove)}
+                  </Button>
+                ) : null}
+              </span>
+            ) : null}
+          </div>
+          {error ? <p role="alert">{error}</p> : hint ? <p>{hint}</p> : null}
         </div>
-        {error ? <p role="alert">{error}</p> : hint ? <p>{hint}</p> : null}
-      </div>
+      )}
       {open ? (
         <Dialog title={say(words.choose)} onClose={close}>
           {/* The chooser often sits in a form: Enter in its search must not save that form. */}

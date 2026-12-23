@@ -36,6 +36,8 @@ beforeAll(async () => {
     insert into products (store_id, slug, title, description, price, status)
     select '${store}', 'thing-' || g, jsonb_build_object('en', 'Thing ' || g), '{}'::jsonb, 1000, 'active'
     from generate_series(1, 60) g;
+    insert into variants (store_id, product_id, title, position)
+    select store_id, id, '{}'::jsonb, 1 from products where store_id = '${store}';
     insert into customers (store_id, name, country, city, created_at)
     select '${store}', 'Buyer ' || g,
       (array['AE','AE','AE','SA','SA','KW','OM','GB'])[1 + g % 8],
@@ -45,7 +47,8 @@ beforeAll(async () => {
     create temporary table buyers as
       select row_number() over () as n, id from customers where store_id = '${store}';
     create temporary table goods as
-      select row_number() over () as n, id, title from products where store_id = '${store}';
+      select row_number() over () as n, p.id, p.title, v.id as variant_id
+      from products p join variants v on v.product_id = p.id where p.store_id = '${store}';
     insert into orders (store_id, number, customer_id, status, payment_method, currency, total, placed_at)
     select '${store}', 1000 + g, b.id,
       (array['delivered','delivered','delivered','delivered','delivered','delivered','shipped','confirmed','new','cancelled'])[1 + g % 10],
@@ -53,8 +56,8 @@ beforeAll(async () => {
       'AED', 0, now() - (g::float / ${PER_DAY}) * interval '1 day'
     from generate_series(1, ${DAYS * PER_DAY}) g
     join buyers b on b.n = 1 + (g::bigint * 7919) % 20000;
-    insert into order_lines (store_id, order_id, product_id, title, unit_price, quantity)
-    select '${store}', o.id, p.id, p.title, 500 + (o.number * 37 + k * 11) % 4500, 1 + (o.number + k) % 3
+    insert into order_lines (store_id, order_id, product_id, variant_id, title, unit_price, quantity)
+    select '${store}', o.id, p.id, p.variant_id, p.title, 500 + (o.number * 37 + k * 11) % 4500, 1 + (o.number + k) % 3
     from orders o
     cross join lateral generate_series(1, 1 + o.number % 3) k
     join goods p on p.n = 1 + (o.number * 13 + k * 17) % 60

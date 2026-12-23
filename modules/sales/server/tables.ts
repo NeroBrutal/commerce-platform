@@ -29,8 +29,13 @@ export const orderLines = pgTable('order_lines', {
   storeId: storeId(),
   orderId: uuid().notNull(),
   productId: uuid().notNull(),
+  /** What was really sold: the product's variant (docs/variants.md). */
+  variantId: uuid().notNull(),
   /** Copied from the product when the order is placed, so a later change never rewrites an order. */
   title: jsonb().$type<Translated>().notNull(),
+  /** The variant's name then, such as "Navy / 50×50"; null for a product without options. */
+  variantTitle: jsonb().$type<Translated>(),
+  sku: text(),
   unitPrice: money().notNull(),
   quantity: integer().notNull(),
 });

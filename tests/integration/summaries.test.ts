@@ -67,6 +67,7 @@ async function fill(storeId: string, zone: string, seed: number): Promise<string
   const now = Date.now();
   const first = now - 420 * DAY;
   const goods = Array.from({ length: 6 }, () => randomUUID());
+  const kinds = goods.map(() => randomUUID());
   const people = Array.from({ length: 90 }, (_, i) => {
     const [country, city] = CITIES[i % CITIES.length]!;
     return { id: randomUUID(), country, city, at: new Date(first + next() * (now - first - 60_000)) };
@@ -86,6 +87,8 @@ async function fill(storeId: string, zone: string, seed: number): Promise<string
     for (const [i, id] of goods.entries()) {
       await tx.execute(sql`insert into products (id, store_id, slug, title, description, price, status)
         values (${id}, ${storeId}, ${`thing-${i}`}, ${JSON.stringify({ en: `Thing ${i}` })}::jsonb, '{}'::jsonb, 100, 'active')`);
+      await tx.execute(sql`insert into variants (id, store_id, product_id, title, position)
+        values (${kinds[i]!}, ${storeId}, ${id}, '{}'::jsonb, 1)`);
     }
     await tx.execute(
       sql`insert into customers (id, store_id, name, country, city, created_at) values ${sql.join(
@@ -109,7 +112,7 @@ async function fill(storeId: string, zone: string, seed: number): Promise<string
         // Renamed halfway: each product shows the name of its latest order.
         const name = `Thing ${goods.indexOf(product)}${at.getTime() > now - 200 * DAY ? ' (new)' : ''}`;
         lineRows.push(
-          sql`(${storeId}, ${id}, ${product}, ${JSON.stringify({ en: name })}::jsonb, ${price}, ${quantity})`,
+          sql`(${storeId}, ${id}, ${product}, ${kinds[goods.indexOf(product)]!}, ${JSON.stringify({ en: name })}::jsonb, ${price}, ${quantity})`,
         );
       }
       const buyer = pick(people);
@@ -123,7 +126,7 @@ async function fill(storeId: string, zone: string, seed: number): Promise<string
         placed_at) values ${sql.join(orderRows.slice(start, start + 500), sql`, `)}`);
     }
     for (let start = 0; start < lineRows.length; start += 500) {
-      await tx.execute(sql`insert into order_lines (store_id, order_id, product_id, title, unit_price, quantity)
+      await tx.execute(sql`insert into order_lines (store_id, order_id, product_id, variant_id, title, unit_price, quantity)
         values ${sql.join(lineRows.slice(start, start + 500), sql`, `)}`);
     }
   });

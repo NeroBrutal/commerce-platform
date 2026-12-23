@@ -1,5 +1,7 @@
 import type { StoreTx } from '@commerce/core';
+import type { Type } from '@nestjs/common';
 import { products } from './tables.js';
+import { ProductVariants } from './variants.js';
 
 /** Invented goods for the demo store. Prices are in the smallest unit of its currency. */
 const GOODS: [slug: string, en: string, ar: string, price: number, enText: string, arText: string][] = [
@@ -32,8 +34,8 @@ const GOODS: [slug: string, en: string, ar: string, price: number, enText: strin
     'Linen cushion',
     'وسادة من الكتان',
     12900,
-    'Washed linen cover, 50 by 50 cm, with a hidden zip.',
-    'غطاء من الكتان المغسول، 50 × 50 سم، بسحّاب مخفي.',
+    'Washed linen cover with a hidden zip, in three colours and two sizes.',
+    'غطاء من الكتان المغسول بسحّاب مخفي، بثلاثة ألوان ومقاسين.',
   ],
   [
     'olive-oil-soap',
@@ -69,16 +71,52 @@ const GOODS: [slug: string, en: string, ar: string, price: number, enText: strin
   ],
 ];
 
-export async function demoProducts(tx: StoreTx): Promise<void> {
-  await tx.insert(products).values(
-    GOODS.map(([slug, en, ar, price, enText, arText]) => ({
-      storeId: tx.storeId,
-      slug,
-      title: { en, ar },
-      description: { en: enText, ar: arText },
-      price,
-      status: 'active' as const,
-      imageUrl: `/assets/demo/${slug}.svg`,
+export async function demoProducts(tx: StoreTx, get: <T>(service: Type<T>) => T): Promise<void> {
+  const made = await tx
+    .insert(products)
+    .values(
+      GOODS.map(([slug, en, ar, price, enText, arText]) => ({
+        storeId: tx.storeId,
+        slug,
+        title: { en, ar },
+        description: { en: enText, ar: arText },
+        price,
+        status: 'active' as const,
+        imageUrl: `/assets/demo/${slug}.svg`,
+      })),
+    )
+    .returning();
+  const variants = get(ProductVariants);
+  for (const product of made) await variants.first(tx, product.id);
+  // The cushion comes in colours and sizes; the large one costs more.
+  const cushion = made.find((product) => product.slug === 'linen-cushion')!;
+  await variants.setOptions(tx, cushion, {
+    options: [
+      {
+        name: { en: 'Colour', ar: 'اللون' },
+        kind: 'colour',
+        values: [
+          { name: { en: 'Sand', ar: 'رملي' }, swatch: '#d9c7a7' },
+          { name: { en: 'Olive', ar: 'زيتي' }, swatch: '#6b6b3a' },
+          { name: { en: 'Navy', ar: 'كحلي' }, swatch: '#1f3a5f' },
+        ],
+      },
+      {
+        name: { en: 'Size', ar: 'المقاس' },
+        kind: 'plain',
+        values: [{ name: { en: '40 × 40 cm', ar: '40 × 40 سم' } }, { name: { en: '50 × 50 cm', ar: '50 × 50 سم' } }],
+      },
+    ],
+  });
+  const sizes = (await variants.of(tx, [cushion])).get(cushion.id)!.variants;
+  await variants.change(tx, cushion, {
+    variants: sizes.map((variant, i) => ({
+      id: variant.id,
+      sku: `CUSH-${(variant.title['en'] ?? '')
+        .replace(/ cm$/, '')
+        .replace(/[^A-Za-z0-9]+/g, '-')
+        .toUpperCase()}`,
+      ...(i % 2 === 1 ? { price: 14900 } : {}),
     })),
-  );
+  });
 }

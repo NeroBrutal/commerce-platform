@@ -1,4 +1,5 @@
 import { settings } from './settings.js';
+import type { ShopOption, ShopVariant } from './variants.js';
 
 export type Language = 'en' | 'ar';
 export type Texts = Partial<Record<Language, string>>;
@@ -28,6 +29,12 @@ export interface Product {
   picture: Picture | null;
 }
 
+/** One product on its page: what it comes in, and each variant on sale. */
+export interface ProductDetail extends Product {
+  options: ShopOption[];
+  variants: ShopVariant[];
+}
+
 /** Every width, for an `<img srcset>`: the browser takes the one that fills the place sharply. */
 export const srcSetOf = (picture: Picture | null) =>
   picture ? picture.sizes.map((size) => `${size.url} ${size.width}w`).join(', ') : undefined;
@@ -53,7 +60,7 @@ async function read<T>(path: string): Promise<T | null> {
 }
 
 export const readShop = async () => (await read<Shop>(''))!;
-export const readProduct = (slug: string) => read<Product>(`/products/${encodeURIComponent(slug)}`);
+export const readProduct = (slug: string) => read<ProductDetail>(`/products/${encodeURIComponent(slug)}`);
 export const readProducts = async (after: string | null) =>
   (await read<{ items: Product[]; nextCursor: string | null }>(
     `/products?limit=24${after ? `&after=${encodeURIComponent(after)}` : ''}`,

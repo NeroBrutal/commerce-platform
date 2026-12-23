@@ -14,8 +14,10 @@ interface Props {
   image?: string | null;
   /** The address after the language, the same in each: "/products/linen-throw". */
   path: string;
+  /** What the page shows of it, such as "?variant=…": kept when the language changes, never in the canonical address. */
+  query?: string;
 }
-const { shop, language, title, image, path } = Astro.props;
+const { shop, language, title, image, path, query = '' } = Astro.props;
 const { API_URL, SITE_URL } = settings();
 const word = words[language];
 // About 36 pixels high: a logo is rarely more than three times as wide.
@@ -52,7 +54,7 @@ Astro.csp?.insertDirective(`img-src 'self' https: data: ${API_URL}${Astro.url.pr
         {logo ? <img src={logo} alt={shop.name} height="36" /> : shop.name}
       </a>
       {other && (
-        <a href={`/${other}${path}`} hreflang={other} lang={other}>
+        <a href={`/${other}${path}${query}`} hreflang={other} lang={other}>
           {word.other.label}
         </a>
       )}

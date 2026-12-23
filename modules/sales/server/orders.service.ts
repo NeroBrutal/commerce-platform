@@ -40,7 +40,8 @@ export const NEXT: Record<OrderStatus, OrderStatus[]> = {
 export interface PlaceOrder {
   customerId: string;
   paymentMethod: (typeof PAYMENT_METHODS)[number];
-  lines: { productId: string; quantity: number }[];
+  /** A variant, or a product without options. */
+  lines: { productId?: string; variantId?: string; quantity: number }[];
   placedAt?: Date;
 }
 
@@ -55,12 +56,8 @@ export class OrdersService {
   /** Prices come from the catalog, never from whoever is ordering. */
   async place(tx: StoreTx, input: PlaceOrder) {
     if (input.lines.length === 0) throw invalid({ lines: 'Add at least one product' });
-    const found = await this.products.byIds(tx, [...new Set(input.lines.map((line) => line.productId))]);
-    const lines = input.lines.map((line) => {
-      const product = found.find((each) => each.id === line.productId && each.status === 'active');
-      if (!product) throw invalid({ lines: 'One of these products is not on sale' });
-      return { ...line, title: product.title, unitPrice: product.price };
-    });
+    const sold = await this.products.forSale(tx, input.lines);
+    const lines = input.lines.map((line, i) => ({ ...sold[i]!, quantity: line.quantity }));
     const [store] = await tx.select({ currency: stores.currency }).from(stores).where(eq(stores.id, tx.storeId));
     const { firstNumber } = await this.settings.of(tx, 'sales');
     const [counter] = await tx

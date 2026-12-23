@@ -51,6 +51,12 @@ An event made by an agent's call is marked with its key. The worker also runs th
 the AI's routines, which work through the API with a key of their own, and keeps the modules' summaries of their records
 by day, which figures over years read instead of every order ([summaries.md](summaries.md)).
 
+## Products
+
+A product is sold as its **variants**: one for each choice of its options, such as Colour and Size, with its own SKU,
+price and picture, or a single hidden one for a product without options. An order line names the variant it sold
+([variants.md](variants.md)).
+
 ## Files
 
 Pictures and documents are kept in a bucket (S3-compatible: SeaweedFS on this machine, R2 or S3 on a server), and the

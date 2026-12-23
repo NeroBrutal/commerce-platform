@@ -126,11 +126,18 @@ describe('products', () => {
     expect(Object.keys(shown.body).sort()).toEqual([
       'description',
       'id',
+      'options',
       'picture',
       'pictureUrl',
       'price',
       'slug',
       'title',
+      'variants',
+    ]);
+    // Sold as it is: one variant, with nothing to choose.
+    expect(shown.body.options).toEqual([]);
+    expect(shown.body.variants).toEqual([
+      { id: expect.any(String), values: [], title: {}, price: 5500, picture: null },
     ]);
   });
 

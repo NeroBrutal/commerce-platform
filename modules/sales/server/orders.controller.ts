@@ -26,7 +26,12 @@ const orderView = orderRow.extend({
   lines: z.array(
     z.object({
       id: z.string(),
+      productId: z.string(),
+      variantId: z.string(),
       title: z.record(z.string(), z.string()),
+      /** The variant's name when it was ordered, such as "Navy / 50×50"; null for a product without options. */
+      variantTitle: z.record(z.string(), z.string()).nullable(),
+      sku: z.string().nullable(),
       unitPrice: z.number(),
       quantity: z.number(),
     }),

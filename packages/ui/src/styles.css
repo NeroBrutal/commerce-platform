@@ -2357,3 +2357,281 @@ i.chooser-picture {
 .schedule-paused p {
   color: var(--ink-soft);
 }
+
+/* Variants: a product's options as chips, the window that edits one, and the grid of variants (docs/variants.md) */
+.swatch {
+  width: 1rem;
+  height: 1rem;
+  flex: none;
+}
+.swatch circle {
+  stroke: var(--line-strong);
+  stroke-width: 1;
+}
+.options {
+  list-style: none;
+}
+.options > li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.75rem 1rem;
+}
+.options > li + li {
+  border-top: 1px solid var(--line);
+}
+.option-about {
+  display: grid;
+  gap: 0.375rem;
+  min-width: 0;
+}
+.option-about strong {
+  font-weight: 600;
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  list-style: none;
+}
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-height: 1.5rem;
+  padding: 0.125rem 0.5rem;
+  border-radius: var(--radius-small);
+  background: var(--neutral-ground);
+  color: var(--neutral-ink);
+  font-size: 0.75rem;
+  font-weight: 550;
+}
+.chip .swatch {
+  width: 0.75rem;
+  height: 0.75rem;
+}
+.value-rows {
+  display: grid;
+  gap: 0.5rem;
+  list-style: none;
+}
+.value-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.value-row > input:not([type='color']) {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.value-row input:not([type='color']),
+.value-add input,
+.bulk input,
+.cell-input {
+  width: 100%;
+  min-height: 2rem;
+  padding: 0.3125rem 0.75rem;
+  border: 1px solid var(--input-line);
+  border-radius: var(--radius-small);
+  background: var(--surface);
+}
+:is(.value-row, .value-add, .bulk) input:hover,
+.cell-input:hover:enabled {
+  border-color: var(--ink-soft);
+}
+:is(.value-row, .value-add, .bulk) input:focus-visible,
+.cell-input:focus-visible {
+  border-color: var(--accent);
+  outline-offset: 0;
+}
+.swatch-input {
+  width: 2rem;
+  height: 2rem;
+  padding: 0.125rem;
+  border: 1px solid var(--input-line);
+  border-radius: var(--radius-small);
+  background: var(--surface);
+}
+.value-remove {
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border: 0;
+  border-radius: var(--radius-small);
+  background: none;
+  color: var(--icon);
+}
+.value-remove:hover {
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+}
+.value-add {
+  display: flex;
+  gap: 0.5rem;
+}
+.value-add input {
+  flex: 1;
+  min-width: 0;
+}
+.field-wrong-note {
+  color: var(--bad);
+}
+.option-remove {
+  display: grid;
+  gap: 0.5rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--line);
+}
+.option-remove-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.button.danger-text {
+  justify-self: start;
+  color: var(--bad);
+}
+.chooser-small {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+}
+.chooser-small-picture {
+  display: grid;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  overflow: hidden;
+  padding: 0;
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--radius-small);
+  background: var(--sunken);
+  color: var(--icon);
+}
+.chooser-small-picture:has(img) {
+  border: 0;
+  box-shadow: 0 0 0 1px var(--edge);
+}
+.chooser-small-picture:hover:enabled {
+  border-color: var(--ink-soft);
+}
+.chooser-small-picture:disabled {
+  cursor: default;
+}
+.chooser-small-picture img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.chooser-small-remove {
+  position: absolute;
+  top: -0.375rem;
+  inset-inline-end: -0.375rem;
+  display: grid;
+  place-items: center;
+  width: 1.125rem;
+  height: 1.125rem;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--primary);
+  color: var(--on-primary);
+}
+.bulk {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  padding: 0.5rem 0.75rem;
+  border-bottom: 1px solid var(--line);
+  background: var(--sunken);
+}
+.bulk-count {
+  font-weight: 600;
+  white-space: nowrap;
+}
+.bulk-tool {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.bulk-tool input {
+  width: 9rem;
+}
+.bulk-tool input[dir='ltr']:not([inputmode]) {
+  width: 13rem;
+}
+.variants-table .pick {
+  width: 2.5rem;
+  padding-inline-end: 0;
+}
+.variants-table .pick input {
+  display: block;
+  width: 1rem;
+  height: 1rem;
+  accent-color: var(--primary);
+}
+.variants-table td {
+  padding-block: 0.375rem;
+}
+.variants-table tr.chosen {
+  background: color-mix(in srgb, var(--accent) 6%, transparent);
+}
+.variant-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-weight: 550;
+}
+.cell-input {
+  min-width: 8rem;
+}
+.cell-money {
+  min-width: 6rem;
+  max-width: 8rem;
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+.cell-input:disabled {
+  border-color: transparent;
+  background: none;
+}
+.cell-input[aria-invalid='true'] {
+  border-color: var(--bad);
+  background: color-mix(in srgb, var(--bad) 4%, var(--surface));
+}
+.variants-foot {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0.75rem 1rem;
+  border-top: 1px solid var(--line);
+}
+.variants-foot-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+@media (max-width: 47.99rem) {
+  .value-row input:not([type='color']),
+  .value-add input,
+  .bulk input,
+  .cell-input {
+    min-height: 2.5rem;
+  }
+  .bulk-tool {
+    flex: 1 1 100%;
+  }
+  .bulk-tool input,
+  .bulk-tool input[dir='ltr']:not([inputmode]) {
+    width: auto;
+    flex: 1;
+  }
+  /* The grid scrolls sideways on a phone; each variant keeps its name on one line. */
+  .variants-table .variant-name bdi {
+    white-space: nowrap;
+  }
+  .variants-table .cell-input {
+    min-width: 7rem;
+  }
+}

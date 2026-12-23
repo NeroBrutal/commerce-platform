@@ -15,13 +15,20 @@ export interface OrderRow {
 export async function writeOrders(platform: Platform, storeId: string, rows: OrderRow[]) {
   await platform.db.inStore(storeId, async (tx) => {
     const goods: string[] = [];
+    const kinds: string[] = [];
     for (const title of ['Tray', 'Mug']) {
       const { rows: made } = await tx.execute<{ id: string }>(
         sql`insert into products (store_id, slug, title, description, price, status)
             values (${storeId}, ${title.toLowerCase()}, ${JSON.stringify({ en: title })}::jsonb, '{}'::jsonb, 100, 'active')
             returning id`,
       );
+      // Its one variant, as the catalog gives every product without options (docs/variants.md).
+      const { rows: variant } = await tx.execute<{ id: string }>(
+        sql`insert into variants (store_id, product_id, title, position) values (${storeId}, ${made[0]!.id}, '{}'::jsonb, 1)
+            returning id`,
+      );
       goods.push(made[0]!.id);
+      kinds.push(variant[0]!.id);
     }
     for (const [i, row] of rows.entries()) {
       const { rows: made } = await tx.execute<{ id: string }>(
@@ -35,8 +42,8 @@ export async function writeOrders(platform: Platform, storeId: string, rows: Ord
                     ${row.at.toISOString()}) returning id`,
       );
       await tx.execute(
-        sql`insert into order_lines (store_id, order_id, product_id, title, unit_price, quantity)
-            values (${storeId}, ${order[0]!.id}, ${goods[i % 2]!},
+        sql`insert into order_lines (store_id, order_id, product_id, variant_id, title, unit_price, quantity)
+            values (${storeId}, ${order[0]!.id}, ${goods[i % 2]!}, ${kinds[i % 2]!},
                     ${JSON.stringify({ en: i % 2 ? 'Mug' : 'Tray' })}::jsonb, ${row.total}, 1)`,
       );
     }

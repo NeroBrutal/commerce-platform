@@ -27,6 +27,7 @@ import {
 } from '@commerce/ui';
 import { Package, Plus } from 'lucide-react';
 import { useState } from 'react';
+import { OptionsPanel, VariantsPanel, type WithVariants } from './variants.js';
 
 type Status = 'draft' | 'active' | 'archived';
 interface Product {
@@ -41,6 +42,8 @@ interface Product {
   pictureUrl: string | null;
   updatedAt: string;
 }
+/** One product as its page reads it: with what it comes in. */
+type ProductDetail = Product & Omit<WithVariants, keyof Product>;
 
 const text = {
   products: { en: 'Products', ar: 'المنتجات' },
@@ -65,6 +68,12 @@ const text = {
     ar: 'من صور المتجر، أو ارفع صورة جديدة. يعرض الموقع المقاس المناسب على كل شاشة.',
   },
   badPrice: { en: 'Enter an amount such as 49.00', ar: 'أدخل مبلغاً مثل 49.00' },
+  priceNote: {
+    en: 'Variants sell at this price unless they have their own.',
+    ar: 'تُباع الأنواع بهذا السعر ما لم يكن لها سعر خاص.',
+  },
+  sku: { en: 'SKU', ar: 'رمز المنتج' },
+  barcode: { en: 'Barcode', ar: 'الباركود' },
   statusNote: { en: 'Only active products are on the website.', ar: 'تظهر المنتجات المفعّلة فقط في الموقع.' },
   save: { en: 'Save', ar: 'حفظ' },
   saved: { en: 'Product saved', ar: 'تم حفظ المنتج' },
@@ -161,8 +170,8 @@ function ProductList() {
 
 function ExistingProduct({ id }: { id: string }) {
   const { at, say } = useDashboard();
-  const product = useApi<Product>(at(`/products/${id}`));
-  if (product.data) return <ProductPage product={product.data} />;
+  const product = useApi<ProductDetail>(at(`/products/${id}`));
+  if (product.data) return <ProductPage product={product.data} changed={product.set} />;
   return (
     <Page title={say(text.products)} back={{ to: '/products', label: say(text.products) }}>
       <Ready from={product}>{() => null}</Ready>
@@ -170,7 +179,7 @@ function ExistingProduct({ id }: { id: string }) {
   );
 }
 
-function ProductPage({ product }: { product?: Product }) {
+function ProductPage({ product, changed }: { product?: ProductDetail; changed?: (product: ProductDetail) => void }) {
   const { say, own, at, can, go, notify, store } = useDashboard();
   const [title, setTitle] = useState(product?.title ?? {});
   const [description, setDescription] = useState(product?.description ?? {});
@@ -182,6 +191,17 @@ function ProductPage({ product }: { product?: Product }) {
   const shownFrom = imageUrl && product && !product.picture ? product.pictureUrl : null;
   const [badPrice, setBadPrice] = useState(false);
   const readOnly = !can('products.edit');
+  // A product without options is sold as its one variant: its SKU and barcode are set here.
+  const single = !product || product.options.length === 0 ? product?.variants[0] : undefined;
+  const [sku, setSku] = useState(single?.sku ?? '');
+  const [barcode, setBarcode] = useState(single?.barcode ?? '');
+  const codes = async (saved: ProductDetail) => {
+    const variant = saved.options.length === 0 ? saved.variants[0] : undefined;
+    if (!variant || (sku.trim() === (variant.sku ?? '') && barcode.trim() === (variant.barcode ?? ''))) return saved;
+    return api<ProductDetail>('PATCH', at(`/products/${saved.id}/variants`), {
+      variants: [{ id: variant.id, sku, barcode }],
+    });
+  };
 
   const save = async () => {
     const amount = moneyFromInput(price, store.currency);
@@ -189,10 +209,10 @@ function ProductPage({ product }: { product?: Product }) {
     if (amount === null) return;
     const input = { title, description, price: amount, status, imageUrl, pictureId: picture?.id ?? null };
     if (product) {
-      await api('PATCH', at(`/products/${product.id}`), input);
+      changed?.(await codes(await api<ProductDetail>('PATCH', at(`/products/${product.id}`), input)));
       notify(say(text.saved));
     } else {
-      const added = await api<Product>('POST', at('/products'), input);
+      const added = await codes(await api<ProductDetail>('POST', at('/products'), input));
       notify(say(text.added));
       go(`/products/${added.id}`, { replace: true });
     }
@@ -246,6 +266,7 @@ function ProductPage({ product }: { product?: Product }) {
                 <div className="form-row">
                   <Field
                     label={`${say(text.price)} (${store.currency})`}
+                    hint={product && product.options.length ? say(text.priceNote) : undefined}
                     error={badPrice ? say(text.badPrice) : errors['price']}
                   >
                     {(props) => (
@@ -270,6 +291,33 @@ function ProductPage({ product }: { product?: Product }) {
                     )}
                   </Field>
                 </div>
+                {!product || product.options.length === 0 ? (
+                  <div className="form-row">
+                    <Field label={say(text.sku)} error={errors['variants']}>
+                      {(props) => (
+                        <input
+                          {...props}
+                          dir="ltr"
+                          maxLength={64}
+                          value={sku}
+                          onChange={(event) => setSku(event.target.value)}
+                        />
+                      )}
+                    </Field>
+                    <Field label={say(text.barcode)}>
+                      {(props) => (
+                        <input
+                          {...props}
+                          dir="ltr"
+                          inputMode="numeric"
+                          maxLength={64}
+                          value={barcode}
+                          onChange={(event) => setBarcode(event.target.value)}
+                        />
+                      )}
+                    </Field>
+                  </div>
+                ) : null}
                 <PictureChooser
                   label={say(text.picture)}
                   hint={say(text.pictureNote)}
@@ -288,6 +336,20 @@ function ProductPage({ product }: { product?: Product }) {
           </Form>
         </fieldset>
       </Panel>
+      {product && changed ? (
+        <>
+          <OptionsPanel product={product} readOnly={readOnly} changed={changed} />
+          {product.options.length ? (
+            <VariantsPanel
+              // A new set of options is a new grid: changes typed into the old one are gone with it.
+              key={product.variants.map((variant) => variant.id).join()}
+              product={product}
+              readOnly={readOnly}
+              changed={changed}
+            />
+          ) : null}
+        </>
+      ) : null}
     </Page>
   );
 }
@@ -303,5 +365,7 @@ export default defineDashboard({
   activity: {
     'product.added': { en: 'added the product', ar: 'أضاف المنتج' },
     'product.changed': { en: 'changed the product', ar: 'عدّل المنتج' },
+    'product.options-changed': { en: 'changed the options of', ar: 'عدّل خيارات' },
+    'product.variants-changed': { en: 'changed the variants of', ar: 'عدّل أنواع' },
   },
 });
