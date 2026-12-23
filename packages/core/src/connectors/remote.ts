@@ -289,7 +289,7 @@ export function remoteConnector(service: RemoteService, calls: OutsideCalls): Co
         ...base,
         kind,
         channels: manifest.channels ?? [],
-        send: (settings, message) => call('send', { settings, message }),
+        send: (settings, { attachments: _files, ...message }) => call('send', { settings, message }),
       };
   }
 }

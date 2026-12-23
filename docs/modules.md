@@ -113,7 +113,7 @@ has a fixed shape in `packages/core/src/connectors/contracts.ts`:
 | ----------- | -------------------------------------------------------------------------------- |
 | `payment`   | starts a payment on the service's own page, its status, refunds, signed webhooks |
 | `courier`   | delivery prices for a shipment, and where a parcel is                            |
-| `messaging` | sends an email, SMS or WhatsApp message                                          |
+| `messaging` | sends an email, SMS or WhatsApp message; with `files: true`, with files attached |
 
 A fourth kind, `storage` (a bucket of the store's own for its files), is offered by the platform only, never by a module:
 see [files.md](files.md#a-stores-own-bucket).

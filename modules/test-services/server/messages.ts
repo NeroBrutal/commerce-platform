@@ -10,6 +10,7 @@ export const testMessages: MessageConnector = {
   kind: 'messaging',
   test: true,
   channels: ['email', 'sms', 'whatsapp'],
+  files: true,
   name: { en: 'Test messages', ar: 'رسائل تجريبية' },
   summary: {
     en: 'Email, SMS and WhatsApp messages are noted in the server log, never sent.',
@@ -18,7 +19,8 @@ export const testMessages: MessageConnector = {
 
   send(_settings, message) {
     const id = `test_${randomUUID()}`;
-    logger.log(`Not sent: ${message.channel} message ${id}, ${message.text.length} characters`);
+    const files = message.attachments?.length ?? 0;
+    logger.log(`Not sent: ${message.channel} message ${id}, ${message.text.length} characters, ${files} files`);
     return Promise.resolve({ id });
   },
 };

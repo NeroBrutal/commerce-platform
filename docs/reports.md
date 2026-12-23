@@ -77,8 +77,10 @@ most 50,000 records.
   heading row, column widths, the total row in bold, and right to left in Arabic.
 
 **PDF** is the browser's own print: the PDF button prints the page without the menu, the controls or the buttons, with
-the period, comparison and grouping written above the chart. Reports sent on a schedule (5.5) will decide whether the
-server makes PDFs itself.
+the period, comparison and grouping written above the chart. A PDF made on the server is a later item (5.8).
+
+A report can be sent to the team on a schedule, by email (with the Excel file) or WhatsApp: see
+[report-schedules.md](report-schedules.md).
 
 ## On the screen
 

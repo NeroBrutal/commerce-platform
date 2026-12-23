@@ -204,6 +204,10 @@ describe("the store's MCP address", () => {
         'get_reports',
         'get_reports_by_id',
         'get_reports_by_id_records',
+        // Managers may send reports on a schedule, and so may their agents.
+        'get_report_schedules',
+        'post_report_schedules',
+        'post_report_schedules_by_id_send',
       ]),
     );
     for (const refused of [

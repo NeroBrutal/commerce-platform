@@ -16,6 +16,7 @@ import {
   uuid,
 } from 'drizzle-orm/pg-core';
 import type { DashboardPart, DashboardView } from '../figures/dashboards.js';
+import type { ScheduleView, Skipped } from '../figures/report-schedules.js';
 import type { SettingValue } from '../settings/fields.js';
 
 /** A text per language, such as { en: 'Candle', ar: 'شمعة' }. */
@@ -57,6 +58,8 @@ export const users = pgTable('users', {
   subject: text().unique(),
   email: text().notNull().unique(),
   name: text().notNull(),
+  /** Their WhatsApp number with its country code (+971…), for reports sent to them. Only they set it. */
+  whatsapp: text(),
   isPlatformAdmin: boolean().notNull().default(false),
   createdAt: createdAt(),
 });
@@ -515,4 +518,71 @@ export const dashboards = pgTable(
     updatedAt: createdAt(),
   },
   (t) => [index().on(t.storeId, t.shared, t.ownerId)],
+);
+
+/** A report sent to people in the team on a schedule: see docs/report-schedules.md. */
+export const reportSchedules = pgTable(
+  'report_schedules',
+  {
+    id: id(),
+    storeId: storeId(),
+    name: text().notNull(),
+    /** The report, by its full id, such as `sales.sales`. */
+    reportId: text().notNull(),
+    /** How it is shown: its group, the numbers in it and its filters. */
+    view: jsonb().$type<ScheduleView>().notNull(),
+    every: text().$type<'day' | 'week' | 'month'>().notNull(),
+    /** The time it goes, on the store's clock, as "08:00". */
+    time: text().notNull(),
+    /** For a weekly one, the days it goes: 0 is Sunday. */
+    weekdays: integer()
+      .array()
+      .notNull()
+      .default(sql`'{}'`),
+    channels: text().array().$type<('email' | 'whatsapp')[]>().notNull(),
+    /** The people in the team it goes to, by user id. */
+    recipients: uuid().array().notNull(),
+    language: text().$type<'en' | 'ar'>().notNull(),
+    paused: boolean().notNull().default(false),
+    /** Why the platform paused it, when it did: the person who made it can no longer read the report. */
+    pausedWhy: text(),
+    nextAt: at().notNull(),
+    /** Who made it: a person, or an agent key. Each send reads the report with their rights as they are then. */
+    madeBy: uuid().notNull(),
+    madeByName: text().notNull(),
+    madeByAgent: boolean().notNull(),
+    createdAt: createdAt(),
+    updatedAt: createdAt(),
+  },
+  (t) => [index().on(t.nextAt)],
+);
+
+/** One send of a schedule: when it was due, and what came of it. Kept 90 days. */
+export const reportSends = pgTable(
+  'report_sends',
+  {
+    id: id(),
+    storeId: storeId(),
+    scheduleId: uuid()
+      .notNull()
+      .references(() => reportSchedules.id, { onDelete: 'cascade' }),
+    /** The moment it was due: one send per schedule and moment, however many workers look. */
+    dueAt: at().notNull(),
+    reason: text().$type<'schedule' | 'now'>().notNull(),
+    state: text().$type<'waiting' | 'sent' | 'failed'>().notNull().default('waiting'),
+    tries: integer().notNull().default(0),
+    /** When a worker may take it (again). Taking it moves this on, so another worker leaves it alone. */
+    tryAt: at().notNull().defaultNow(),
+    /** The messages that went, by their idempotency keys: a retry sends only the rest. */
+    delivered: text()
+      .array()
+      .notNull()
+      .default(sql`'{}'`),
+    /** The people who got nothing, and why. */
+    skipped: jsonb().$type<Skipped[]>().notNull().default([]),
+    error: text(),
+    sentAt: at(),
+    createdAt: createdAt(),
+  },
+  (t) => [unique().on(t.scheduleId, t.dueAt), index().on(t.state, t.tryAt), index().on(t.createdAt)],
 );

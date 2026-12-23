@@ -412,7 +412,8 @@ export function apiConnector(
         ...base,
         kind: 'messaging',
         channels: recipe.channel ? [recipe.channel] : [],
-        send: (settings, message) => run(settings, 'send', { ...message }),
+        // Steps send what can be written into a request: files are not, and the service does not say it takes them.
+        send: (settings, { attachments: _files, ...message }) => run(settings, 'send', { ...message }),
       };
   }
 }

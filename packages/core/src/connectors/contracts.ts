@@ -140,11 +140,22 @@ export interface OutgoingMessage {
   text: string;
   /** The same key twice sends one message, not two. */
   idempotencyKey: string;
+  /** Files with an email, such as a report. Given only to a service that says it takes them (`files`). */
+  attachments?: Attachment[];
+}
+
+export interface Attachment {
+  name: string;
+  /** Its media type, such as `text/csv`. */
+  type: string;
+  content: Buffer;
 }
 
 /** A message service: email, SMS or WhatsApp. */
 export interface MessageConnector extends ConnectorBase<'messaging'> {
   channels: Channel[];
+  /** It sends the files of an email. Without it, a message that has files goes with a link instead. */
+  files?: boolean;
   send(settings: SettingValues, message: OutgoingMessage): Promise<{ id: string }>;
 }
 

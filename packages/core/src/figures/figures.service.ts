@@ -287,7 +287,7 @@ export class Figures {
   }
 
   /** The store's period, currency and apps switched on, with the filters checked: what reports share with figures. */
-  async context(tx: StoreTx, staff: Staff, range: RangeQuery) {
+  async context(tx: StoreTx, staff: Staff, range: RangeQuery, at = new Date()) {
     const [store] = await tx
       .select({ zone: stores.timeZone, currency: stores.currency })
       .from(stores)
@@ -300,7 +300,7 @@ export class Figures {
     if (unknown) throw invalid({ filter: `There is no filter "${unknown}" you can use here` });
     let span: Span;
     try {
-      span = spanOf(range, store.zone, new Date(), filters);
+      span = spanOf(range, store.zone, at, filters);
     } catch (error) {
       if (error instanceof PeriodError) throw invalid({ from: error.message });
       throw error;

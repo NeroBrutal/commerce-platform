@@ -30,8 +30,9 @@ import {
   type Range,
   type Text,
 } from '@commerce/ui';
-import { ArrowDown, ArrowUp, ChevronsUpDown, FileSpreadsheet, FileText, Printer, X } from 'lucide-react';
-import { useContext, useEffect, useMemo, useRef, type ReactNode } from 'react';
+import { ArrowDown, ArrowUp, CalendarClock, ChevronsUpDown, FileSpreadsheet, FileText, Printer, X } from 'lucide-react';
+import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { OneSchedule, ScheduleDialog, ScheduleList } from './ReportSchedules.js';
 
 const text = {
   title: { en: 'Reports', ar: 'التقارير' },
@@ -76,6 +77,8 @@ const text = {
   noRecords: { en: 'Nothing behind this row', ar: 'لا شيء وراء هذا الصف' },
   unfiltered: { en: 'Not narrowed by', ar: 'غير مقيّد بـ' },
   printed: { en: 'Printed', ar: 'طُبع في' },
+  scheduled: { en: 'Scheduled', ar: 'المجدولة' },
+  schedule: { en: 'Send on a schedule', ar: 'إرسال حسب جدول' },
 } satisfies Record<string, Text>;
 
 type Kind = 'money' | 'number' | 'percent';
@@ -132,15 +135,40 @@ const OPENS_WITH: Range = { period: '30d', compare: 'earlier', filters: {} };
 /** Bars for the biggest rows only: past this many, the table has the rest. */
 const MOST_BARS = 12;
 
-export function Reports({ rest: [id] }: { rest: string[] }) {
+export function Reports({ rest: [id, scheduleId] }: { rest: string[] }) {
+  if (id === 'schedules' && scheduleId) return <OneSchedule key={scheduleId} id={scheduleId} />;
   return id ? <OneReport key={id} id={id} /> : <AllReports />;
 }
 
 function AllReports() {
+  const { say, can, query, go } = useDashboard();
+  const scheduling = can('reports.schedule');
+  const tab = scheduling && query.get('tab') === 'scheduled' ? 'scheduled' : 'reports';
+  return (
+    <Page title={say(text.title)} note={say(text.note)}>
+      <div className="stack">
+        {scheduling ? (
+          <Choices
+            label={say(text.title)}
+            value={tab}
+            options={[
+              { value: 'reports', label: say(text.title) },
+              { value: 'scheduled', label: say(text.scheduled) },
+            ]}
+            onChange={(next) => go(next === 'scheduled' ? '/reports?tab=scheduled' : '/reports', { replace: true })}
+          />
+        ) : null}
+        {tab === 'scheduled' ? <ScheduleList /> : <ReportList />}
+      </div>
+    </Page>
+  );
+}
+
+function ReportList() {
   const { say, at } = useDashboard();
   const list = useApi<ReportSummary[]>(at('/reports'));
   return (
-    <Page title={say(text.title)} note={say(text.note)}>
+    <>
       <Panel>
         <List
           label={say(text.title)}
@@ -153,7 +181,7 @@ function AllReports() {
           ]}
         />
       </Panel>
-    </Page>
+    </>
   );
 }
 
@@ -227,7 +255,8 @@ function useView(report: ReportSummary) {
 }
 
 function Viewing({ report, filters }: { report: ReportSummary; filters: Catalog['filters'] }) {
-  const { say, at, language, date } = useDashboard();
+  const { say, at, language, date, can, go } = useDashboard();
+  const [scheduling, setScheduling] = useState(false);
   const [range] = useRange();
   const view = useView(report);
   const asked = rangeQuery(range);
@@ -270,9 +299,27 @@ function Viewing({ report, filters }: { report: ReportSummary; filters: Catalog[
             <Printer aria-hidden size={15} />
             {say(text.print)}
           </Button>
+          {can('reports.schedule') ? (
+            <Button onClick={() => setScheduling(true)}>
+              <CalendarClock aria-hidden size={15} />
+              {say(text.schedule)}
+            </Button>
+          ) : null}
         </div>
       }
     >
+      {scheduling ? (
+        <ScheduleDialog
+          report={report}
+          view={{
+            ...(view.group.id === report.groups[0]!.id ? {} : { group: view.group.id }),
+            show: view.shown.length === report.measures.length ? [] : view.shown.map((measure) => measure.id),
+            filters: range.filters,
+          }}
+          onClose={() => setScheduling(false)}
+          onSaved={(saved) => go(`/reports/schedules/${saved.id}`)}
+        />
+      ) : null}
       <div className="stack">
         <div className="report-controls">
           <RangePicker filters={filters} />

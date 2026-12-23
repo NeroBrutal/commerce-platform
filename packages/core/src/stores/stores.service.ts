@@ -7,7 +7,7 @@ import type { Person, Staff } from '../access/callers.js';
 import { audit, changes } from '../audit/audit.js';
 import { hexColor } from '../config.js';
 import { Database, type StoreTx } from '../db/database.js';
-import { auditLog, memberships, roles, storeModules, stores, websites } from '../db/schema.js';
+import { auditLog, memberships, roles, storeModules, stores, users, websites } from '../db/schema.js';
 import { conflict, invalid, notFound } from '../errors.js';
 import { defineEvent, announce } from '../events/events.js';
 import { MediaLibrary, pictureView, type MediaUse } from '../files/media-library.js';
@@ -107,6 +107,19 @@ export class StoresService {
         })),
       ),
     );
+  }
+
+  /** The person's own WhatsApp number, for reports sent to them. */
+  async whatsappOf(person: Person): Promise<string | null> {
+    const [row] = await this.db.asUser(person.userId, (tx) =>
+      tx.select({ whatsapp: users.whatsapp }).from(users).where(eq(users.id, person.userId)),
+    );
+    return row?.whatsapp ?? null;
+  }
+
+  /** Only the person sets their number: nobody can send someone else's reports to a phone of their choosing. */
+  async setWhatsapp(person: Person, whatsapp: string | null): Promise<void> {
+    await this.db.asUser(person.userId, (tx) => tx.update(users).set({ whatsapp }).where(eq(users.id, person.userId)));
   }
 
   async create(by: Person, input: z.output<typeof newStore>, options: { modules?: string[]; id?: string } = {}) {

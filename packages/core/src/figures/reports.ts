@@ -174,6 +174,9 @@ export const reportView = z.object({
   records: z.object({ label: textView, columns: z.array(recordColumn) }),
 });
 
+/** A report worked out: what `GET reports/:id` answers. */
+export type ReportAnswer = z.input<typeof reportView>;
+
 export const recordsView = z.object({
   label: textView,
   columns: z.array(recordColumn),
@@ -222,6 +225,11 @@ export class Reports {
     return this.db.inStore(staff.storeId, (tx) => this.work(tx, staff, id, query));
   }
 
+  /** The report as it stood at a moment, such as when a scheduled send was due: "last month" is the month before it. */
+  readAt(tx: StoreTx, staff: Staff, id: string, query: z.output<typeof reportQuery>, at: Date) {
+    return this.work(tx, staff, id, query, at);
+  }
+
   records(staff: Staff, id: string, query: z.output<typeof recordsQuery>): Promise<z.input<typeof recordsView>> {
     return this.db.inStore(staff.storeId, async (tx) => {
       const { report, window, row } = await this.prepare(tx, staff, id, query);
@@ -234,45 +242,7 @@ export class Reports {
   file(staff: Staff, id: string, query: z.output<typeof reportExportQuery>) {
     return this.db.inStore(staff.storeId, async (tx) => {
       const answer = await this.work(tx, staff, id, query);
-      const language = query.language;
-      const digits = digitsOf(answer.currency);
-      const comparing = answer.compare !== 'none';
-      const asked = query.show?.split(',').filter(Boolean) ?? [];
-      const unknown = asked.find((each) => !answer.report.measures.some((measure) => measure.id === each));
-      if (unknown) throw invalid({ show: `This report has no number "${unknown}"` });
-      const measures = answer.report.measures.filter((measure) => asked.length === 0 || asked.includes(measure.id));
-      const columns: Sheet['columns'] = [
-        {
-          label: said(answer.group.label, language),
-          kind: answer.group.time && answer.group.time !== 'month' ? 'date' : 'text',
-        },
-      ];
-      for (const measure of measures) {
-        const kind: CellKind = measure.measure;
-        const label = said(measure.label, language);
-        columns.push({ label, kind, digits });
-        if (comparing) {
-          columns.push({ label: `${label} (${said(words.earlier, language)})`, kind, digits });
-          columns.push({ label: `${label} (${said(words.change, language)})`, kind: 'percent' });
-        }
-      }
-      const cells = (values: Record<string, number | null>, earlier: Record<string, number | null> | null) =>
-        measures.flatMap((measure): SheetCell[] => {
-          const now = values[measure.id] ?? null;
-          if (!comparing) return [now];
-          const before = earlier?.[measure.id] ?? null;
-          return [now, before, now !== null && before ? (now - before) / Math.abs(before) : null];
-        });
-      const sheet: Sheet = {
-        name: said(answer.report.label, language),
-        columns,
-        rows: answer.rows.map((row) => [
-          row.name ? said(row.name, language, row.key) : row.key,
-          ...cells(row.values, row.earlier),
-        ]),
-        total: [said(words.total, language), ...cells(answer.total.values, answer.total.earlier)],
-        rightToLeft: language === 'ar',
-      };
+      const sheet = sheetOf(answer, query.language, query.show?.split(',').filter(Boolean) ?? []);
       await audit(tx, staff, {
         storeId: tx.storeId,
         action: 'report.exported',
@@ -344,10 +314,10 @@ export class Reports {
     return { report, window: narrowed(span, report.filters).now, row };
   }
 
-  private async open(tx: StoreTx, staff: Staff, id: string, query: z.output<typeof reportQuery>) {
+  private async open(tx: StoreTx, staff: Staff, id: string, query: z.output<typeof reportQuery>, at = new Date()) {
     const found = this.modules.reports.get(id);
     if (!found || !can(staff.permissions, found.report.permission)) throw notFound('report');
-    const { span, currency, on } = await this.figures.context(tx, staff, query);
+    const { span, currency, on } = await this.figures.context(tx, staff, query, at);
     if (!on.has(found.module.id)) throw notFound('report');
     const { report } = found;
     const group = query.group ? report.groups.find((each) => each.id === query.group) : report.groups[0];
@@ -355,8 +325,8 @@ export class Reports {
     return { report, span, currency, group };
   }
 
-  private async work(tx: StoreTx, staff: Staff, id: string, query: z.output<typeof reportQuery>) {
-    const { report, span, currency, group } = await this.open(tx, staff, id, query);
+  private async work(tx: StoreTx, staff: Staff, id: string, query: z.output<typeof reportQuery>, at = new Date()) {
+    const { report, span, currency, group } = await this.open(tx, staff, id, query, at);
     const { now, earlier, left } = narrowed(span, report.filters);
     const empty = Object.fromEntries(
       report.measures.map((measure) => [measure.id, measure.missing === 'none' ? null : 0]),
@@ -426,6 +396,47 @@ const summaryOf = (id: string, report: ReportDefinition) => ({
   })),
   filters: report.filters ?? [],
 });
+
+/** A worked-out report as a sheet, with the numbers asked for (all without), each with the earlier period and the change. */
+export function sheetOf(answer: ReportAnswer, language: Language, asked: string[] = []): Sheet {
+  const digits = digitsOf(answer.currency);
+  const comparing = answer.compare !== 'none';
+  const unknown = asked.find((each) => !answer.report.measures.some((measure) => measure.id === each));
+  if (unknown) throw invalid({ show: `This report has no number "${unknown}"` });
+  const measures = answer.report.measures.filter((measure) => asked.length === 0 || asked.includes(measure.id));
+  const columns: Sheet['columns'] = [
+    {
+      label: said(answer.group.label, language),
+      kind: answer.group.time && answer.group.time !== 'month' ? 'date' : 'text',
+    },
+  ];
+  for (const measure of measures) {
+    const kind: CellKind = measure.measure;
+    const label = said(measure.label, language);
+    columns.push({ label, kind, digits });
+    if (comparing) {
+      columns.push({ label: `${label} (${said(words.earlier, language)})`, kind, digits });
+      columns.push({ label: `${label} (${said(words.change, language)})`, kind: 'percent' });
+    }
+  }
+  const cells = (values: Record<string, number | null>, earlier: Record<string, number | null> | null) =>
+    measures.flatMap((measure): SheetCell[] => {
+      const now = values[measure.id] ?? null;
+      if (!comparing) return [now];
+      const before = earlier?.[measure.id] ?? null;
+      return [now, before, now !== null && before ? (now - before) / Math.abs(before) : null];
+    });
+  return {
+    name: said(answer.report.label, language),
+    columns,
+    rows: answer.rows.map((row) => [
+      row.name ? said(row.name, language, row.key) : row.key,
+      ...cells(row.values, row.earlier),
+    ]),
+    total: [said(words.total, language), ...cells(answer.total.values, answer.total.earlier)],
+    rightToLeft: language === 'ar',
+  };
+}
 
 /** A moment's day as "2026-12-01"; `last` for the end of a period, which is the start of the day after it. */
 const dayOf = (at: Date, last = false) => new Date(at.getTime() - (last ? 1 : 0)).toISOString().slice(0, 10);

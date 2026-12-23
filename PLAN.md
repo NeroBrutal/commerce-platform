@@ -286,10 +286,11 @@ and every change shows in the audit log.
 - [x] 5.3 Dashboards a business arranges itself, from any module's figures, with date ranges and filters
       ([docs/dashboards.md](docs/dashboards.md))
 - [x] 5.4 Reports with grouping, drill-down to the records behind a number, and export (CSV, Excel, PDF)
-- [ ] 5.5 Reports sent on a schedule by email or WhatsApp
+- [x] 5.5 Reports sent on a schedule by email or WhatsApp ([docs/report-schedules.md](docs/report-schedules.md))
 - [ ] 5.6 Questions in plain words ("what sold best in Dubai last month?"), answered with a chart, through the agent
       actions (Phase 4)
 - [ ] 5.7 Fast figures over years of data: summary tables kept up to date by the worker
+- [ ] 5.8 Reports as PDF made on the server, with Arabic text shaped right, attached to scheduled emails
 
 **Done when** a business owner sees how the business is doing on Home without asking anyone, and can answer a new
 question in under a minute.
@@ -412,5 +413,5 @@ Our own payment processing, a drag-and-drop website builder, and running outside
 
 ## Next steps
 
-1. Phase 5: 5.5, reports sent on a schedule by email or WhatsApp (with the server PDF decided there); then 5.6 and 5.7.
+1. Phase 5: 5.6, questions in plain words answered with a chart through the agent; then 5.7 and 5.8.
 2. Settle 0.2 (the name and logo) and 0.3 (the first customer).

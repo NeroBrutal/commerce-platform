@@ -1,6 +1,9 @@
 import {
+  api,
   Dialog,
   Empty,
+  Field,
+  Form,
   Link,
   sizeFor,
   useDashboard,
@@ -23,6 +26,7 @@ import {
   LifeBuoy,
   LogOut,
   Menu,
+  MessageCircle,
   PanelLeftClose,
   PanelLeftOpen,
   Plug,
@@ -73,6 +77,16 @@ const text = {
   stores: { en: 'Your stores', ar: 'متاجرك' },
   help: { en: 'Get help', ar: 'طلب المساعدة' },
   signOut: { en: 'Sign out', ar: 'تسجيل الخروج' },
+  whatsapp: { en: 'Your WhatsApp number', ar: 'رقم واتساب الخاص بك' },
+  whatsappNote: {
+    en: 'Where reports sent to you on WhatsApp go. Only you can change it.',
+    ar: 'تصل إليه التقارير المرسلة إليك عبر واتساب. لا يستطيع تغييره غيرك.',
+  },
+  whatsappHint: { en: 'With the country code, such as +971 50 123 4567', ar: 'مع رمز الدولة، مثل ‎+971 50 123 4567' },
+  whatsappSaved: { en: 'WhatsApp number saved', ar: 'تم حفظ رقم واتساب' },
+  none: { en: 'None', ar: 'لا يوجد' },
+  save: { en: 'Save', ar: 'حفظ' },
+  number: { en: 'Number', ar: 'الرقم' },
   theme: { en: 'Theme', ar: 'المظهر' },
   language: { en: 'Language', ar: 'اللغة' },
   system: { en: 'System', ar: 'النظام' },
@@ -363,7 +377,9 @@ function StoreSwitcher({ me, openStore }: Preferences) {
 }
 
 function Account({ me, theme, setTheme, setLanguage, branding }: Preferences) {
-  const { say, language } = useDashboard();
+  const { say, language, refresh, notify } = useDashboard();
+  const [askingNumber, setAskingNumber] = useState(false);
+  const [number, setNumber] = useState('');
   const signOut = async () => {
     const response = await fetch('/auth/logout', { method: 'POST' });
     window.location.assign(((await response.json()) as { to: string }).to);
@@ -412,6 +428,19 @@ function Account({ me, theme, setTheme, setLanguage, branding }: Preferences) {
           ],
           setTheme,
         )}
+        <button
+          type="button"
+          onClick={() => {
+            setNumber(me.whatsapp ?? '');
+            setAskingNumber(true);
+          }}
+        >
+          <MessageCircle aria-hidden size={16} />
+          <span>
+            {say(text.whatsapp)}
+            <small dir="ltr">{me.whatsapp ?? say(text.none)}</small>
+          </span>
+        </button>
         {branding.supportEmail ? (
           <a href={`mailto:${branding.supportEmail}`}>
             <LifeBuoy aria-hidden size={16} />
@@ -423,6 +452,39 @@ function Account({ me, theme, setTheme, setLanguage, branding }: Preferences) {
           <span>{say(text.signOut)}</span>
         </button>
       </Popup>
+      {askingNumber ? (
+        <Dialog title={say(text.whatsapp)} onClose={() => setAskingNumber(false)}>
+          <Form
+            saveLabel={say(text.save)}
+            onCancel={() => setAskingNumber(false)}
+            save={async () => {
+              await api('PATCH', '/me', { whatsapp: number.trim() === '' ? null : number });
+              refresh();
+              notify(say(text.whatsappSaved));
+              setAskingNumber(false);
+            }}
+          >
+            {(errors) => (
+              <>
+                <p className="report-soft">{say(text.whatsappNote)}</p>
+                <Field label={say(text.number)} hint={say(text.whatsappHint)} error={errors['whatsapp']}>
+                  {(props) => (
+                    <input
+                      {...props}
+                      type="tel"
+                      dir="ltr"
+                      autoComplete="tel"
+                      maxLength={24}
+                      value={number}
+                      onChange={(event) => setNumber(event.target.value)}
+                    />
+                  )}
+                </Field>
+              </>
+            )}
+          </Form>
+        </Dialog>
+      ) : null}
       <p className="side-brand">
         {branding.logoUrl ? <img src={branding.logoUrl} alt="" height="20" /> : null}
         {branding.brandName}

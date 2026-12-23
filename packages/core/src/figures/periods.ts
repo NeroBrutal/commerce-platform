@@ -57,7 +57,7 @@ export interface Span {
 }
 
 /** A calendar date, with no time and no place. Months count from 1. */
-interface Day {
+export interface Day {
   year: number;
   month: number;
   day: number;

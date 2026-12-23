@@ -25,6 +25,8 @@ export * from './figures/dashboards.js';
 export * from './figures/figures.js';
 export * from './figures/figures.service.js';
 export * from './figures/periods.js';
+export * from './figures/report-schedules.js';
+export * from './figures/report-sender.js';
 export * from './figures/reports.js';
 export * from './files/media-library.js';
 export * from './files/pictures.js';

@@ -3,12 +3,18 @@ import { writeFile } from 'node:fs/promises';
 import { setTimeout as wait } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import {
+  Connectors,
   Database,
+  Figures,
   loadModules,
+  MediaLibrary,
   OutsideCalls,
   readConfig,
+  ReportSender,
+  Reports,
   SecretBox,
   SettingsStore,
+  StoresService,
   storageConfig,
   storageFrom,
   StoreStorage,
@@ -31,6 +37,8 @@ const config = readConfig(
     OUTSIDE_CALLS_ALLOW_LOCAL: z.stringbool().default(false),
     /** The API on the inside network: tasks such as routines work through it, as an agent would. */
     API_INTERNAL_URL: z.url(),
+    /** The dashboard as people open it, for the link in a report sent to them. */
+    DASHBOARD_URL: z.url(),
     /** Touched after every round, so the container's health check can tell a stuck worker from a quiet one. */
     HEARTBEAT_FILE: z.string().default('/tmp/worker-alive'),
   }),
@@ -40,12 +48,31 @@ const modules = await loadModules(join(fileURLToPath(new URL('../../../modules',
 const db = new Database(config.DATABASE_URL);
 const everyStore = new Database(config.DATABASE_WORKER_URL, { max: 2 });
 // Moves a store's files when it changes where it keeps them: through its own store's rows only, like the API.
-const files = new StoreStorage(
+const box = new SecretBox(config.ENCRYPTION_KEY);
+const settings = new SettingsStore(box);
+const outside = new OutsideCalls({ allowLocal: config.OUTSIDE_CALLS_ALLOW_LOCAL });
+const files = new StoreStorage(db, storageFrom(config), settings, outside);
+// Reports sent on a schedule: worked out and sent with the API's own rules, through the store's message services.
+const figures = new Figures(db, modules);
+const reports = new Reports(db, modules, figures);
+const connectors = new Connectors(
   db,
-  storageFrom(config),
-  new SettingsStore(new SecretBox(config.ENCRYPTION_KEY)),
-  new OutsideCalls({ allowLocal: config.OUTSIDE_CALLS_ALLOW_LOCAL }),
+  modules,
+  new StoresService(db, modules, new MediaLibrary(db, files)),
+  settings,
+  box,
+  outside,
+  files,
 );
+const sender = new ReportSender({
+  db,
+  everyStore,
+  modules,
+  figures,
+  reports,
+  connectors,
+  dashboardUrl: config.DASHBOARD_URL,
+});
 const connection = new Redis(config.REDIS_URL, { maxRetriesPerRequest: null });
 const tools: TaskTools = {
   db,
@@ -80,13 +107,19 @@ process.on('SIGINT', stop);
 console.log('Worker ready');
 
 let cleanedAt = 0;
+let reportsAt = 0;
 while (running) {
   try {
     const sent = await relayEvents(everyStore, queue, modules);
     tasks.startDue(tools);
+    if (Date.now() - reportsAt > 10 * 1000) {
+      reportsAt = Date.now();
+      await sender.round();
+    }
     if (Date.now() - cleanedAt > 60 * 60 * 1000) {
       await forgetOldEvents(everyStore);
       await forgetOldAgentCalls(everyStore);
+      await sender.forgetOld();
       cleanedAt = Date.now();
     }
     await writeFile(config.HEARTBEAT_FILE, String(Date.now()));

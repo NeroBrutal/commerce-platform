@@ -30,6 +30,8 @@ export class StoresController {
       name: z.string(),
       email: z.string(),
       isPlatformAdmin: z.boolean(),
+      /** Their WhatsApp number, for reports sent to them; null without one. */
+      whatsapp: z.string().nullable(),
       stores: z.array(
         storeView.extend({
           role: z.string(),
@@ -40,7 +42,24 @@ export class StoresController {
     }),
   })
   async me(@SignedIn() person: Person) {
-    return { ...person, stores: await this.service.mine(person) };
+    return { ...person, whatsapp: await this.service.whatsappOf(person), stores: await this.service.mine(person) };
+  }
+
+  @Patch('me')
+  @Endpoint({
+    summary: 'Change your own WhatsApp number, where reports sent to you on WhatsApp go. Null takes it away',
+    access: 'signed-in',
+    peopleOnly: true,
+    body: z.object({
+      whatsapp: z
+        .string()
+        .transform((typed) => typed.replace(/[\s().-]/g, ''))
+        .pipe(z.string().regex(/^\+[1-9]\d{7,14}$/, 'Give the number with its country code, such as +971 50 123 4567'))
+        .nullable(),
+    }),
+  })
+  async changeMe(@SignedIn() person: Person, @Input('body') input: { whatsapp: string | null }) {
+    await this.service.setWhatsapp(person, input.whatsapp);
   }
 
   @Post('stores')

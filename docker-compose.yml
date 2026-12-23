@@ -196,6 +196,7 @@ services:
       DATABASE_WORKER_URL: postgres://commerce_worker:${DATABASE_WORKER_PASSWORD}@database:5432/commerce
       REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
       API_INTERNAL_URL: http://api:5100
+      DASHBOARD_URL: ${DASHBOARD_URL}
     healthcheck:
       test: ['CMD-SHELL', 'test $$(( $$(date +%s) - $$(stat -c %Y /tmp/worker-alive) )) -lt 30']
       interval: 10s

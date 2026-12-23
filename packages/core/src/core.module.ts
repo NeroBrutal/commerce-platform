@@ -16,6 +16,7 @@ import { Connectors, ConnectorsController } from './connectors/connectors.js';
 import { Database } from './db/database.js';
 import { Dashboards, DashboardsController } from './figures/dashboards.js';
 import { Figures, FiguresController } from './figures/figures.service.js';
+import { ReportSchedules, ReportSchedulesController } from './figures/report-schedules.js';
 import { Reports, ReportsController } from './figures/reports.js';
 import { MediaController, MediaLibrary } from './files/media-library.js';
 import { Pictures, PicturesController } from './files/pictures.js';
@@ -69,6 +70,7 @@ export class PlatformModule implements NestModule {
       FiguresController,
       DashboardsController,
       ReportsController,
+      ReportSchedulesController,
       ...parts.modules.all.flatMap((module) => module.controllers ?? []),
     ];
     return {
@@ -104,6 +106,7 @@ export class PlatformModule implements NestModule {
         Figures,
         Dashboards,
         Reports,
+        ReportSchedules,
         ...parts.modules.all.flatMap((module) => module.providers ?? []),
       ],
       exports: [
