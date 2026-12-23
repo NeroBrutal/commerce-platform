@@ -63,7 +63,8 @@ add(@CurrentStaff() staff: Staff, @Input('body') input: z.output<typeof pointsIn
 
 - `screens`: each has a `path`, `label`, `icon`, `permission` and `component`. The menu puts them under the module's
   business area.
-- `home`: a part of the store's home page.
+- `home`: a part of the store's home page, often the module's figures and main chart. See
+  [figures.md](figures.md).
 - `activity`: what your audit actions mean, in both languages.
 - `media`: where your uses of library pictures are shown (`link(subject)`) and what their places are called. See
   [files.md](files.md).

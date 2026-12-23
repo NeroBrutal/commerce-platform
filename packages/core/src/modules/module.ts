@@ -3,6 +3,7 @@ import type { Permission } from '../access/permissions.js';
 import type { Connector } from '../connectors/contracts.js';
 import type { Database, StoreTx } from '../db/database.js';
 import type { EventType, Subscription } from '../events/events.js';
+import type { BreakdownDefinition, FigureDefinition } from '../figures/figures.js';
 import type { SecretBox } from '../secrets.js';
 import type { SettingField } from '../settings/fields.js';
 
@@ -62,6 +63,13 @@ export interface ModuleDefinition {
   subscriptions?: Subscription[];
   /** What can happen in this app that a store may act on, such as starting a routine: its events, named for people. */
   announces?: { event: EventType; label: Text }[];
+  /**
+   * Its headline numbers (sales, orders) and the totals it splits into parts (sales by product), worked out from its
+   * own tables. They show on its screens and on Home with the earlier period beside them, and agents can ask for them.
+   * See docs/figures.md.
+   */
+  figures?: FigureDefinition[];
+  breakdowns?: BreakdownDefinition[];
   /** Work the worker does again and again, across every store, such as running what is due. */
   tasks?: Task[];
   /** Fills the demo store, after the modules it requires have filled theirs. `get` gives a running service. */

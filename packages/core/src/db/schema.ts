@@ -66,6 +66,8 @@ export const stores = pgTable('stores', {
   name: text().notNull(),
   country: text().notNull(),
   currency: text().notNull(),
+  /** Where the store's day starts and ends, such as "Asia/Dubai": reports count each sale on the store's own date. */
+  timeZone: text().notNull(),
   languages: text().array().notNull(),
   brand: jsonb().$type<StoreBrand>().notNull(),
   createdAt: createdAt(),

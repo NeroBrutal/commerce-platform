@@ -106,7 +106,10 @@ function useScreens() {
     ...(can('store.edit') ? [{ path: '/settings', label: text.settings, icon: Settings2, component: Settings }] : []),
   ];
   if (core.length > 0) groups.push({ label: text.store, items: core });
-  return { groups, modules: on.map((module): ModuleDashboard => module.dashboard) };
+  // In the menu's order too, so Home shows sales before customers.
+  const order = Object.keys(areas);
+  const byArea = [...on].sort((a, b) => order.indexOf(a.area) - order.indexOf(b.area));
+  return { groups, modules: byArea.map((module): ModuleDashboard => module.dashboard) };
 }
 
 const isUnder = (path: string, screen: string) => path === screen || path.startsWith(`${screen}/`);

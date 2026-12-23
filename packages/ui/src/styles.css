@@ -912,6 +912,23 @@ a.figure:hover {
   vector-effect: non-scaling-stroke;
 }
 
+/* The period row above a screen's figures, and two charts side by side where there is room */
+.period-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+.chart-pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
+  gap: 1rem;
+  align-items: start;
+}
+.chart-pair > .panel {
+  margin-top: 0;
+}
+
 /* Charts: thin marks, quiet grid, text in the text colours, never the series colour */
 .chart .panel-head {
   align-items: flex-start;
@@ -1232,9 +1249,7 @@ a.figure:hover {
   background: var(--sunken);
 }
 .chart-part-name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 .chart-part-value,
 .chart-part-share {

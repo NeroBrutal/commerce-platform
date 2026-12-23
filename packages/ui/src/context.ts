@@ -8,6 +8,8 @@ export interface StoreInfo {
   name: string;
   country: string;
   currency: string;
+  /** Where the store's day starts, such as "Asia/Dubai". Its figures count each sale on the store's own date. */
+  timeZone: string;
   languages: Language[];
   brand: { logoUrl: string | null; color: string; tagline: Partial<Text> };
   /** The logo from the media library. Shown instead of `brand.logoUrl` when set. */

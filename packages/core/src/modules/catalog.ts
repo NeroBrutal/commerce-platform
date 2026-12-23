@@ -5,6 +5,7 @@ import { pathToFileURL } from 'node:url';
 import { CORE_PERMISSIONS, PermissionCatalog } from '../access/permissions.js';
 import { BUCKET_TEMPLATE, CONNECTOR_KINDS, type Connector, type ConnectorKind } from '../connectors/contracts.js';
 import { checkFields } from '../settings/fields.js';
+import type { BreakdownDefinition, FigureDefinition } from '../figures/figures.js';
 import type { ModuleDefinition } from './module.js';
 
 /** The installed modules, each after the ones it requires. */
@@ -15,6 +16,9 @@ export class ModuleCatalog {
   private readonly byController = new Map<unknown, ModuleDefinition>();
   private readonly connectorsById = new Map<string, { connector: Connector; module: ModuleDefinition }>();
   private readonly templatesById = new Map<string, { template: Connector; module: ModuleDefinition }>();
+  /** Every module's figures and breakdowns, by their full id (`sales.sales`), in the order the modules declare them. */
+  readonly figures = new Map<string, { figure: FigureDefinition; module: ModuleDefinition }>();
+  readonly breakdowns = new Map<string, { breakdown: BreakdownDefinition; module: ModuleDefinition }>();
 
   constructor(modules: readonly ModuleDefinition[]) {
     this.byId = new Map(modules.map((module) => [module.id, module]));
@@ -29,6 +33,10 @@ export class ModuleCatalog {
       if (module.settings) checkFields(`module "${module.id}"`, module.settings.fields);
       for (const connector of module.connectors ?? []) this.addConnector(connector, module);
       for (const template of module.templates ?? []) this.addTemplate(template, module);
+      for (const figure of module.figures ?? [])
+        this.figures.set(this.figureId('Figure', figure.id, module), { figure, module });
+      for (const breakdown of module.breakdowns ?? [])
+        this.breakdowns.set(this.figureId('Breakdown', breakdown.id, module), { breakdown, module });
     }
   }
 
@@ -67,6 +75,13 @@ export class ModuleCatalog {
     if (template.kind === 'storage') throw new Error(`${where}: only the platform offers storage`);
     if (this.templatesById.has(template.id)) throw new Error(`${where}: another module has a template with this id`);
     this.templatesById.set(template.id, { template, module });
+  }
+
+  private figureId(what: string, id: string, module: ModuleDefinition): string {
+    const full = `${module.id}.${id}`;
+    if (!/^[a-z][a-z0-9-]{0,39}$/.test(id)) throw new Error(`${what} "${full}": use lower-case letters and dashes`);
+    if (this.figures.has(full) || this.breakdowns.has(full)) throw new Error(`${what} "${full}" is declared twice`);
+    return full;
   }
 
   private checkService(what: string, connector: Connector, module: ModuleDefinition): string {

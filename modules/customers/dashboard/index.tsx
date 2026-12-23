@@ -1,6 +1,7 @@
 import {
   countryName,
   defineDashboard,
+  FigureChart,
   Empty,
   List,
   Page,
@@ -86,4 +87,5 @@ export default defineDashboard({
   screens: [
     { path: '/customers', label: text.customers, icon: Users, permission: 'customers.view', component: Customers },
   ],
+  home: { permission: 'customers.view', component: () => <FigureChart id="customers.new" area={false} /> },
 });

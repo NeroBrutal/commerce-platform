@@ -1,5 +1,6 @@
 import { defineModule } from '@commerce/core';
 import { demoOrders } from './server/demo.js';
+import { breakdowns, figures } from './server/figures.js';
 import { OrdersController } from './server/orders.controller.js';
 import { orderMoved, orderPlaced, OrdersService } from './server/orders.service.js';
 import { subscriptions } from './server/subscriptions.js';
@@ -34,6 +35,8 @@ export default defineModule({
   },
   controllers: [OrdersController],
   providers: [OrdersService],
+  figures,
+  breakdowns,
   subscriptions,
   announces: [
     { event: orderPlaced, label: { en: 'When an order is placed', ar: 'عند إنشاء طلب' } },

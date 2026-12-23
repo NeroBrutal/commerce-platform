@@ -1,5 +1,6 @@
 import { defineModule } from '@commerce/core';
 import { CustomersController, CustomersService, demoCustomers } from './server/customers.js';
+import { figures } from './server/figures.js';
 
 export default defineModule({
   id: 'customers',
@@ -10,5 +11,6 @@ export default defineModule({
   permissions: [{ id: 'customers.view', label: { en: 'See customers', ar: 'عرض العملاء' } }],
   controllers: [CustomersController],
   providers: [CustomersService],
+  figures,
   demo: demoCustomers,
 });

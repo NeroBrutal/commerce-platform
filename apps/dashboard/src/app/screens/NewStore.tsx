@@ -13,7 +13,7 @@ import {
 } from '@commerce/ui';
 import { useState } from 'react';
 import type { Preferences } from '../preferences.js';
-import { StoreFields } from './StoreFields.js';
+import { firstZoneOf, StoreFields } from './StoreFields.js';
 
 const text = {
   first: { en: 'Create your first store', ar: 'أنشئ متجرك الأول' },
@@ -52,6 +52,7 @@ export function NewStoreForm({
     name: '',
     slug: '',
     country: 'AE',
+    timeZone: firstZoneOf('AE'),
     currency: 'AED',
     languages: [language] as Language[],
   });

@@ -190,7 +190,6 @@ const runTones: Record<RunState, Tone> = { waiting: 'waiting', running: 'moving'
 /** 2023-01-01 was a Sunday: weekday names in the person's language. */
 const weekday = (day: number, language: string) =>
   new Intl.DateTimeFormat(language, { weekday: 'short', timeZone: 'UTC' }).format(Date.UTC(2023, 0, 1 + day));
-const browserZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 
 /** The Routines screen: the list at /routines, one routine and its runs at /routines/<id>. */
 export function RoutinesScreen({ rest }: { rest: string[] }) {
@@ -673,7 +672,7 @@ function RoutineForm({
   onClose: () => void;
   onSaved: (id?: string) => void;
 }) {
-  const { say, at, language } = useDashboard();
+  const { say, at, language, store } = useDashboard();
   const roleName = useRoleName();
   const given = data.roles.filter((role) => role.mayGive);
   const zones = useMemo(() => {
@@ -685,7 +684,8 @@ function RoutineForm({
     name: routine?.name ?? '',
     instructions: routine?.instructions ?? '',
     roleId: routine?.roleId ?? (given.find((role) => role.name === 'Viewer') ?? given[0])?.id ?? '',
-    timeZone: routine?.timeZone ?? browserZone(),
+    // A new routine runs on the store's clock; the person can pick another.
+    timeZone: routine?.timeZone ?? store.timeZone,
     kind: (trigger?.kind ?? 'day') as Kind,
     minute: String(trigger?.kind === 'hour' ? trigger.minute : 0),
     time: trigger && 'time' in trigger ? trigger.time : '08:00',

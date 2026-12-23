@@ -88,8 +88,8 @@ export function Settings() {
 
 function StoreSettings() {
   const { say, at, store, notify, refresh } = useDashboard();
-  const { name, country, languages, brand } = store;
-  const [value, setValue] = useState({ name, country, languages, brand });
+  const { name, country, timeZone, languages, brand } = store;
+  const [value, setValue] = useState({ name, country, timeZone, languages, brand });
   const [logo, setLogo] = useState<Picture | null>(store.logo);
   const setBrand = (change: Partial<typeof brand>) => setValue({ ...value, brand: { ...value.brand, ...change } });
   return (

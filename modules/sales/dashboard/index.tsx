@@ -2,12 +2,15 @@ import {
   api,
   ApiError,
   Badge,
+  BreakdownChart,
   Button,
   Choices,
   countryName,
   defineDashboard,
   Empty,
   Facts,
+  FigureChart,
+  FigureTiles,
   Link,
   List,
   Page,
@@ -63,7 +66,6 @@ const text = {
   noneNote: { en: 'Orders from your website appear here.', ar: 'تظهر هنا الطلبات القادمة من موقعك.' },
   noMatch: { en: 'No order matches', ar: 'لا يوجد طلب مطابق' },
   noMatchNote: { en: 'Try another word or status.', ar: 'جرّب كلمة أو حالة أخرى.' },
-  month: { en: 'The last 30 days', ar: 'آخر 30 يوماً' },
   sales: { en: 'Sales', ar: 'المبيعات' },
   waiting: { en: 'Waiting to be confirmed', ar: 'بانتظار التأكيد' },
   newest: { en: 'Newest orders', ar: 'أحدث الطلبات' },
@@ -282,33 +284,21 @@ function OrderPage({ id }: { id: string }) {
 }
 
 function SalesHome() {
-  const { say, money, number, at } = useDashboard();
-  const summary = useApi<{ orders: number; sales: number; waiting: number }>(at('/orders/summary'));
+  const { say, at } = useDashboard();
   const newest = useList<OrderRow>(at('/orders?limit=6'));
   return (
     <>
-      <Panel title={say(text.month)}>
-        <div className="figures">
-          <Ready from={summary}>
-            {(data) => (
-              <>
-                <Link to="/orders" className="figure">
-                  <span>{say(text.sales)}</span>
-                  <strong>{money(data.sales)}</strong>
-                </Link>
-                <Link to="/orders" className="figure">
-                  <span>{say(text.orders)}</span>
-                  <strong>{number(data.orders)}</strong>
-                </Link>
-                <Link to="/orders?status=new" className="figure">
-                  <span>{say(text.waiting)}</span>
-                  <strong>{number(data.waiting)}</strong>
-                </Link>
-              </>
-            )}
-          </Ready>
-        </div>
+      <Panel title={say(text.sales)}>
+        <FigureTiles
+          ids={['sales.sales', 'sales.orders', 'sales.average', 'sales.waiting']}
+          to={{ 'sales.sales': '/orders', 'sales.orders': '/orders', 'sales.waiting': '/orders?status=new' }}
+        />
       </Panel>
+      <FigureChart id="sales.sales" />
+      <div className="chart-pair">
+        <BreakdownChart id="sales.products" categoryName={say(text.product)} />
+        <BreakdownChart id="sales.countries" as="donut" />
+      </div>
       <Panel title={say(text.newest)} action={<Link to="/orders">{say(text.seeAll)}</Link>}>
         <OrderTable
           orders={{ ...newest, more: undefined }}

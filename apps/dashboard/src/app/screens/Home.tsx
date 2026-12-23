@@ -1,4 +1,4 @@
-import { Button, Empty, Page, useDashboard, type ModuleDashboard, type Text } from '@commerce/ui';
+import { Button, Empty, Page, PeriodPicker, useDashboard, type ModuleDashboard, type Text } from '@commerce/ui';
 
 const text = {
   empty: { en: 'Nothing to show yet', ar: 'لا يوجد ما يُعرض بعد' },
@@ -16,6 +16,8 @@ export function Home({ modules }: { modules: ModuleDashboard[] }) {
     <Page title={store.name} note={own(store.brand.tagline)}>
       {parts.length > 0 ? (
         <div className="stack">
+          {/* One period for every figure below it. */}
+          <PeriodPicker />
           {parts.map((Part, i) => (
             <Part key={i} />
           ))}

@@ -13,6 +13,7 @@ import { defineEvent, announce } from '../events/events.js';
 import { MediaLibrary, pictureView, type MediaUse } from '../files/media-library.js';
 import { listQuery, page } from '../http/lists.js';
 import { ModuleCatalog } from '../modules/catalog.js';
+import { isTimeZone, zoneOf } from './time-zones.js';
 
 export const LANGUAGES = ['en', 'ar'] as const;
 const currencies = new Set(Intl.supportedValuesOf('currency'));
@@ -21,6 +22,8 @@ const storeFields = z.object({
   name: z.string().trim().min(1).max(80),
   country: z.string().regex(/^[A-Z]{2}$/, 'Use a two-letter country code such as AE'),
   currency: z.string().refine((code) => currencies.has(code), 'Use a currency code such as AED'),
+  /** Where the store's day starts. Reports count every sale on the store's own date. */
+  timeZone: z.string().refine(isTimeZone, 'Choose a time zone such as Asia/Dubai'),
   /** The first one is the store's main language. */
   languages: z
     .array(z.enum(LANGUAGES))
@@ -35,6 +38,8 @@ const storeFields = z.object({
 
 export const newStore = storeFields.extend({
   slug: z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, 'Use lower-case letters, digits and dashes'),
+  /** Left out, the country's own zone, when it has only one. */
+  timeZone: storeFields.shape.timeZone.optional(),
 });
 /** The currency stays as it was: every price and order already uses it. */
 export const storeChange = storeFields
@@ -47,6 +52,7 @@ export const storeChange = storeFields
 
 export const storeView = newStore.extend({
   id: z.string(),
+  timeZone: z.string(),
   /** The logo from the media library, in each width. When set, it is shown instead of `brand.logoUrl`. */
   logo: pictureView.nullable(),
 });
@@ -106,10 +112,12 @@ export class StoresService {
   async create(by: Person, input: z.output<typeof newStore>, options: { modules?: string[]; id?: string } = {}) {
     const id = options.id ?? randomUUID();
     const on = options.modules ?? this.modules.all.filter((m) => m.onByDefault).map((m) => m.id);
+    const timeZone = input.timeZone ?? zoneOf(input.country);
+    if (!timeZone) throw invalid({ timeZone: 'This country has several time zones. Choose the store’s' });
     return this.db.inStore(id, async (tx) => {
       const [store] = await tx
         .insert(stores)
-        .values({ ...input, id })
+        .values({ ...input, timeZone, id })
         .onConflictDoNothing()
         .returning();
       if (!store) throw conflict('SLUG_TAKEN', `Another store already uses "${input.slug}".`);

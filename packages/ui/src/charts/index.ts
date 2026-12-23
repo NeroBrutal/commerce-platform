@@ -13,3 +13,15 @@ export {
   type Step,
 } from './maths.js';
 export { TimeChart, type TimeSeries } from './time.js';
+export {
+  BreakdownChart,
+  FigureChart,
+  FigureTiles,
+  PeriodPicker,
+  PERIODS,
+  useFigures,
+  usePeriod,
+  type BreakdownAnswer,
+  type FiguresAnswer,
+  type Period,
+} from './live.js';

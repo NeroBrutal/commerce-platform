@@ -148,6 +148,7 @@ const NOWHERE: StoreInfo = {
   name: '',
   country: 'AE',
   currency: 'AED',
+  timeZone: 'UTC',
   languages: ['en'],
   brand: { logoUrl: null, color: '#000000', tagline: {} },
   logo: null,

@@ -281,7 +281,8 @@ and every change shows in the audit log.
 
 - [x] 5.1 A chart kit in `ui`: line, bar, area, donut, figures with the earlier period beside them, tables, in the
       new look, light and dark, Arabic and English ([docs/charts.md](docs/charts.md))
-- [ ] 5.2 Each module declares its figures and reports, and they appear on its screens and on Home
+- [x] 5.2 Each module declares its figures and reports, and they appear on its screens and on Home, in the
+      store's own time zone ([docs/figures.md](docs/figures.md))
 - [ ] 5.3 Dashboards a business arranges itself, from any module's figures, with date ranges and filters
 - [ ] 5.4 Reports with grouping, drill-down to the records behind a number, and export (CSV, Excel, PDF)
 - [ ] 5.5 Reports sent on a schedule by email or WhatsApp
@@ -410,5 +411,5 @@ Our own payment processing, a drag-and-drop website builder, and running outside
 
 ## Next steps
 
-1. Phase 5: 5.2, the modules' figures on their screens and on Home, drawn with the chart kit; then 5.3 to 5.7.
+1. Phase 5: 5.3, dashboards a business arranges itself from the modules' figures; then 5.4 to 5.7.
 2. Settle 0.2 (the name and logo) and 0.3 (the first customer).

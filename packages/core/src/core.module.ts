@@ -14,6 +14,7 @@ import { SignInController, SignInPageController } from './agents/sign-in.control
 import { BrandingController, BrandingService } from './branding/branding.js';
 import { Connectors, ConnectorsController } from './connectors/connectors.js';
 import { Database } from './db/database.js';
+import { Figures, FiguresController } from './figures/figures.service.js';
 import { MediaController, MediaLibrary } from './files/media-library.js';
 import { Pictures, PicturesController } from './files/pictures.js';
 import { Storage } from './files/storage.js';
@@ -63,6 +64,7 @@ export class PlatformModule implements NestModule {
       PicturesController,
       MediaController,
       StoreStorageController,
+      FiguresController,
       ...parts.modules.all.flatMap((module) => module.controllers ?? []),
     ];
     return {
@@ -95,6 +97,7 @@ export class PlatformModule implements NestModule {
         StoreStorage,
         Pictures,
         MediaLibrary,
+        Figures,
         ...parts.modules.all.flatMap((module) => module.providers ?? []),
       ],
       exports: [
