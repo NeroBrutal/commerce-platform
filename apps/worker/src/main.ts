@@ -54,17 +54,10 @@ const settings = new SettingsStore(box);
 const outside = new OutsideCalls({ allowLocal: config.OUTSIDE_CALLS_ALLOW_LOCAL });
 const files = new StoreStorage(db, storageFrom(config), settings, outside);
 // Reports sent on a schedule: worked out and sent with the API's own rules, through the store's message services.
+const library = new MediaLibrary(db, files);
 const figures = new Figures(db, modules);
-const reports = new Reports(db, modules, figures);
-const connectors = new Connectors(
-  db,
-  modules,
-  new StoresService(db, modules, new MediaLibrary(db, files)),
-  settings,
-  box,
-  outside,
-  files,
-);
+const reports = new Reports(db, modules, figures, undefined, library);
+const connectors = new Connectors(db, modules, new StoresService(db, modules, library), settings, box, outside, files);
 const sender = new ReportSender({
   db,
   everyStore,

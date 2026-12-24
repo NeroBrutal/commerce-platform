@@ -24,6 +24,7 @@ WORKDIR /app
 COPY --from=production /app ./
 COPY --from=build /app/packages/core/dist packages/core/dist
 COPY packages/core/migrations packages/core/migrations
+COPY packages/core/assets packages/core/assets
 COPY --from=build /app/modules modules
 COPY --from=build /app/apps/api/dist apps/api/dist
 COPY apps/api/assets apps/api/assets

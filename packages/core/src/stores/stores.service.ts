@@ -10,7 +10,7 @@ import { Database, type StoreTx } from '../db/database.js';
 import { auditLog, memberships, roles, storeModules, stores, users, websites } from '../db/schema.js';
 import { conflict, invalid, notFound } from '../errors.js';
 import { defineEvent, announce } from '../events/events.js';
-import { MediaLibrary, pictureView, type MediaUse } from '../files/media-library.js';
+import { MediaLibrary, pictureView, STORE_LOGO } from '../files/media-library.js';
 import { listQuery, page } from '../http/lists.js';
 import { ModuleCatalog } from '../modules/catalog.js';
 import { isTimeZone, zoneOf } from './time-zones.js';
@@ -57,8 +57,6 @@ export const storeView = newStore.extend({
   logo: pictureView.nullable(),
 });
 
-/** The store's logo is a use of a library picture: by the platform, for the store, as its logo. */
-const LOGO: MediaUse = { owner: 'core', subject: 'store', place: 'logo', label: 'Store logo' };
 export const websiteView = z.object({
   id: z.string(),
   name: z.string(),
@@ -165,8 +163,8 @@ export class StoresService {
         .returning();
       const details: Record<string, unknown> = changes(before, fields);
       if (logoPictureId !== undefined && logoPictureId !== (logoBefore?.id ?? null)) {
-        if (logoPictureId === null) await this.library.release(tx, LOGO);
-        else if (!(await this.library.use(tx, logoPictureId, LOGO))) {
+        if (logoPictureId === null) await this.library.release(tx, STORE_LOGO);
+        else if (!(await this.library.use(tx, logoPictureId, STORE_LOGO))) {
           throw invalid({ logoPictureId: 'Choose a picture from this store' });
         }
         details.logo = { from: logoBefore?.name ?? null, to: (await this.logoOf(tx))?.name ?? null };
@@ -303,7 +301,7 @@ export class StoresService {
   }
 
   private async logoOf(tx: StoreTx) {
-    return this.library.usedAt(tx, LOGO);
+    return this.library.usedAt(tx, STORE_LOGO);
   }
 
   private async readIn(tx: StoreTx) {

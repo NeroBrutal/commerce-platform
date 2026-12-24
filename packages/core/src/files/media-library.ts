@@ -25,6 +25,9 @@ export interface MediaUse {
   label: string;
 }
 
+/** The store's logo is a use of a library picture: by the platform, for the store, as its logo. */
+export const STORE_LOGO: MediaUse = { owner: 'core', subject: 'store', place: 'logo', label: 'Store logo' };
+
 export const pictureView = z.object({
   id: z.string(),
   key: z.string(),
@@ -110,6 +113,20 @@ export class MediaLibrary {
         and(eq(mediaUses.owner, where.owner), eq(mediaUses.subject, where.subject), eq(mediaUses.place, where.place)),
       );
     return row ? this.picture(tx, row.row) : undefined;
+  }
+
+  /** The file of the picture used at one place, at one of its widths, wherever the store keeps it; undefined without one. */
+  async fileAt(tx: StoreTx, where: Omit<MediaUse, 'label'>, width: (typeof PICTURE_WIDTHS)[number]) {
+    const [found] = await tx
+      .select({ key: media.key, storageId: media.storageId })
+      .from(mediaUses)
+      .innerJoin(media, eq(media.id, mediaUses.mediaId))
+      .where(
+        and(eq(mediaUses.owner, where.owner), eq(mediaUses.subject, where.subject), eq(mediaUses.place, where.place)),
+      );
+    if (!found) return undefined;
+    const storage = await this.storage.storageOf(tx, found.storageId);
+    return storage.read(tx.storeId, 'public', `${found.key}/${width}.webp`);
   }
 
   /** Ends a use: the file stays in the library. Without `place`, every use by that subject ends. */

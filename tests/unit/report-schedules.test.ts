@@ -112,7 +112,7 @@ describe('the message', () => {
       '1. Tray: AED\u00a0825.00',
       '2. Mug: AED\u00a065.00',
       '',
-      'The whole report is in the attached Excel file.',
+      'The whole report is in the attached PDF and Excel files.',
       'Open it in the dashboard: https://dash.example/cedar/reports/sales.sales?period=custom',
       '',
       'You get this because Rana added you to “Daily sales” in Cedar & Salt. Ask them to take you off.',

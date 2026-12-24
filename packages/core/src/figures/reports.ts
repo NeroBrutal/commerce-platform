@@ -6,9 +6,11 @@ import type { Staff } from '../access/callers.js';
 import { can } from '../access/permissions.js';
 import { audit } from '../audit/audit.js';
 import { eq } from 'drizzle-orm';
+import sharp from 'sharp';
 import { Database, type StoreTx } from '../db/database.js';
 import { stores } from '../db/schema.js';
 import { invalid, notFound } from '../errors.js';
+import { MediaLibrary, STORE_LOGO } from '../files/media-library.js';
 import { MOST_ROWS, toCsv, toXlsx, type SheetCell, type CellKind, type Sheet } from '../files/spreadsheets.js';
 import { CurrentStaff, Endpoint, Input } from '../http/endpoint.js';
 import { PublicAddress } from '../http/public-address.js';
@@ -16,6 +18,7 @@ import { ModuleCatalog } from '../modules/catalog.js';
 import type { FigureMeasure } from './figures.js';
 import { Figures, narrowed, periodOf, periodView, rangeFields, textView } from './figures.service.js';
 import { timeKeys, type TimeUnit, type Window } from './periods.js';
+import { reportPdf, type StoreLogo } from './report-pdf.js';
 
 type Text = Record<'en' | 'ar', string>;
 type Language = 'en' | 'ar';
@@ -150,6 +153,8 @@ const fileFields = {
 };
 export const reportExportQuery = reportQuery.extend({
   ...fileFields,
+  /** A PDF has the chart and the table, laid out to read and print; CSV and Excel have the numbers. */
+  format: z.enum(['csv', 'xlsx', 'pdf']),
   /** The numbers to put in the file, by id, as "sales,orders"; left out, every one. */
   show: z.string().max(400).optional(),
 });
@@ -214,6 +219,7 @@ export class Reports {
     @Inject(ModuleCatalog) private readonly modules: ModuleCatalog,
     @Inject(Figures) private readonly figures: Figures,
     @Optional() @Inject(PublicAddress) private readonly address?: PublicAddress,
+    @Optional() @Inject(MediaLibrary) private readonly library?: MediaLibrary,
   ) {}
 
   list(staff: Staff): Promise<z.input<typeof reportSummary>[]> {
@@ -252,18 +258,60 @@ export class Reports {
   }
 
   /** The report as a file, with the change beside each number, and a line in Activity. */
-  file(staff: Staff, id: string, query: z.output<typeof reportExportQuery>) {
+  file(staff: Staff, id: string, query: z.output<typeof reportExportQuery>): Promise<ReportFile> {
     return this.db.inStore(staff.storeId, async (tx) => {
       const answer = await this.work(tx, staff, id, query);
-      const sheet = sheetOf(answer, query.language, query.show?.split(',').filter(Boolean) ?? []);
+      const show = query.show?.split(',').filter(Boolean) ?? [];
+      const sheet = sheetOf(answer, query.language, show);
+      const name = `${id}-${answer.group.id}-${dayOf(answer.from)}-${dayOf(answer.to, true)}`;
+      let body: Buffer | string;
+      if (query.format === 'pdf') {
+        const [store] = await tx.select({ name: stores.name }).from(stores).where(eq(stores.id, tx.storeId));
+        body = await reportPdf({
+          answer,
+          language: query.language,
+          show,
+          store: { name: store!.name, logo: await this.logo(tx) },
+          filters: await this.filterWords(tx, answer, query.language),
+          madeAt: new Date(),
+        });
+      } else body = query.format === 'csv' ? toCsv(sheet) : toXlsx(sheet);
       await audit(tx, staff, {
         storeId: tx.storeId,
         action: 'report.exported',
         subject: said(answer.report.label, 'en'),
         details: { report: id, format: query.format, group: answer.group.id, rows: sheet.rows.length },
       });
-      return { sheet, name: `${id}-${answer.group.id}-${dayOf(answer.from)}-${dayOf(answer.to, true)}` };
+      return { name, format: query.format, body };
     });
+  }
+
+  /** The store's logo for a PDF, or undefined without one, or when its file cannot be read now. */
+  async logo(tx: StoreTx): Promise<StoreLogo | undefined> {
+    if (!this.library) return undefined;
+    try {
+      const file = await this.library.fileAt(tx, STORE_LOGO, 480);
+      if (!file) return undefined;
+      const { data, info } = await sharp(file.body).png().toBuffer({ resolveWithObject: true });
+      return { png: data, width: info.width, height: info.height };
+    } catch {
+      // A store whose own storage is down still gets its report, with its name alone.
+      return undefined;
+    }
+  }
+
+  /** The filters a report used, in words: "Country: United Arab Emirates, Oman". */
+  async filterWords(tx: StoreTx, answer: ReportAnswer, language: Language): Promise<string[]> {
+    const lines: string[] = [];
+    for (const [id, keys] of Object.entries(answer.filters)) {
+      if (answer.unfiltered.includes(id) || keys.length === 0) continue;
+      const filter = this.modules.filters.get(id)?.filter;
+      if (!filter) continue;
+      const choices = new Map((await filter.choices(tx, 500)).map((choice) => [choice.key, choice.name]));
+      const names = keys.map((key) => said(choices.get(key), language, key));
+      lines.push(`${said(filter.label, language)}: ${names.join(language === 'ar' ? '، ' : ', ')}`);
+    }
+    return lines;
   }
 
   /** The records behind a row as a file, up to the most a file holds, and a line in Activity. */
@@ -312,7 +360,8 @@ export class Reports {
           rows: sheet.rows.length,
         },
       });
-      return { sheet, name: `${id}-${said(report.records.label, 'en').toLowerCase()}-${dayOf(window.from)}` };
+      const name = `${id}-${said(report.records.label, 'en').toLowerCase()}-${dayOf(window.from)}`;
+      return { name, format: query.format, body: query.format === 'csv' ? toCsv(sheet) : toXlsx(sheet) };
     });
   }
 
@@ -462,18 +511,25 @@ const dayIn = (iso: string, zone: string) =>
 const TYPES = {
   csv: 'text/csv; charset=utf-8',
   xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  pdf: 'application/pdf',
 } as const;
 
-/** Sends a sheet as a download. The name is plain letters, so it needs no escaping. */
-function send(response: Response, format: 'csv' | 'xlsx', { sheet, name }: { sheet: Sheet; name: string }) {
-  const file = format === 'csv' ? toCsv(sheet) : toXlsx(sheet);
+/** A report or its records made into a file to download. */
+export interface ReportFile {
+  name: string;
+  format: keyof typeof TYPES;
+  body: Buffer | string;
+}
+
+/** Sends a file as a download. The name is plain letters, so it needs no escaping. */
+function send(response: Response, { name, format, body }: ReportFile) {
   const safe = name.replace(/[^a-z0-9.-]+/gi, '-').slice(0, 120);
   response
     .status(200)
     .setHeader('content-type', TYPES[format])
     .setHeader('content-disposition', `attachment; filename="${safe}.${format}"`)
     .setHeader('cache-control', 'no-store')
-    .send(file);
+    .send(body);
 }
 
 @ApiTags('Reports')
@@ -520,7 +576,7 @@ export class ReportsController {
 
   @Get(':id/export')
   @Endpoint({
-    summary: 'A report as a CSV or Excel file, kept in Activity',
+    summary: 'A report as a CSV, Excel or PDF file (the PDF with its chart), kept in Activity',
     access: 'store-member',
     risk: 'read',
     peopleOnly: true,
@@ -533,7 +589,7 @@ export class ReportsController {
     @Input('query') query: z.output<typeof reportExportQuery>,
     @Res() response: Response,
   ) {
-    send(response, query.format, await this.reports.file(staff, id, query));
+    send(response, await this.reports.file(staff, id, query));
   }
 
   @Get(':id/records/export')
@@ -551,7 +607,7 @@ export class ReportsController {
     @Input('query') query: z.output<typeof recordsExportQuery>,
     @Res() response: Response,
   ) {
-    send(response, query.format, await this.reports.recordsFile(staff, id, query));
+    send(response, await this.reports.recordsFile(staff, id, query));
   }
 }
 

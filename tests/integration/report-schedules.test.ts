@@ -173,8 +173,14 @@ describe('report schedules', () => {
     expect(email!.text).toContain('Sales: AED\u00a0150.00 (+275%, was AED\u00a040.00)');
     expect(email!.text).toContain('1. United Arab Emirates: AED\u00a0100.00');
     expect(email!.text).toContain('https://dash.example/schedules/reports/sales.sales?period=custom&from=');
-    expect(email!.attachments).toHaveLength(1);
-    const xlsx = email!.attachments![0]!.content;
+    // The report as a PDF to read, and as an Excel file to work with.
+    expect(email!.attachments!.map((file) => file.type)).toEqual([
+      'application/pdf',
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    ]);
+    expect(email!.attachments![0]!.name).toMatch(/^sales\.sales-\d{4}-\d{2}-\d{2}\.pdf$/);
+    expect(email!.attachments![0]!.content.subarray(0, 5).toString()).toBe('%PDF-');
+    const xlsx = email!.attachments![1]!.content;
     expect(xlsx.subarray(0, 2).toString()).toBe('PK');
     expect(whatsapp!.attachments).toBeUndefined();
     expect(whatsapp!.subject).toBeUndefined();

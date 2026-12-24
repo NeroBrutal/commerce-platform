@@ -291,7 +291,8 @@ and every change shows in the audit log.
       actions (Phase 4) ([docs/assistant-charts.md](docs/assistant-charts.md))
 - [x] 5.7 Fast figures over years of data: summary tables kept up to date by the worker
       ([docs/summaries.md](docs/summaries.md))
-- [ ] 5.8 Reports as PDF made on the server, with Arabic text shaped right, attached to scheduled emails
+- [x] 5.8 Reports as PDF made on the server, with Arabic text shaped right, attached to scheduled emails
+      ([docs/reports.md](docs/reports.md#the-files)). With `pdfkit` and `bidi-js` (approved 2026-12-23)
 - [ ] 5.9 Pin a chart from the assistant's answer to a dashboard
 
 **Done when** a business owner sees how the business is doing on Home without asking anyone, and can answer a new
@@ -418,6 +419,5 @@ Our own payment processing, a drag-and-drop website builder, and running outside
 
 ## Next steps
 
-1. Phase 5: 5.8, reports as PDF made on the server (Arabic shaped right) for scheduled emails; then 5.9, pinning an
-   assistant's chart to a dashboard.
+1. Phase 5: 5.9, pinning an assistant's chart to a dashboard.
 2. Settle 0.2 (the name and logo) and 0.3 (the first customer).

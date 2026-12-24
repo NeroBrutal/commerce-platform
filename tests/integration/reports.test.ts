@@ -1,5 +1,6 @@
 import { inflateRawSync } from 'node:zlib';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { samples } from '../pictures.js';
 import { writeOrders } from './orders.js';
 import { ADMIN, startPlatform, type Platform } from './platform.js';
 
@@ -199,6 +200,32 @@ describe('exports', () => {
     expect(lines.at(-1)).toMatch(/^المجموع,175\.00,/);
     const activity = (await admin('GET', `${store}/activity`)).body.items;
     expect(activity[0]).toMatchObject({ action: 'report.exported', subject: 'Sales' });
+  });
+
+  it('gives the report as a PDF with the store’s logo, and keeps it in Activity', async () => {
+    const picture = await fetch(`${platform.base}/v1${store}/pictures?name=logo.png`, {
+      method: 'POST',
+      headers: { 'content-type': 'image/png', authorization: `Bearer ${await platform.token(ADMIN.email)}` },
+      body: new Uint8Array(await samples.photo()),
+    });
+    expect(picture.status).toBe(201);
+    const { id } = (await picture.json()) as { id: string };
+    expect((await admin('PATCH', store, { logoPictureId: id })).status).toBe(200);
+    const { response, bytes } = await download(
+      `${store}/reports/sales.sales/export?format=pdf&period=7d&group=country&language=ar`,
+    );
+    expect(response.status).toBe(200);
+    expect(response.headers.get('content-type')).toBe('application/pdf');
+    expect(response.headers.get('content-disposition')).toMatch(
+      /^attachment; filename="sales\.sales-country-.*\.pdf"$/,
+    );
+    const pdf = bytes.toString('latin1');
+    expect(pdf.startsWith('%PDF-')).toBe(true);
+    expect(pdf).toContain('NotoSansArabic');
+    expect(pdf).toContain('/Subtype /Image');
+    const activity = (await admin('GET', `${store}/activity`)).body.items;
+    expect(activity[0]).toMatchObject({ action: 'report.exported', subject: 'Sales' });
+    await admin('PATCH', store, { logoPictureId: null });
   });
 
   it('holds only the numbers asked for', async () => {

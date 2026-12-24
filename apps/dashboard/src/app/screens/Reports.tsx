@@ -29,7 +29,16 @@ import {
   type Range,
   type Text,
 } from '@commerce/ui';
-import { ArrowDown, ArrowUp, CalendarClock, ChevronsUpDown, FileSpreadsheet, FileText, Printer, X } from 'lucide-react';
+import {
+  ArrowDown,
+  ArrowUp,
+  CalendarClock,
+  ChevronsUpDown,
+  FileDown,
+  FileSpreadsheet,
+  FileText,
+  X,
+} from 'lucide-react';
 import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { OneSchedule, ScheduleDialog, ScheduleList } from './ReportSchedules.js';
 
@@ -52,8 +61,7 @@ const text = {
   chart: { en: 'Chart', ar: 'الرسم' },
   csv: { en: 'CSV', ar: 'CSV' },
   excel: { en: 'Excel', ar: 'Excel' },
-  print: { en: 'PDF', ar: 'PDF' },
-  printNote: { en: 'Print, or save as PDF', ar: 'اطبع، أو احفظ بصيغة PDF' },
+  pdf: { en: 'PDF', ar: 'PDF' },
   exportOf: { en: 'Export the report as', ar: 'تصدير التقرير بصيغة' },
   exportRecords: { en: 'Export these as', ar: 'تصدير هذه بصيغة' },
   total: { en: 'Total', ar: 'المجموع' },
@@ -261,7 +269,7 @@ function Viewing({ report, filters }: { report: ReportSummary; filters: Catalog[
   asked?.set('group', view.group.id);
   const answer = useApi<Answer>(asked ? at(`/reports/${report.id}?${asked}`) : null);
   const data = answer.data;
-  const fileOf = (format: 'csv' | 'xlsx', records = false) => {
+  const fileOf = (format: 'csv' | 'xlsx' | 'pdf', records = false) => {
     const query = new URLSearchParams(asked);
     query.set('format', format);
     query.set('language', language);
@@ -293,10 +301,10 @@ function Viewing({ report, filters }: { report: ReportSummary; filters: Catalog[
             <FileSpreadsheet aria-hidden size={15} />
             {say(text.excel)}
           </a>
-          <Button title={say(text.printNote)} onClick={() => window.print()}>
-            <Printer aria-hidden size={15} />
-            {say(text.print)}
-          </Button>
+          <a className="button button-plain" href={asked ? fileOf('pdf') : undefined} download>
+            <FileDown aria-hidden size={15} />
+            {say(text.pdf)}
+          </a>
           {can('reports.schedule') ? (
             <Button onClick={() => setScheduling(true)}>
               <CalendarClock aria-hidden size={15} />

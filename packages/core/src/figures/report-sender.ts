@@ -19,6 +19,8 @@ import {
   type SendProblem,
   type Skipped,
 } from './report-schedules.js';
+import { changeOf, daysOf, said, valueOf } from './report-format.js';
+import { reportPdf } from './report-pdf.js';
 import { reportPath, sheetOf, type ReportAnswer, type Reports } from './reports.js';
 
 type Language = 'en' | 'ar';
@@ -39,7 +41,10 @@ const words = {
   vs: { en: 'against', ar: 'مقابل' },
   was: { en: 'was', ar: 'كان' },
   top: { en: 'Biggest by', ar: 'الأكبر حسب' },
-  attached: { en: 'The whole report is in the attached Excel file.', ar: 'التقرير كاملًا في ملف Excel المرفق.' },
+  attached: {
+    en: 'The whole report is in the attached PDF and Excel files.',
+    ar: 'التقرير كاملًا في ملفَي PDF وExcel المرفقين.',
+  },
   open: { en: 'Open it in the dashboard:', ar: 'افتحه في لوحة التحكم:' },
   why: {
     en: 'You get this because {maker} added you to “{name}” in {store}. Ask them to take you off.',
@@ -47,45 +52,6 @@ const words = {
   },
   nothing: { en: 'Nothing in this period.', ar: 'لا شيء في هذه الفترة.' },
 } satisfies Record<string, Text>;
-
-const localeOf = (language: Language) => (language === 'ar' ? 'ar-AE-u-nu-latn' : 'en-GB');
-const said = (text: Partial<Text> | undefined, language: Language, fallback = '') =>
-  text?.[language] || text?.en || text?.ar || fallback;
-
-/** A number as people read it: money with its currency, counts with separators. */
-function valueOf(value: number | null | undefined, measure: string, currency: string, language: Language) {
-  if (value == null) return '–';
-  if (measure === 'money') {
-    const digits =
-      new Intl.NumberFormat('en', { style: 'currency', currency }).resolvedOptions().maximumFractionDigits ?? 2;
-    return new Intl.NumberFormat(localeOf(language), { style: 'currency', currency }).format(value / 10 ** digits);
-  }
-  if (measure === 'percent') return new Intl.NumberFormat(localeOf(language), { style: 'percent' }).format(value);
-  return new Intl.NumberFormat(localeOf(language)).format(value);
-}
-
-const changeOf = (now: number | null | undefined, before: number | null | undefined, language: Language) =>
-  now == null || before == null || before === 0
-    ? undefined
-    : new Intl.NumberFormat(localeOf(language), {
-        style: 'percent',
-        maximumFractionDigits: Math.abs((now - before) / before) < 0.1 ? 1 : 0,
-        signDisplay: 'exceptZero',
-      }).format((now - before) / Math.abs(before));
-
-/** The days of a period on the store's clock, as "22 Dec 2026" or "1 – 7 Dec 2026". */
-function daysOf(from: Date, to: Date, zone: string, language: Language) {
-  const format = new Intl.DateTimeFormat(localeOf(language), {
-    timeZone: zone,
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-  });
-  const last = new Date(to.getTime() - 1);
-  const first = format.format(from);
-  const end = format.format(last);
-  return first === end ? first : format.formatRange(from, last);
-}
 
 /**
  * What a scheduled report says in a message: the period, each total with its change, the biggest rows when it is
@@ -314,7 +280,9 @@ export class ReportSender {
     }
     const members = await membersOf(tx, schedule.recipients);
     const on = await this.tools.figures.switchedOn(tx);
-    return { schedule, store: store!, answer, maker, members, on };
+    const logo = await this.tools.reports.logo(tx);
+    const filters = await this.tools.reports.filterWords(tx, answer, schedule.language);
+    return { schedule, store: store!, answer, maker, members, on, logo, filters };
   }
 
   /** The person or agent key who made the schedule, with their rights now: undefined once they have none here. */
@@ -366,16 +334,31 @@ export class ReportSender {
     send: Send,
     prepared: Awaited<ReturnType<ReportSender['prepare']>>,
   ): Promise<{ delivered: string[]; skipped: Skipped[]; failures: string[] }> {
-    const { schedule, store, answer, members, on } = prepared;
+    const { schedule, store, answer, members, on, logo, filters } = prepared;
     const services = await this.tools.connectors.use(storeId, 'messaging');
     const serviceFor = (channel: Channel) => services.find((service) => service.channels.includes(channel));
     const language = schedule.language;
     const sheet = sheetOf(answer, language, schedule.view.show);
-    const file = {
-      name: `${schedule.reportId}-${new Date(send.dueAt).toISOString().slice(0, 10)}.xlsx`,
-      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-      content: toXlsx(sheet),
-    };
+    const fileName = `${schedule.reportId}-${new Date(send.dueAt).toISOString().slice(0, 10)}`;
+    const files = [
+      {
+        name: `${fileName}.pdf`,
+        type: 'application/pdf',
+        content: await reportPdf({
+          answer,
+          language,
+          show: schedule.view.show,
+          store: { name: store.name, logo },
+          filters,
+          madeAt: new Date(),
+        }),
+      },
+      {
+        name: `${fileName}.xlsx`,
+        type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        content: toXlsx(sheet),
+      },
+    ];
     const link = reportLink(this.tools.dashboardUrl, store.slug, schedule, answer, store.zone);
     const delivered = [...send.delivered];
     const skipped: Skipped[] = [];
@@ -421,7 +404,7 @@ export class ReportSender {
             ...(channel === 'email' ? { subject: message.subject } : {}),
             text: message.text,
             idempotencyKey: key,
-            ...(attached ? { attachments: [file] } : {}),
+            ...(attached ? { attachments: files } : {}),
           });
           delivered.push(key);
           // Kept at once: a worker that stops halfway sends only the rest next time.

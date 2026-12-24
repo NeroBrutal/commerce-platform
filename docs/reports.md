@@ -58,7 +58,7 @@ protection: one store never sees another's rows or records.
 | `GET /stores/:storeId/reports/:id/records/export` | The records behind a row as a file                    | no     |
 
 They take the same range as figures (`period`, `from`, `to`, `compare`, `filter=id:v1,v2`) and `group`. Records take
-`key`, `limit` (up to 100) and `after`. Exports take `format` (`csv` or `xlsx`), `language` (`en` or `ar`, for the
+`key`, `limit` (up to 100) and `after`. Exports take `format` (`csv`, `xlsx`, or `pdf` for the report itself), `language` (`en` or `ar`, for the
 headings and names) and, for the report, `show` (the numbers to put in, such as `sales,orders`). An unknown group or
 number is refused (422). A report's answer has `link`: the dashboard page showing the same days, group and filters, for
 an agent to give a person.
@@ -69,7 +69,7 @@ most 50,000 records.
 
 ## The files
 
-`packages/core/src/files/spreadsheets.ts` writes both, with no outside package:
+`packages/core/src/files/spreadsheets.ts` writes the CSV and Excel files, with no outside package:
 
 - **CSV**: UTF-8 with a byte-order mark (so Excel reads Arabic), lines ending CRLF, money with its decimal point,
   changes as percentages. A text starting with `=`, `+`, `-`, `@`, a tab or a return gets a leading `'`, so a
@@ -77,10 +77,25 @@ most 50,000 records.
 - **Excel** (`.xlsx`): numbers, money (with the currency's digits), percentages and dates as real cells, a frozen
   heading row, column widths, the total row in bold, and right to left in Arabic.
 
-**PDF** is the browser's own print: the PDF button prints the page without the menu, the controls or the buttons, with
-the period, comparison and grouping written above the chart. A PDF made on the server is a later item (5.8).
+**PDF** is made on the server (`packages/core/src/figures/report-pdf.ts`, with pdfkit), so the button, a scheduled
+email and any later use give the same file. On A4, turned to landscape when the table has more than five columns of
+numbers:
 
-A report can be sent to the team on a schedule, by email (with the Excel file) or WhatsApp: see
+- the store's logo (from the media library, made into a PNG) and name, the report's name, the period, the grouping and
+  the period it is set beside, and the filters in words ("Country: United Arab Emirates, Oman");
+- a chart of the first number shown: over time with the earlier period dashed for a date group, the biggest twelve as
+  bars otherwise, in the dashboard's light colours;
+- the table: each number with its change (green or red as the number is good going up or down), the headings again on
+  every page, and the total in bold;
+- on every page, the store, the report, when it was made on the store's clock, and "Page 2 of 3".
+
+In Arabic the whole page runs right to left, the charts mirrored like the screen's. Each line is split by the Unicode
+bidirectional algorithm (bidi-js) into runs, put in display order; an Arabic run goes whole to the font, which joins and
+turns its letters, while numbers stay left to right and brackets are mirrored. Text is in Noto Sans and Noto Sans
+Arabic (`packages/core/assets/fonts`, under the SIL Open Font License in `OFL.txt`), each piece in the font that has its
+letters. A logo that cannot be read leaves the store's name alone.
+
+A report can be sent to the team on a schedule, by email (with the PDF and Excel files) or WhatsApp: see
 [report-schedules.md](report-schedules.md).
 
 ## On the screen
@@ -111,7 +126,10 @@ sales are what those products sold for (their order lines), and an order's "Coun
 ## Checking
 
 `tests/unit/spreadsheets.test.ts` checks CSV quoting and the formula guard, the Excel file read back from its zip, and
-the days, weeks and months of a period. `tests/integration/reports.test.ts` checks that the rows add up to the total
+the days, weeks and months of a period. `tests/unit/report-pdf.test.ts` checks the order of Arabic, English, numbers
+and brackets on one line, that the marks steering direction are dropped, a table going on to a second page, and the
+fonts in the file. `tests/integration/reports.test.ts` checks that the rows add up to the total
 and match the figures, every group and its names, that the records add up to their row (lines for a product), the
 filters, that one store never sees another's report, roles and a switched-off app, an unknown group, and each export:
-its headers, its content in English and Arabic, the numbers asked for, and its line in Activity.
+its headers, its content in English and Arabic, the numbers asked for, a PDF in Arabic with the store's logo, and its
+line in Activity.

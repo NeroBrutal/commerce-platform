@@ -27,7 +27,7 @@ It keeps the report as it was shown when it was made: its grouping, the numbers 
 
 - **Email**: the report's name and period as the subject; then the store, the grouping and the earlier period; each
   number with its change (`Sales: AED 150.00 (+275%, was AED 40.00)`); the five biggest rows when it is not grouped by
-  date; the Excel file attached; and a link that opens the same view in the dashboard for the same dates. It ends with
+  date; the report as a PDF and as an Excel file attached ([reports.md](reports.md#the-files)); and a link that opens the same view in the dashboard for the same dates. It ends with
   who added the person, so they know why they get it.
 - **WhatsApp**: the same summary and link, without the file.
 
@@ -77,15 +77,12 @@ reason), in the name of whoever made it.
 Send times and periods are worked out on the store's clock, so a change to summer time moves neither. The worker needs
 `DASHBOARD_URL` for the links.
 
-A PDF made on the server (with Arabic text shaped right) is a later item; until then the Excel file and the dashboard
-link carry the report, and the dashboard prints it as a PDF.
-
 ## Checking
 
 `tests/unit/report-schedules.test.ts` checks the next send times (today or tomorrow, chosen weekdays, the 1st of the
 month, a change of the clock), the period each send is about, the message in English and Arabic and the dashboard link.
 `tests/integration/report-schedules.test.ts` checks the WhatsApp number, who may be picked, what is refused, that the
-numbers sent are the report's, the Excel file attached, that one store never sees another's schedules, that two workers
+numbers sent are the report's, the PDF and Excel files attached, that one store never sees another's schedules, that two workers
 send once, the tries and the failure, people who left or lost the right to read, a send that reaches nobody, an agent
 making and sending one and its schedule pausing when the key is cancelled, the maker leaving and someone taking it
 over, and every line in Activity.
