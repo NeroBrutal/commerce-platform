@@ -1,5 +1,17 @@
 import { CurrentStaff, Endpoint, Input, listQuery, pageOf, type Staff } from '@commerce/core';
-import { Controller, Delete, Get, Inject, Param, ParseUUIDPipe, Patch, Post, Res, type Type } from '@nestjs/common';
+import {
+  Controller,
+  Delete,
+  Get,
+  Inject,
+  Param,
+  ParseUUIDPipe,
+  Patch,
+  Post,
+  Put,
+  Res,
+  type Type,
+} from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import type { Response } from 'express';
 import { z } from 'zod';
@@ -17,8 +29,10 @@ import {
   invoiceInput,
   paymentInput,
 } from './documents.service.js';
+import { registrationInput, registrationView, TaxRegistrationService, usualInput } from './registration.js';
 import {
   customerChoice,
+  customerTaxInput,
   PartiesService,
   supplierChange,
   supplierInput,
@@ -411,6 +425,23 @@ export class PartiesController {
     return this.service.customers(staff.storeId, query);
   }
 
+  @Patch('customers/:id/tax')
+  @Endpoint({
+    summary:
+      "Set a customer's tax number and, in India, their state, as a tax invoice shows them. The number is checked against the customer's country",
+    access: SALES,
+    risk: 'change',
+    body: customerTaxInput,
+    returns: customerChoice,
+  })
+  customerTax(
+    @CurrentStaff() staff: Staff,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Input('body') body: z.output<typeof customerTaxInput>,
+  ) {
+    return this.service.customerTax(staff, id, body);
+  }
+
   @Get('taxes')
   @Endpoint({ summary: 'The tax rates lines can carry', access: VIEW, risk: 'read', returns: z.array(taxView) })
   taxes(@CurrentStaff() staff: Staff) {
@@ -444,5 +475,50 @@ export class PartiesController {
     @Input('body') body: z.output<typeof taxChange>,
   ) {
     return this.service.changeTax(staff, id, body);
+  }
+}
+
+@ApiTags('Invoicing')
+@Controller('stores/:storeId/invoicing/tax-registration')
+export class TaxRegistrationController {
+  constructor(@Inject(TaxRegistrationService) private readonly service: TaxRegistrationService) {}
+
+  @Get()
+  @Endpoint({
+    summary:
+      "The store's tax registration (TRN, VAT number or GSTIN, emirate or state, and its tax periods), and the return its country files",
+    access: VIEW,
+    risk: 'read',
+    returns: registrationView,
+  })
+  read(@CurrentStaff() staff: Staff) {
+    return this.service.read(staff.storeId);
+  }
+
+  @Put()
+  @Endpoint({
+    summary:
+      'Save the tax registration. From its first day, invoices are tax invoices and every line needs a tax rate. Once a return is filed, the periods stay as they are',
+    access: TAXES,
+    risk: 'change',
+    body: registrationInput,
+    returns: registrationView,
+  })
+  save(@CurrentStaff() staff: Staff, @Input('body') body: z.output<typeof registrationInput>) {
+    return this.service.save(staff, body);
+  }
+
+  @Post('usual-rates')
+  @Endpoint({
+    summary:
+      'Add the tax rates a store of its country usually needs, skipping any it has by name. In India, name the GST rates charged, such as [5, 18]',
+    access: TAXES,
+    risk: 'change',
+    body: usualInput,
+    returns: z.array(taxView),
+    status: 201,
+  })
+  usual(@CurrentStaff() staff: Staff, @Input('body') body: z.output<typeof usualInput>) {
+    return this.service.usual(staff, body);
   }
 }

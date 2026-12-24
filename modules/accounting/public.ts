@@ -5,9 +5,11 @@ export {
   accountsById,
   afterLock,
   bookDays,
+  lockTaxThrough,
   numbersOf,
   postEntry,
   reverseEntry,
+  taxLockOf,
   type EntryLine,
   type Posting,
 } from './server/posting.js';

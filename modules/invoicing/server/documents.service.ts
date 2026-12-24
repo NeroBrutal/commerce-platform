@@ -41,6 +41,7 @@ import {
   stateOf,
   thousandthsOf,
 } from './amounts.js';
+import { registeredOn, registrationOf, type Registration } from './registration.js';
 import {
   advances,
   advanceUses,
@@ -51,11 +52,14 @@ import {
   KINDS,
   payments,
   suppliers,
+  TAX_KINDS,
+  TAXED_KINDS,
   taxes,
   type Kind,
   type LineTaxPart,
   type Side,
 } from './tables.js';
+import { placeName, SCHEMES } from '../common/places.js';
 
 /** More lines than this is an import, not an invoice. */
 export const MOST_LINES = 200;
@@ -78,6 +82,14 @@ const lineInput = z.object({
   unitPrice: z.int({ error: 'Enter a price' }).min(0).max(MOST_PRICE),
   accountId: z.uuid({ error: 'Choose an account' }),
   taxId: z.uuid().nullable().default(null),
+  /** India: the HSN code of the goods or SAC code of the service, 4 to 8 digits. */
+  code: z
+    .string()
+    .trim()
+    .regex(/^(\d{4,8})?$/, 'Enter the HSN or SAC code: 4 to 8 digits')
+    .transform((value) => value || null)
+    .nullable()
+    .default(null),
 });
 
 /** What every document has. No defaults here, so a change leaves alone what it does not send. */
@@ -163,6 +175,7 @@ export const documentRow = z.object({
   /** What is still owed on it: nothing for a draft or a cancelled one. */
   open: z.number(),
 });
+const text = z.object({ en: z.string(), ar: z.string() });
 export const documentView = documentRow.extend({
   party: z.object({
     id: z.string(),
@@ -172,8 +185,25 @@ export const documentView = documentRow.extend({
     city: z.string().nullable(),
     country: z.string().nullable(),
     taxNumber: z.string().nullable(),
+    /** India: the state's GST code. */
+    region: z.string().nullable(),
   }),
   notes: z.string(),
+  /** India: where the supply is made, as its state's GST code and name; null outside India. */
+  place: z.object({ code: z.string(), name: z.string() }).nullable(),
+  /**
+   * The store's tax registration on the document's date, for a tax invoice: its scheme, number and the name and
+   * address on it. Null when the store was not registered then.
+   */
+  seller: z
+    .object({
+      scheme: z.enum(SCHEMES),
+      taxNumber: z.string(),
+      legalName: z.string(),
+      address: z.string(),
+      placeName: text,
+    })
+    .nullable(),
   lines: z.array(
     z.object({
       id: z.string(),
@@ -182,12 +212,28 @@ export const documentView = documentRow.extend({
       unitPrice: z.number(),
       account: z.object({ id: z.string(), code: z.string(), name }),
       tax: z.object({ id: z.string(), name, rateText: z.string() }).nullable(),
+      /** The rate's kind when the line was saved. */
+      kind: z.enum(TAX_KINDS).nullable(),
+      /** India: the HSN or SAC code. */
+      code: z.string().nullable(),
       net: z.number(),
+      /** The tax charged on it; reverse charge is not charged, so it is nothing there. */
       taxAmount: z.number(),
     }),
   ),
-  /** The tax by part and rate, as printed below the lines: "VAT 5%". */
-  taxes: z.array(z.object({ name: z.string(), rate: z.number(), rateText: z.string(), amount: z.number() })),
+  /**
+   * The tax by part and rate, as printed below the lines: "VAT 5%". Reverse charge is the tax the store accounts for
+   * itself, not in the total.
+   */
+  taxes: z.array(
+    z.object({
+      name: z.string(),
+      rate: z.number(),
+      rateText: z.string(),
+      amount: z.number(),
+      reverseCharge: z.boolean(),
+    }),
+  ),
   credits: numbered.nullable(),
   entry: numbered.nullable(),
   cancelEntry: numbered.nullable(),
@@ -278,7 +324,8 @@ export class DocumentsService {
     return this.db.inStore(by.storeId, async (tx) => {
       if (KIND_INFO[input.kind].side !== side) throw invalid({ kind: 'This kind of document is on the other side' });
       const [store] = await tx.select({ currency: stores.currency }).from(stores).where(eq(stores.id, tx.storeId));
-      const checked = await this.check(tx, input.kind, input);
+      const context = await taxContext(tx, side, input.partyId, input.date);
+      const checked = await this.check(tx, input.kind, input, context);
       const [made] = await tx
         .insert(documents)
         .values({
@@ -291,9 +338,10 @@ export class DocumentsService {
           notes: input.notes,
           creditsId: input.creditsId,
           currency: store!.currency,
+          place: context.place,
         })
         .returning({ id: documents.id });
-      await this.writeLines(tx, made!.id, input.kind, input.lines);
+      await this.writeLines(tx, made!.id, input.kind, input.lines, context.interState);
       await audit(tx, by, {
         storeId: by.storeId,
         action: 'document.drafted',
@@ -324,9 +372,11 @@ export class DocumentsService {
             unitPrice: line.unitPrice,
             accountId: line.accountId,
             taxId: line.taxId,
+            code: line.code,
           })),
       };
-      const checked = await this.check(tx, current.kind, next);
+      const context = await taxContext(tx, side, next.partyId, next.date);
+      const checked = await this.check(tx, current.kind, next, context);
       await tx
         .update(documents)
         .set({
@@ -336,10 +386,11 @@ export class DocumentsService {
           reference: next.reference,
           notes: next.notes,
           creditsId: next.creditsId,
+          place: context.place,
         })
         .where(eq(documents.id, id));
       await tx.delete(lines).where(eq(lines.documentId, id));
-      await this.writeLines(tx, id, current.kind, next.lines);
+      await this.writeLines(tx, id, current.kind, next.lines, context.interState);
       await audit(tx, by, {
         storeId: by.storeId,
         action: 'document.changed',
@@ -370,18 +421,24 @@ export class DocumentsService {
     return this.db.inStore(by.storeId, async (tx) => {
       const current = await this.draftFor(tx, side, id);
       const saved = await tx.select().from(lines).where(eq(lines.documentId, id)).orderBy(asc(lines.position));
-      await this.check(tx, current.kind, {
-        ...current,
-        partyId: (current.customerId ?? current.supplierId)!,
-        lines: saved.map((line) => ({ ...line, quantity: line.quantity })),
-      });
+      const partyId = (current.customerId ?? current.supplierId)!;
+      const context = await taxContext(tx, side, partyId, current.date);
+      await this.check(
+        tx,
+        current.kind,
+        { ...current, partyId, lines: saved.map((line) => ({ ...line, quantity: line.quantity })) },
+        context,
+        true,
+      );
       await tx.delete(lines).where(eq(lines.documentId, id));
       await this.writeLines(
         tx,
         id,
         current.kind,
         saved.map((line) => ({ ...line, quantity: line.quantity })),
+        context.interState,
       );
+      await tx.update(documents).set({ place: context.place }).where(eq(documents.id, id));
       const [totals] = await tx.select().from(documents).where(eq(documents.id, id));
       if (totals!.total <= 0) throw invalid({ lines: 'The total must be more than nothing' });
       const posted = await tx.select().from(lines).where(eq(lines.documentId, id)).orderBy(asc(lines.position));
@@ -401,7 +458,11 @@ export class DocumentsService {
             accountId: line.accountId,
             description: line.description,
             net: line.net,
-            taxes: line.taxParts.map((part) => ({ accountId: part.accountId, amount: part.amount })),
+            taxes: line.taxParts.map((part) => ({
+              accountId: part.accountId,
+              amount: part.amount,
+              dueAccountId: part.dueAccountId,
+            })),
           })),
         ),
       });
@@ -464,6 +525,8 @@ export class DocumentsService {
       if (KIND_INFO[current.kind].credit) throw conflict('DOCUMENT_IS_CREDIT', 'A credit cannot be credited.');
       const kind = SIDE_INFO[side].kinds[1];
       const { today } = await bookDays(tx);
+      const date = today < current.date ? current.date : today;
+      const context = await taxContext(tx, side, (current.customerId ?? current.supplierId)!, date);
       const [made] = await tx
         .insert(documents)
         .values({
@@ -471,11 +534,12 @@ export class DocumentsService {
           kind,
           customerId: current.customerId,
           supplierId: current.supplierId,
-          date: today < current.date ? current.date : today,
-          dueDate: today < current.date ? current.date : today,
+          date,
+          dueDate: date,
           reference: current.number!,
           currency: current.currency,
           creditsId: current.id,
+          place: context.place,
         })
         .returning({ id: documents.id });
       const copied = await tx.select().from(lines).where(eq(lines.documentId, id)).orderBy(asc(lines.position));
@@ -484,6 +548,7 @@ export class DocumentsService {
         made!.id,
         kind,
         copied.map((line) => ({ ...line, quantity: line.quantity })),
+        context.interState,
       );
       await audit(tx, by, {
         storeId: by.storeId,
@@ -712,13 +777,13 @@ export class DocumentsService {
     return this.db.inStore(by.storeId, async (tx) => {
       const document = await this.find(tx, side, id);
       const [store] = await tx
-        .select({ name: stores.name, country: stores.country })
+        .select({ name: stores.name, country: stores.country, zone: stores.timeZone })
         .from(stores)
         .where(eq(stores.id, tx.storeId));
       const body = await documentPdf({
         document,
         language,
-        store: { name: store!.name, country: store!.country, logo: await storeLogo(this.library, tx) },
+        store: { ...store!, logo: await storeLogo(this.library, tx) },
         madeAt: new Date(),
       });
       await audit(tx, by, {
@@ -733,7 +798,11 @@ export class DocumentsService {
 
   // Helpers ---------------------------------------------------------------------------------------------------------
 
-  /** The customer or supplier, the lines' accounts and taxes, the credited document and the due date are right. */
+  /**
+   * The customer or supplier, the lines' accounts and taxes, the credited document and the due date are right. When it
+   * is being posted while the store is registered for tax, every line carries a rate, and in India the customer's or
+   * supplier's state is known and every rate has its parts for a supply to another state when it needs them.
+   */
   private async check(
     tx: StoreTx,
     kind: Kind,
@@ -742,6 +811,8 @@ export class DocumentsService {
       date: string;
       lines: Pick<LineInput, 'accountId' | 'taxId' | 'quantity' | 'unitPrice'>[];
     },
+    context: TaxContext,
+    posting = false,
   ) {
     const side = KIND_INFO[kind].side;
     const wrong: Record<string, string> = {};
@@ -792,19 +863,36 @@ export class DocumentsService {
         else if (rate.archived) wrong[`lines.${i}.taxId`] = 'This tax rate is archived';
         else if (rate.applies !== 'both' && rate.applies !== side) {
           wrong[`lines.${i}.taxId`] = `This rate is for ${rate.applies} only`;
+        } else if (context.interState && TAXED_KINDS.includes(rate.kind) && !rate.interState?.length) {
+          wrong[`lines.${i}.taxId`] = 'This rate has no parts for a supply to another state (IGST)';
         }
+      } else if (posting && context.registered) {
+        wrong[`lines.${i}.taxId`] = `Choose a tax rate: the store is registered for ${
+          context.registration!.scheme === 'in_gst' ? 'GST' : 'VAT'
+        }`;
       }
     });
+    if (posting && context.registration?.scheme === 'in_gst' && context.domestic && !context.place) {
+      wrong[partyField] =
+        `Add the ${side === 'sales' ? 'customer' : 'supplier'}'s state: it decides between CGST and SGST, or IGST`;
+    }
     if (Object.keys(wrong).length > 0) throw invalid(wrong);
     return { dueDate };
   }
 
   /** Writes the lines with their amounts and tax worked out, and the document's totals. */
+  /**
+   * Writes the lines with their amounts and tax worked out, and the document's totals. Across a state border (India),
+   * a rate's parts for that are used. Reverse charge is worked out but not charged: the store owes it and recovers it.
+   */
   private async writeLines(
     tx: StoreTx,
     documentId: string,
     kind: Kind,
-    input: Pick<LineInput, 'description' | 'quantity' | 'unitPrice' | 'accountId' | 'taxId'>[],
+    input: (Pick<LineInput, 'description' | 'quantity' | 'unitPrice' | 'accountId' | 'taxId'> & {
+      code?: string | null;
+    })[],
+    interState: boolean,
   ) {
     const side = KIND_INFO[kind].side;
     const taxIds = [...new Set(input.map((line) => line.taxId).filter((id): id is string => !!id))];
@@ -817,12 +905,15 @@ export class DocumentsService {
     const rows = input.map((line, position) => {
       const net = netOf(thousandthsOf(line.quantity)!, line.unitPrice);
       const rate = line.taxId ? rates.get(line.taxId) : undefined;
-      const amounts = rate ? partsOf(net, rate.parts) : [];
-      const taxParts: LineTaxPart[] = (rate?.parts ?? []).map((part, i) => ({
+      const parts = rate ? (interState && rate.interState?.length ? rate.interState : rate.parts) : [];
+      const amounts = partsOf(net, parts);
+      const reverse = rate?.kind === 'reverse_charge';
+      const taxParts: LineTaxPart[] = parts.map((part, i) => ({
         name: part.name,
         rate: part.rate,
-        accountId: (side === 'sales' ? part.salesAccountId : part.purchasesAccountId)!,
+        accountId: (side === 'sales' && !reverse ? part.salesAccountId : part.purchasesAccountId)!,
         amount: amounts[i]!,
+        ...(reverse ? { dueAccountId: part.salesAccountId! } : {}),
       }));
       return {
         storeId: tx.storeId,
@@ -833,8 +924,10 @@ export class DocumentsService {
         unitPrice: line.unitPrice,
         accountId: line.accountId,
         taxId: line.taxId ?? null,
+        kind: rate?.kind ?? null,
+        code: line.code ?? null,
         net,
-        tax: amounts.reduce((sum, each) => sum + each, 0),
+        tax: reverse ? 0 : amounts.reduce((sum, each) => sum + each, 0),
         taxParts,
       };
     });
@@ -931,7 +1024,8 @@ export class DocumentsService {
                 phone: customers.phone,
                 city: customers.city,
                 country: customers.country,
-                taxNumber: sql<string | null>`null`,
+                taxNumber: customers.taxNumber,
+                region: customers.region,
               })
               .from(customers)
               .where(eq(customers.id, document!.customerId!))
@@ -946,6 +1040,7 @@ export class DocumentsService {
                 city: suppliers.city,
                 country: suppliers.country,
                 taxNumber: suppliers.taxNumber,
+                region: suppliers.region,
               })
               .from(suppliers)
               .where(eq(suppliers.id, document!.supplierId!))
@@ -961,15 +1056,17 @@ export class DocumentsService {
       .leftJoin(taxes, eq(taxes.id, lines.taxId))
       .where(eq(lines.documentId, id))
       .orderBy(asc(lines.position));
-    const taxTotals = new Map<string, { name: string; rate: number; amount: number }>();
+    const taxTotals = new Map<string, { name: string; rate: number; amount: number; reverseCharge: boolean }>();
     for (const { line } of shown) {
       for (const part of line.taxParts) {
-        const key = `${part.name}|${part.rate}`;
-        const sum = taxTotals.get(key) ?? { name: part.name, rate: part.rate, amount: 0 };
+        const reverseCharge = !!part.dueAccountId;
+        const key = `${part.name}|${part.rate}|${reverseCharge}`;
+        const sum = taxTotals.get(key) ?? { name: part.name, rate: part.rate, amount: 0, reverseCharge };
         sum.amount += part.amount;
         taxTotals.set(key, sum);
       }
     }
+    const registration = await registrationOf(tx);
     const entryIds = [document!.entryId, document!.cancelEntryId];
     const paid = await tx
       .select({ payment: payments, account: { id: accounts.id, code: accounts.code, name: accounts.name } })
@@ -1024,6 +1121,19 @@ export class DocumentsService {
       ...rowOf(row, today),
       party,
       notes: document!.notes,
+      place: document!.place ? { code: document!.place, name: placeName('in_gst', document!.place, 'en') } : null,
+      seller: registeredOn(registration, document!.date)
+        ? {
+            scheme: registration!.scheme,
+            taxNumber: registration!.taxNumber,
+            legalName: registration!.legalName,
+            address: registration!.address,
+            placeName: {
+              en: placeName(registration!.scheme, registration!.place, 'en'),
+              ar: placeName(registration!.scheme, registration!.place, 'ar'),
+            },
+          }
+        : null,
       lines: shown.map(({ line, account, taxName }) => ({
         id: line.id,
         description: line.description,
@@ -1038,6 +1148,8 @@ export class DocumentsService {
                 rateText: rateText(line.taxParts.reduce((sum, part) => sum + part.rate, 0)),
               }
             : null,
+        kind: line.kind,
+        code: line.code,
         net: line.net,
         taxAmount: line.tax,
       })),
@@ -1185,4 +1297,43 @@ export async function moneyAccount(tx: StoreTx, accountId: string) {
   if (!account || account.type !== 'bank_cash') throw invalid({ accountId: 'Choose a bank or cash account' });
   if (account.archived) throw invalid({ accountId: 'This account is archived' });
   return account;
+}
+
+interface TaxContext {
+  registration: Registration | null;
+  /** Registered on the document's date. */
+  registered: boolean;
+  /** India: the customer or supplier is in India. */
+  domestic: boolean;
+  /** India: the state the supply is made in. */
+  place: string | null;
+  /** India: the supply crosses a state border, or comes from or goes abroad, so IGST applies. */
+  interState: boolean;
+}
+
+/** What a document's tax depends on: the store's registration, and where its customer or supplier is. */
+async function taxContext(tx: StoreTx, side: Side, partyId: string, date: string): Promise<TaxContext> {
+  const registration = await registrationOf(tx);
+  const india = registration?.scheme === 'in_gst';
+  const [party] = !india
+    ? []
+    : side === 'sales'
+      ? await tx
+          .select({ country: customers.country, region: customers.region })
+          .from(customers)
+          .where(eq(customers.id, partyId))
+      : await tx
+          .select({ country: suppliers.country, region: suppliers.region })
+          .from(suppliers)
+          .where(eq(suppliers.id, partyId));
+  // A supplier with no country is taken to be in the store's.
+  const domestic = india && (!party?.country || party.country === 'IN');
+  const place = domestic ? (party?.region ?? null) : null;
+  return {
+    registration,
+    registered: registeredOn(registration, date),
+    domestic,
+    place,
+    interState: india && (!domestic || (!!place && place !== registration!.place)),
+  };
 }

@@ -9,6 +9,10 @@ export const customers = pgTable('customers', {
   phone: text(),
   city: text(),
   country: text().notNull(),
+  /** Their own tax number, when they are registered: shown on tax invoices. */
+  taxNumber: text(),
+  /** Where they are within their country: for India, the state's GST code. */
+  region: text(),
   /** Kept up to date by the worker from the customer's orders (the sales module). */
   orderCount: integer().notNull().default(0),
   totalSpent: money().notNull().default(0),

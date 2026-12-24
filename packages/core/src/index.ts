@@ -34,6 +34,7 @@ export * from './files/pdf.js';
 export * from './files/pictures.js';
 export * from './files/s3-storage.js';
 export * from './files/spreadsheets.js';
+export * from './files/qr.js';
 export * from './files/storage.js';
 export * from './files/store-storage.js';
 export * from './http/endpoint.js';

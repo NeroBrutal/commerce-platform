@@ -34,5 +34,9 @@ export default defineDashboard({
     'supplier.changed': { en: 'changed the supplier', ar: 'عدّل المورد' },
     'tax.added': { en: 'added the tax rate', ar: 'أضاف نسبة الضريبة' },
     'tax.changed': { en: 'changed the tax rate', ar: 'عدّل نسبة الضريبة' },
+    'tax.registration.added': { en: 'registered for tax as', ar: 'سجّل ضريبياً باسم' },
+    'tax.registration.changed': { en: 'changed the tax registration of', ar: 'عدّل التسجيل الضريبي لـ' },
+    'tax.usual.added': { en: 'added the usual tax rates', ar: 'أضاف نسب الضريبة المعتادة' },
+    'customer.tax.changed': { en: 'changed the tax details of', ar: 'عدّل البيانات الضريبية لـ' },
   },
 });

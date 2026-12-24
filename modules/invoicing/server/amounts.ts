@@ -67,8 +67,11 @@ export interface PostedLine {
   accountId: string;
   description: string;
   net: number;
-  /** The tax by the account it goes to. */
-  taxes: { accountId: string; amount: number }[];
+  /**
+   * The tax by the account it goes to. With `dueAccountId` it is reverse charge: the store owes it there and recovers
+   * it on `accountId`, and what the supplier is owed does not change.
+   */
+  taxes: { accountId: string; amount: number; dueAccountId?: string | undefined }[];
 }
 
 /**
@@ -83,8 +86,15 @@ export function documentLines(kind: Kind, partyAccountId: string, total: number,
   const side = (amount: number, debit: boolean) =>
     debit ? { debit: amount, credit: 0 } : { debit: 0, credit: amount };
   const taxes = new Map<string, number>();
+  const due = new Map<string, number>();
+  const add = (into: Map<string, number>, accountId: string, amount: number) =>
+    into.set(accountId, (into.get(accountId) ?? 0) + amount);
   for (const line of lines) {
-    for (const each of line.taxes) taxes.set(each.accountId, (taxes.get(each.accountId) ?? 0) + each.amount);
+    for (const each of line.taxes) {
+      add(taxes, each.accountId, each.amount);
+      // Reverse charge: recovered with the lines, owed on the other side.
+      if (each.dueAccountId) add(due, each.dueAccountId, each.amount);
+    }
   }
   return [
     { accountId: partyAccountId, description: '', ...side(total, owedOnDebit) },
@@ -94,6 +104,7 @@ export function documentLines(kind: Kind, partyAccountId: string, total: number,
       ...side(line.net, !owedOnDebit),
     })),
     ...[...taxes].map(([accountId, amount]) => ({ accountId, description: '', ...side(amount, !owedOnDebit) })),
+    ...[...due].map(([accountId, amount]) => ({ accountId, description: '', ...side(amount, owedOnDebit) })),
   ].filter((line) => line.debit > 0 || line.credit > 0);
 }
 

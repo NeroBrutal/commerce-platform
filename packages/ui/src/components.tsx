@@ -467,9 +467,9 @@ export function Dialog({ title, onClose, children }: { title: string; onClose: (
   );
 }
 
-export function Facts({ items }: { items: [string, ReactNode][] }) {
+export function Facts({ items, className }: { items: [string, ReactNode][]; className?: string }) {
   return (
-    <dl className="facts">
+    <dl className={className ? `facts ${className}` : 'facts'}>
       {items.map(([term, value]) => (
         <div key={term}>
           <dt>{term}</dt>

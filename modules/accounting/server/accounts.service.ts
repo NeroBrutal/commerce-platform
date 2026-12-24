@@ -82,13 +82,13 @@ export class AccountsService {
   }
 
   /** Adds an account inside a transaction another app holds, such as a bank account's own ledger account. */
-  async addAccountIn(tx: StoreTx, by: Staff, input: z.output<typeof accountInput>) {
+  async addAccountIn(tx: StoreTx, by: Staff, input: z.output<typeof accountInput>, role?: string) {
     const [{ n } = { n: 0 }] = await tx.select({ n: sql<number>`count(*)::int` }).from(accounts);
     if (n >= MOST_ACCOUNTS) throw conflict('TOO_MANY_ACCOUNTS', `A store can have at most ${MOST_ACCOUNTS} accounts.`);
     await this.codeIsFree(tx, input.code);
     const [made] = await tx
       .insert(accounts)
-      .values({ ...input, storeId: by.storeId })
+      .values({ ...input, storeId: by.storeId, ...(role ? { role } : {}) })
       .returning();
     await audit(tx, by, {
       storeId: by.storeId,

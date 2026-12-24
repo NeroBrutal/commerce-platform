@@ -14,9 +14,10 @@ import { Inject, Injectable } from '@nestjs/common';
 import { and, asc, desc, eq, ilike, lt, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { accountsById } from '../../accounting/public.js';
-import { customers } from '../../customers/public.js';
+import { customers, setCustomerTax } from '../../customers/public.js';
+import { cleanTaxNumber, isIndianState, taxNumberProblem } from '../common/places.js';
 import { rateText } from './amounts.js';
-import { suppliers, TAX_USES, taxes, type TaxPart } from './tables.js';
+import { suppliers, TAX_KINDS, TAX_USES, TAXED_KINDS, taxes, type TaxKind, type TaxPart } from './tables.js';
 
 const optional = (most: number) =>
   z
@@ -45,6 +46,8 @@ export const supplierInput = z.object({
     .optional()
     .or(z.literal('').transform(() => null)),
   taxNumber: optional(40),
+  /** India: the state's GST code. */
+  region: optional(2),
 });
 export const supplierChange = supplierInput.partial().extend({ archived: z.boolean().optional() });
 export const supplierQuery = listQuery.extend({ archived: z.enum(['true', 'false', 'all']).default('false') });
@@ -55,6 +58,7 @@ export const supplierView = z.object({
   phone: z.string().nullable(),
   city: z.string().nullable(),
   country: z.string().nullable(),
+  region: z.string().nullable(),
   taxNumber: z.string().nullable(),
   archived: z.boolean(),
   createdAt: z.date(),
@@ -66,6 +70,23 @@ export const customerChoice = z.object({
   email: z.string().nullable(),
   city: z.string().nullable(),
   country: z.string(),
+  taxNumber: z.string().nullable(),
+  region: z.string().nullable(),
+});
+/** A customer's details as a tax invoice shows them. Empty takes a value away. */
+export const customerTaxInput = z.object({
+  taxNumber: z
+    .string()
+    .trim()
+    .max(40)
+    .transform((value) => value || null)
+    .nullable(),
+  region: z
+    .string()
+    .trim()
+    .max(2)
+    .transform((value) => value || null)
+    .nullable(),
 });
 
 const rate = z.int().min(0, 'Enter a rate from 0 to 100').max(10_000, 'Enter a rate from 0 to 100');
@@ -80,21 +101,26 @@ export const taxInput = z.object({
     .partialRecord(z.enum(LANGUAGES), z.string().trim().max(60))
     .refine((name) => Object.values(name).some(Boolean), 'Enter a name in at least one language'),
   applies: z.enum(TAX_USES),
-  parts: z.array(partInput).min(1, 'Add a part').max(4, 'At most four parts'),
+  /** What it is for the tax return. A rate that charges no tax (zero, exempt, out of scope) has no parts. */
+  kind: z.enum(TAX_KINDS).default('standard'),
+  parts: z.array(partInput).max(4, 'At most four parts').default([]),
+  /** India: the parts used instead when the supply crosses a state border, such as IGST 18%. */
+  interState: z.array(partInput).max(4, 'At most four parts').nullable().default(null),
 });
 export const taxChange = taxInput.partial().extend({ archived: z.boolean().optional() });
+const partView = z.object({
+  name: z.string(),
+  rate: z.number(),
+  salesAccountId: z.string().nullable(),
+  purchasesAccountId: z.string().nullable(),
+});
 export const taxView = z.object({
   id: z.string(),
   name: z.record(z.string(), z.string()),
   applies: z.enum(TAX_USES),
-  parts: z.array(
-    z.object({
-      name: z.string(),
-      rate: z.number(),
-      salesAccountId: z.string().nullable(),
-      purchasesAccountId: z.string().nullable(),
-    }),
-  ),
+  kind: z.enum(TAX_KINDS),
+  parts: z.array(partView),
+  interState: z.array(partView).nullable(),
   /** All parts added up, such as 1800 for 18%. */
   rate: z.number(),
   /** The rate in words: "5%". */
@@ -138,7 +164,7 @@ export class PartiesService {
     return this.db.inStore(by.storeId, async (tx) => {
       const [made] = await tx
         .insert(suppliers)
-        .values({ storeId: by.storeId, ...cleanSupplier(input) })
+        .values({ storeId: by.storeId, ...cleanSupplier(checkSupplier(input, input)) })
         .returning();
       await audit(tx, by, { storeId: by.storeId, action: 'supplier.added', subject: made!.name });
       return supplierOf(made!);
@@ -147,11 +173,14 @@ export class PartiesService {
 
   changeSupplier(by: Staff, id: string, input: z.output<typeof supplierChange>) {
     return this.db.inStore(by.storeId, async (tx) => {
-      await findSupplier(tx, id);
+      const current = await findSupplier(tx, id);
       const { archived, ...rest } = input;
       const [changed] = await tx
         .update(suppliers)
-        .set({ ...cleanSupplier(rest), ...(archived === undefined ? {} : { archived }) })
+        .set({
+          ...cleanSupplier(checkSupplier(rest, { ...current, ...rest })),
+          ...(archived === undefined ? {} : { archived }),
+        })
         .where(eq(suppliers.id, id))
         .returning();
       await audit(tx, by, { storeId: by.storeId, action: 'supplier.changed', subject: changed!.name });
@@ -170,6 +199,8 @@ export class PartiesService {
           email: customers.email,
           city: customers.city,
           country: customers.country,
+          taxNumber: customers.taxNumber,
+          region: customers.region,
         })
         .from(customers)
         .where(
@@ -186,6 +217,25 @@ export class PartiesService {
     });
   }
 
+  /** Sets the tax number and state a tax invoice shows for a customer, checked against their country. */
+  customerTax(by: Staff, id: string, input: z.output<typeof customerTaxInput>) {
+    return this.db.inStore(by.storeId, async (tx) => {
+      const [customer] = await tx.select().from(customers).where(eq(customers.id, id));
+      if (!customer) throw notFound('customer');
+      const details = checkTaxDetails(customer.country, input);
+      await setCustomerTax(tx, id, details);
+      await audit(tx, by, { storeId: by.storeId, action: 'customer.tax.changed', subject: customer.name });
+      return {
+        id: customer.id,
+        name: customer.name,
+        email: customer.email,
+        city: customer.city,
+        country: customer.country,
+        ...details,
+      };
+    });
+  }
+
   taxes(storeId: string) {
     return this.db.inStore(storeId, async (tx) =>
       (await tx.select().from(taxes).orderBy(asc(taxes.archived), asc(taxes.createdAt))).map(taxOf),
@@ -196,10 +246,10 @@ export class PartiesService {
     return this.db.inStore(by.storeId, async (tx) => {
       const [count] = await tx.select({ n: sql<number>`count(*)::int` }).from(taxes);
       if ((count?.n ?? 0) >= MOST_TAXES) throw invalid({ name: `A store keeps at most ${MOST_TAXES} tax rates` });
-      const parts = await checkParts(tx, input.applies, input.parts);
+      const { parts, interState } = await checkRate(tx, input);
       const [made] = await tx
         .insert(taxes)
-        .values({ storeId: by.storeId, name: input.name, applies: input.applies, parts })
+        .values({ storeId: by.storeId, name: input.name, applies: input.applies, kind: input.kind, parts, interState })
         .returning();
       await audit(tx, by, { storeId: by.storeId, action: 'tax.added', subject: nameOf(made!.name) });
       return taxOf(made!);
@@ -211,15 +261,21 @@ export class PartiesService {
     return this.db.inStore(by.storeId, async (tx) => {
       const [current] = await tx.select().from(taxes).where(eq(taxes.id, id)).for('update');
       if (!current) throw notFound('tax');
-      const applies = input.applies ?? current.applies;
-      const parts =
-        input.parts || input.applies ? await checkParts(tx, applies, input.parts ?? current.parts) : undefined;
+      const next = {
+        applies: input.applies ?? current.applies,
+        kind: input.kind ?? current.kind,
+        parts: input.parts ?? current.parts,
+        interState: input.interState === undefined ? current.interState : input.interState,
+      };
+      const { parts, interState } = await checkRate(tx, next);
       const [changed] = await tx
         .update(taxes)
         .set({
           ...(input.name ? { name: input.name } : {}),
-          applies,
-          ...(parts ? { parts } : {}),
+          applies: next.applies,
+          kind: next.kind,
+          parts,
+          interState,
           ...(input.archived === undefined ? {} : { archived: input.archived }),
         })
         .where(eq(taxes.id, id))
@@ -247,19 +303,57 @@ const supplierOf = (row: typeof suppliers.$inferSelect) => {
   return rest;
 };
 
+/**
+ * A rate fits its kind: one that charges tax has parts adding up to more than nothing, one that does not has none.
+ * Reverse charge is for bills, and each of its parts names both the account the tax is owed on and the one it is
+ * recovered on. Parts across state borders add up to the same rate as the parts within.
+ */
+async function checkRate(
+  tx: StoreTx,
+  rate: {
+    applies: (typeof TAX_USES)[number];
+    kind: TaxKind;
+    parts: z.input<typeof partInput>[];
+    interState: z.input<typeof partInput>[] | null;
+  },
+): Promise<{ parts: TaxPart[]; interState: TaxPart[] | null }> {
+  const taxed = TAXED_KINDS.includes(rate.kind);
+  if (!taxed) return { parts: [], interState: null };
+  const reverse = rate.kind === 'reverse_charge';
+  if (reverse && rate.applies !== 'purchases') throw invalid({ applies: 'Reverse charge is for bills only' });
+  const total = (parts: { rate: number }[]) => parts.reduce((sum, part) => sum + part.rate, 0);
+  if (rate.parts.length === 0) throw invalid({ parts: 'Add a part' });
+  if (total(rate.parts) <= 0)
+    throw invalid({ parts: 'The parts add up to nothing. Choose zero-rated or exempt instead' });
+  const interState = rate.interState?.length ? rate.interState : null;
+  if (interState && total(interState) !== total(rate.parts)) {
+    throw invalid({ interState: 'The parts across states add up to a different rate' });
+  }
+  const parts = await checkParts(tx, rate.applies, rate.parts, reverse);
+  return {
+    parts,
+    interState: interState ? await checkParts(tx, rate.applies, interState, reverse, 'interState') : null,
+  };
+}
+
 /** Each part's accounts are the store's, in use, and there for each side the rate is used on. */
 async function checkParts(
   tx: StoreTx,
   applies: (typeof TAX_USES)[number],
-  parts: z.output<typeof partInput>[],
+  input: z.input<typeof partInput>[],
+  /** Reverse charge needs both accounts, whatever side it is used on. */
+  both = false,
+  field = 'parts',
 ): Promise<TaxPart[]> {
-  const sales = applies !== 'purchases';
-  const purchases = applies !== 'sales';
+  const parts = input.map((part) => partInput.parse(part));
+  const sales = both || applies !== 'purchases';
+  const purchases = both || applies !== 'sales';
   const found = await accountsById(
     tx,
     parts.flatMap((part) => [part.salesAccountId, part.purchasesAccountId].filter((id): id is string => !!id)),
   );
   const wrong: Record<string, string> = {};
+  const where = field;
   parts.forEach((part, i) => {
     for (const [field, needed] of [
       ['salesAccountId', sales],
@@ -268,8 +362,8 @@ async function checkParts(
       const id = part[field];
       if (!needed) continue;
       const account = id ? found.get(id) : undefined;
-      if (!account) wrong[`parts.${i}.${field}`] = 'Choose an account';
-      else if (account.archived) wrong[`parts.${i}.${field}`] = 'This account is archived';
+      if (!account) wrong[`${where}.${i}.${field}`] = 'Choose an account';
+      else if (account.archived) wrong[`${where}.${i}.${field}`] = 'This account is archived';
     }
   });
   if (Object.keys(wrong).length > 0) throw invalid(wrong);
@@ -289,9 +383,49 @@ export const taxOf = (row: typeof taxes.$inferSelect) => {
     id: row.id,
     name: row.name,
     applies: row.applies,
+    kind: row.kind,
     parts: row.parts,
+    interState: row.interState,
     rate,
     rateText: rateText(rate),
     archived: row.archived,
   };
 };
+
+/** A tax number and region that fit a customer's or supplier's country, cleaned up as they are kept. */
+export function checkTaxDetails(country: string | null, input: { taxNumber?: string | null; region?: string | null }) {
+  const wrong: Record<string, string> = {};
+  const taxNumber = input.taxNumber ? cleanTaxNumber(input.taxNumber) : null;
+  const problem = taxNumber ? taxNumberProblem(country, taxNumber) : null;
+  if (problem) wrong['taxNumber'] = problem;
+  let region = input.region ?? null;
+  if (country === 'IN') {
+    // A GSTIN starts with its state's code, so the state follows from it.
+    if (!region && taxNumber && !problem) region = taxNumber.slice(0, 2);
+    if (region && !isIndianState(region)) wrong['region'] = 'Choose the state';
+    else if (region && taxNumber && !problem && taxNumber.slice(0, 2) !== region) {
+      wrong['region'] = 'The GSTIN is from another state';
+    }
+  } else {
+    region = null;
+  }
+  if (Object.keys(wrong).length > 0) throw invalid(wrong);
+  return { taxNumber, region };
+}
+
+/** A supplier's tax number and region, checked against the country they will have. */
+function checkSupplier<T extends { taxNumber?: string | null | undefined; region?: string | null | undefined }>(
+  input: T,
+  next: {
+    country?: string | null | undefined;
+    taxNumber?: string | null | undefined;
+    region?: string | null | undefined;
+  },
+): T {
+  if (input.taxNumber === undefined && input.region === undefined && !('country' in input)) return input;
+  const details = checkTaxDetails(next.country ?? null, {
+    taxNumber: next.taxNumber ?? null,
+    region: next.region ?? null,
+  });
+  return { ...input, ...details };
+}

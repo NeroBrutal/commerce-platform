@@ -90,6 +90,7 @@ Apps post through Accounting's `public.ts`, inside the store's transaction, neve
 | `accountFor(tx, role)`                              | The account with a role, such as `receivable`; 409 if the store removed it                                                                                 |
 | `accountsById(tx, ids)`                             | Type, role and archived for each account                                                                                                                   |
 | `bookDays(tx)` and `afterLock(tx, date)`            | Today on the store's clock and the lock date; refuses a day not after the lock                                                                             |
+| `lockTaxThrough(tx, date)` and `taxLockOf(tx)`      | Sets or reads the tax lock (Tax, when a return is filed or undone)                                                                                         |
 | `numbersOf(tx, ids)`                                | Entry numbers, to show beside a document                                                                                                                   |
 
 Migration `002_sources.sql` added the `document` kind and the `source` columns, and keeps them fixed once posted.
@@ -108,6 +109,9 @@ People with `accounting.close` decide the store's periods.
   closed.
 - **The lock date.** Nothing dated on or before it can be posted, reversed or written as a draft. It moves only
   forward, and never past today. Lock a month once its figures are final.
+- **The tax lock.** Filing a tax return locks tax through the period's end: nothing that would change tax on or
+  before it can be posted ([tax.md](tax.md)). It is separate from the lock date, and moves back only when the latest
+  filed return is undone.
 - **The year-end close.** Years close in order, starting with the year of the oldest posted entry, once the year is
   over and no drafts are dated in it. Closing posts one entry in the General journal, dated the year's last day, that
   brings every income, cost of sales and expense account to nothing and puts the difference, the year's profit or loss,

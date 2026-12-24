@@ -45,11 +45,30 @@ import {
   type DocumentRow,
   type Kind,
   type Side,
+  type Registration,
   type Supplier,
   type Tax,
+  TAX_NUMBER_WORDS,
 } from './shared.js';
 
 const words = {
+  code: { en: 'HSN/SAC', ar: 'HSN/SAC' },
+  badCode: { en: 'An HSN or SAC code is 4 to 8 digits', ar: 'رمز HSN أو SAC من 4 إلى 8 أرقام' },
+  reverseCharge: { en: '{tax}, reverse charge: not in the total', ar: '{tax}، احتساب عكسي: ليست ضمن الإجمالي' },
+  placeOfSupply: { en: 'Place of supply', ar: 'مكان التوريد' },
+  noState: {
+    en: 'No state yet: add it in the tax details, as the place of supply decides CGST and SGST or IGST',
+    ar: 'لا توجد ولاية بعد: أضفها في البيانات الضريبية، فمكان التوريد يحدد CGST وSGST أو IGST',
+  },
+  taxDetails: { en: 'Tax details', ar: 'البيانات الضريبية' },
+  taxDetailsNote: {
+    en: 'The customer’s own tax number, if registered, and in India the state their supplies go to.',
+    ar: 'الرقم الضريبي للعميل إن كان مسجلاً، وفي الهند الولاية التي تُورَّد إليها.',
+  },
+  state: { en: 'State', ar: 'الولاية' },
+  noneState: { en: 'Not chosen', ar: 'غير محددة' },
+  taxInvoice: { en: 'Tax invoice', ar: 'فاتورة ضريبية' },
+  taxDetailsSaved: { en: 'Tax details saved', ar: 'تم حفظ البيانات الضريبية' },
   newInvoice: { en: 'New invoice', ar: 'فاتورة جديدة' },
   newBill: { en: 'New bill', ar: 'فاتورة مورد جديدة' },
   search: { en: 'Search by number, reference or name', ar: 'البحث بالرقم أو المرجع أو الاسم' },
@@ -388,16 +407,39 @@ interface LineDraft {
   unitPrice: string;
   accountId: string;
   taxId: string;
+  /** India: the HSN or SAC code. */
+  code: string;
+}
+
+/** The customer or supplier on a document, with where they are, for the place of supply. */
+interface PartyChoice {
+  id: string;
+  name: string;
+  country?: string | null;
+  region?: string | null;
+}
+
+/**
+ * Whether a supply in India goes to another state, as the server decides it: a party abroad, or in another state. A
+ * supplier with no country is at home; one with no state counts as in the store's own until one is chosen.
+ */
+function crossesStates(registration: Registration | undefined, party: PartyChoice | null) {
+  const home = registration?.scheme === 'in_gst' ? registration.registered?.place : null;
+  if (!home || !party) return false;
+  if (party.country && party.country !== 'IN') return true;
+  return !!party.region && party.region !== home;
 }
 
 const TERMS = [0, 15, 30, 45, 60];
 
 function DocumentEditor({ side, document }: { side: Side; document?: Document }) {
-  const { say, own, at, go, notify, store, money, reloadScreen, query } = useDashboard();
+  const { say, own, at, go, notify, store, money, reloadScreen, query, language } = useDashboard();
   const named = useAccountName();
   const info = SIDES[side];
   const accounts = useApi<Account[]>(at('/accounting/accounts'));
   const taxes = useApi<Tax[]>(at('/invoicing/taxes'));
+  const registration = useApi<Registration>(at('/invoicing/tax-registration'));
+  const india = registration.data?.scheme === 'in_gst' && !!registration.data.registered;
   const currency = document?.currency ?? store.currency;
   const today = todayIn(store.timeZone);
   const askedKind = query.get('kind');
@@ -405,9 +447,17 @@ function DocumentEditor({ side, document }: { side: Side; document?: Document })
   const [kind, setKind] = useState<Kind>(
     document?.kind ?? (askedKind && info.kinds.includes(askedKind as Kind) ? (askedKind as Kind) : info.kinds[0]),
   );
-  const [party, setParty] = useState<{ id: string; name: string } | null>(
-    document ? { id: document.party.id, name: document.party.name } : null,
+  const [party, setParty] = useState<PartyChoice | null>(
+    document
+      ? {
+          id: document.party.id,
+          name: document.party.name,
+          country: document.party.country,
+          region: document.party.region,
+        }
+      : null,
   );
+  const [details, setDetails] = useState(false);
   const [date, setDate] = useState(document?.date ?? today);
   const [dueDate, setDueDate] = useState(document?.dueDate ?? today);
   const [terms, setTerms] = useState<number | null>(() => {
@@ -426,6 +476,7 @@ function DocumentEditor({ side, document }: { side: Side; document?: Document })
           unitPrice: moneyToInput(line.unitPrice, currency),
           accountId: line.account.id,
           taxId: line.tax?.id ?? '',
+          code: line.code ?? '',
         }))
       : [],
   );
@@ -444,33 +495,44 @@ function DocumentEditor({ side, document }: { side: Side; document?: Document })
     unitPrice: '',
     accountId: defaultAccount,
     taxId: '',
+    code: '',
   });
   // A new document starts with one line, once the accounts are known.
   if (!document && lines.length === 0 && accounts.data) setLines([blank()]);
 
   const priceOf = (typed: string) => (typed.trim() === '' ? 0 : moneyFromInput(typed, currency));
   const usableTaxes = (taxes.data ?? []).filter((tax) => tax.applies === 'both' || tax.applies === side);
-  const taxOf = (id: string) => usableTaxes.find((tax) => tax.id === id);
+  // In India a supply to another state takes the rate's IGST parts, as the server will.
+  const across = crossesStates(registration.data, party);
+  const taxOf = (id: string) => {
+    const tax = usableTaxes.find((each) => each.id === id);
+    return tax && across && tax.interState ? { ...tax, parts: tax.interState } : tax;
+  };
   const amounts = lines.map((line) =>
     lineAmounts(thousandthsOf(line.quantity), priceOf(line.unitPrice), taxOf(line.taxId)),
   );
   const subtotal = amounts.reduce((sum, each) => sum + each.net, 0);
-  const taxTotals = new Map<string, { label: string; amount: number }>();
+  const taxTotals = new Map<string, { label: string; amount: number; reverse: boolean }>();
   lines.forEach((line, i) => {
     const tax = taxOf(line.taxId);
+    const reverse = tax?.kind === 'reverse_charge';
     tax?.parts.forEach((part, p) => {
-      const label = `${part.name} ${part.rate / 100}%`;
-      const sum = taxTotals.get(label) ?? { label, amount: 0 };
+      const name = `${part.name} ${part.rate / 100}%`;
+      const label = reverse ? filled(say(words.reverseCharge), { tax: name }) : name;
+      const sum = taxTotals.get(label) ?? { label, amount: 0, reverse };
       sum.amount += amounts[i]!.parts[p] ?? 0;
       taxTotals.set(label, sum);
     });
   });
-  const taxTotal = [...taxTotals.values()].reduce((sum, each) => sum + each.amount, 0);
+  // Reverse charge is the store's own to account for: shown, not added to what is owed.
+  const taxTotal = [...taxTotals.values()].filter((each) => !each.reverse).reduce((sum, each) => sum + each.amount, 0);
   const totals: { label: string; value: ReactNode }[] = [
     { label: say(text.subtotal), value: money(subtotal, currency) },
     ...[...taxTotals.values()].map((each) => ({ label: each.label, value: money(each.amount, currency) })),
     { label: say(text.total), value: <strong>{money(subtotal + taxTotal, currency)}</strong> },
   ];
+  const placeName = (code: string) =>
+    registration.data?.places.find((each) => each.code === code)?.name[language === 'ar' ? 'ar' : 'en'] ?? code;
 
   const change = (key: number, patch: Partial<LineDraft>) =>
     setLines((all) => all.map((line) => (line.key === key ? { ...line, ...patch } : line)));
@@ -494,6 +556,8 @@ function DocumentEditor({ side, document }: { side: Side; document?: Document })
     lines.forEach((line, i) => {
       if (thousandthsOf(line.quantity) === null) wrong[`lines.${i}.quantity`] = say(words.badQuantity);
       if (priceOf(line.unitPrice) === null) wrong[`lines.${i}.unitPrice`] = say(words.badAmount);
+      if (india && line.code.trim() && !/^\d{4,8}$/.test(line.code.trim()))
+        wrong[`lines.${i}.code`] = say(words.badCode);
     });
     if (!party) wrong[side === 'sales' ? 'customerId' : 'supplierId'] = say(info.choose);
     setErrors(wrong);
@@ -516,6 +580,7 @@ function DocumentEditor({ side, document }: { side: Side; document?: Document })
         unitPrice: priceOf(line.unitPrice) ?? 0,
         accountId: line.accountId,
         taxId: line.taxId || null,
+        code: india ? line.code.trim() : '',
       })),
     };
     return document
@@ -653,6 +718,21 @@ function DocumentEditor({ side, document }: { side: Side; document?: Document })
               </div>
             )}
           </Field>
+          {india && party && (!party.country || party.country === 'IN') ? (
+            <p className="soft party-place">
+              {party.region
+                ? `${say(words.placeOfSupply)}: ${placeName(party.region)} (${party.region})`
+                : say(words.noState)}
+              {side === 'sales' ? (
+                <>
+                  {' · '}
+                  <button type="button" className="link-button" onClick={() => setDetails(true)}>
+                    {say(words.taxDetails)}
+                  </button>
+                </>
+              ) : null}
+            </p>
+          ) : null}
           <div className="form-row">
             <Field label={say(text.date)} error={errors['date']}>
               {(props) => (
@@ -739,6 +819,7 @@ function DocumentEditor({ side, document }: { side: Side; document?: Document })
             <thead>
               <tr>
                 <th scope="col">{say(text.description)}</th>
+                {india ? <th scope="col">{say(words.code)}</th> : null}
                 <th scope="col">{say(text.account)}</th>
                 <th scope="col" className="end">
                   {say(text.quantity)}
@@ -756,11 +837,11 @@ function DocumentEditor({ side, document }: { side: Side; document?: Document })
             <tbody>
               {lines.map((line, i) => {
                 const n = i + 1;
-                const wrong = ['description', 'accountId', 'quantity', 'unitPrice', 'taxId']
+                const wrong = ['description', 'code', 'accountId', 'quantity', 'unitPrice', 'taxId']
                   .map((field) => errors[`lines.${i}.${field}`])
                   .filter(Boolean);
                 return (
-                  <LineRow key={line.key} wrong={wrong}>
+                  <LineRow key={line.key} wrong={wrong} columns={india ? 8 : 7}>
                     <td>
                       <input
                         className="cell-input cell-description"
@@ -771,6 +852,20 @@ function DocumentEditor({ side, document }: { side: Side; document?: Document })
                         onChange={(event) => change(line.key, { description: event.target.value })}
                       />
                     </td>
+                    {india ? (
+                      <td>
+                        <input
+                          className="cell-input cell-code"
+                          aria-label={lineLabel(words.code, n)}
+                          aria-invalid={!!errors[`lines.${i}.code`]}
+                          inputMode="numeric"
+                          dir="ltr"
+                          maxLength={8}
+                          value={line.code}
+                          onChange={(event) => change(line.key, { code: event.target.value })}
+                        />
+                      </td>
+                    ) : null}
                     <td>
                       <Select
                         className="cell-input cell-account"
@@ -848,7 +943,7 @@ function DocumentEditor({ side, document }: { side: Side; document?: Document })
             <tfoot>
               {totals.map((each) => (
                 <tr key={each.label}>
-                  <th scope="row" colSpan={5}>
+                  <th scope="row" colSpan={india ? 6 : 5}>
                     {each.label}
                   </th>
                   <td className="end">{each.value}</td>
@@ -890,6 +985,19 @@ function DocumentEditor({ side, document }: { side: Side; document?: Document })
           onClose={() => setChoosing(false)}
         />
       ) : null}
+      {details && party ? (
+        <TaxDetailsDialog
+          customerId={party.id}
+          taxNumber={document?.party.taxNumber ?? null}
+          region={party.region ?? null}
+          registration={registration.data}
+          onClose={() => setDetails(false)}
+          onSaved={(saved) => {
+            setParty({ ...party, region: saved.region });
+            setDetails(false);
+          }}
+        />
+      ) : null}
       {removing ? (
         <Dialog title={say(words.removeDraft)} onClose={() => setRemoving(false)}>
           <div className="dialog-body">
@@ -904,13 +1012,21 @@ function DocumentEditor({ side, document }: { side: Side; document?: Document })
 }
 
 /** A line, and what is wrong with it below it. */
-function LineRow({ wrong, children }: { wrong: (string | undefined)[]; children: ReactNode }) {
+function LineRow({
+  wrong,
+  columns,
+  children,
+}: {
+  wrong: (string | undefined)[];
+  columns: number;
+  children: ReactNode;
+}) {
   return (
     <>
       <tr className={wrong.length ? 'line-wrong' : undefined}>{children}</tr>
       {wrong.length ? (
         <tr className="line-problem">
-          <td colSpan={7}>{wrong.join(' · ')}</td>
+          <td colSpan={columns}>{wrong.join(' · ')}</td>
         </tr>
       ) : null}
     </>
@@ -924,13 +1040,20 @@ function PartyDialog({
   onClose,
 }: {
   side: Side;
-  onChoose: (party: { id: string; name: string }) => void;
+  onChoose: (party: PartyChoice) => void;
   onClose: () => void;
 }) {
   const { say, at, countryName } = useDashboardWithCountry();
   const [search, setSearch] = useState('');
   const found = useList<
-    { id: string; name: string; email: string | null; city: string | null; country: string | null } & Partial<Supplier>
+    {
+      id: string;
+      name: string;
+      email: string | null;
+      city: string | null;
+      country: string | null;
+      region?: string | null;
+    } & Partial<Supplier>
   >(at(`${side === 'sales' ? '/invoicing/customers' : '/invoicing/suppliers'}${queryOf({ search, limit: '20' })}`));
   const info = SIDES[side];
   return (
@@ -945,7 +1068,12 @@ function PartyDialog({
               <ul className="pick-list">
                 {rows.map((row) => (
                   <li key={row.id}>
-                    <button type="button" onClick={() => onChoose({ id: row.id, name: row.name })}>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onChoose({ id: row.id, name: row.name, country: row.country, region: row.region ?? null })
+                      }
+                    >
                       <strong>{row.name}</strong>
                       <span className="soft">
                         {[row.email, row.city, row.country ? countryName(row.country) : null]
@@ -959,6 +1087,77 @@ function PartyDialog({
             )
           }
         </Ready>
+      </div>
+    </Dialog>
+  );
+}
+
+/** The customer's own tax number, and in India their state. */
+function TaxDetailsDialog({
+  customerId,
+  taxNumber,
+  region,
+  registration,
+  onClose,
+  onSaved,
+}: {
+  customerId: string;
+  taxNumber: string | null;
+  region: string | null;
+  registration: Registration | undefined;
+  onClose: () => void;
+  onSaved: (saved: { taxNumber: string | null; region: string | null }) => void;
+}) {
+  const { say, at, notify } = useDashboard();
+  const [number, setNumber] = useState(taxNumber ?? '');
+  const [state, setState] = useState(region ?? '');
+  const scheme = registration?.scheme ?? null;
+  const india = scheme === 'in_gst';
+  const save = async () => {
+    const saved = await api<{ taxNumber: string | null; region: string | null }>(
+      'PATCH',
+      at(`/invoicing/customers/${customerId}/tax`),
+      { taxNumber: number.trim() || null, region: india ? state || null : null },
+    );
+    notify(say(words.taxDetailsSaved));
+    onSaved(saved);
+  };
+  return (
+    <Dialog title={say(words.taxDetails)} onClose={onClose}>
+      <div className="dialog-body">
+        <Form save={save} saveLabel={say(text.save)} onCancel={onClose}>
+          {(errors) => (
+            <>
+              <p className="soft">{say(words.taxDetailsNote)}</p>
+              <Field label={say(scheme ? TAX_NUMBER_WORDS[scheme] : text.taxNumber)} error={errors['taxNumber']}>
+                {(props) => (
+                  <input
+                    {...props}
+                    dir="ltr"
+                    maxLength={40}
+                    autoComplete="off"
+                    value={number}
+                    onChange={(event) => setNumber(event.target.value)}
+                  />
+                )}
+              </Field>
+              {india ? (
+                <Field label={say(words.state)} error={errors['region']}>
+                  {(props) => (
+                    <Select {...props} value={state} onChange={(event) => setState(event.target.value)}>
+                      <option value="">{say(words.noneState)}</option>
+                      {registration!.places.map((each) => (
+                        <option key={each.code} value={each.code}>
+                          {`${each.code} · ${say(each.name)}`}
+                        </option>
+                      ))}
+                    </Select>
+                  )}
+                </Field>
+              ) : null}
+            </>
+          )}
+        </Form>
       </div>
     </Dialog>
   );
@@ -982,8 +1181,11 @@ function DocumentView({ side, document, reload }: { side: Side; document: Docume
   const currency = document.currency;
   const totals: { label: string; value: ReactNode }[] = [
     { label: say(text.subtotal), value: money(document.subtotal, currency) },
+    // Reverse charge is the store's own to account for: shown apart, not in the total.
     ...document.taxes.map((each) => ({
-      label: `${each.name} ${each.rateText}`,
+      label: each.reverseCharge
+        ? filled(say(words.reverseCharge), { tax: `${each.name} ${each.rateText}` })
+        : `${each.name} ${each.rateText}`,
       value: money(each.amount, currency),
     })),
     { label: say(text.total), value: <strong>{money(document.total, currency)}</strong> },
@@ -1075,6 +1277,12 @@ function DocumentView({ side, document, reload }: { side: Side; document: Docume
                     <tr key={line.id}>
                       <td className="wrap">
                         {line.description}
+                        {line.code ? (
+                          <span className="soft">
+                            {' · '}
+                            {say(words.code)} <bdi dir="ltr">{line.code}</bdi>
+                          </span>
+                        ) : null}
                         <br />
                         <Link to={`/chart-of-accounts/${line.account.id}`} className="soft">
                           <bdi>{`${line.account.code} ${own(line.account.name)}`}</bdi>
@@ -1215,7 +1423,30 @@ function DocumentView({ side, document, reload }: { side: Side; document: Docume
                 ],
                 ...(document.party.email ? [[say(text.email), document.party.email] as [string, ReactNode]] : []),
                 ...(document.party.taxNumber
-                  ? [[say(text.taxNumber), document.party.taxNumber] as [string, ReactNode]]
+                  ? [
+                      [
+                        say(document.seller ? TAX_NUMBER_WORDS[document.seller.scheme] : text.taxNumber),
+                        <bdi key="t" dir="ltr">
+                          {document.party.taxNumber}
+                        </bdi>,
+                      ] as [string, ReactNode],
+                    ]
+                  : []),
+                ...(document.place
+                  ? [
+                      [say(words.placeOfSupply), `${document.place.name} (${document.place.code})`] as [
+                        string,
+                        ReactNode,
+                      ],
+                    ]
+                  : []),
+                ...(document.seller && side === 'sales'
+                  ? [
+                      [
+                        say(words.taxInvoice),
+                        <bdi key="s" dir="ltr">{`${document.seller.legalName} · ${document.seller.taxNumber}`}</bdi>,
+                      ] as [string, ReactNode],
+                    ]
                   : []),
                 [say(text.date), day(document.date)],
                 ...(!kind.credit ? [[say(text.dueDate), day(document.dueDate)] as [string, ReactNode]] : []),

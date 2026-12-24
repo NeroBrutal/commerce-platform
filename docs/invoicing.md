@@ -50,6 +50,10 @@ purchases or both, and one to four parts, each with its rate and the accounts it
 one part; GST 18% in India is two, CGST 9% and SGST 9%, each to its own accounts. The tax dialog suggests the accounts
 the store's chart made for this (Output and Input VAT, CGST, SGST, IGST, or sales tax).
 
+Each rate also has a kind (taxed, zero-rated, exempt, out of scope, reverse charge), and in India a second set of
+parts for supplies between states. The tax registration, the usual rates, HSN/SAC codes and the place of supply are
+in [tax.md](tax.md).
+
 A changed rate applies to what is posted after. Posting works the tax out again with the rates of the day; a posted
 document keeps the tax it was posted with, part by part.
 
@@ -93,8 +97,8 @@ and number, who it is to or from, the dates and reference, the lines with their 
 what is paid and still to pay, the notes, and page numbers. Text people typed keeps its own direction on an Arabic page.
 Each download is kept in Activity.
 
-It is not called a "tax invoice": the fields a tax authority asks for (the store's tax number, the words the law
-requires, a QR code) come with tax (6.4), and emailing it with invoices and receipts (9.6).
+For a store registered for tax it is a tax invoice, with the seller's tax number, the words the law requires and, on a
+Saudi simplified invoice, ZATCA's QR code ([tax.md](tax.md)). Emailing it comes with invoices and receipts (9.6).
 
 ## Home and reports
 

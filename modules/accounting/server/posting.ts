@@ -59,6 +59,36 @@ export async function afterLock(tx: StoreTx, date: string, field = 'date') {
   }
 }
 
+/**
+ * Refuses an entry dated on or before the tax lock that touches a tax account: the return for that day is filed, so
+ * its tax cannot change any more.
+ */
+export async function afterTaxLock(tx: StoreTx, date: string, accountIds: string[]) {
+  const { taxLockedThrough } = await booksFor(tx, 'share');
+  if (!taxLockedThrough || date > taxLockedThrough) return;
+  const found = await accountsById(tx, accountIds);
+  if ([...found.values()].some((account) => account.type === 'tax')) {
+    throw invalid({
+      date: `The tax return is filed through ${taxLockedThrough}, so tax cannot change on or before it. Choose a later day`,
+    });
+  }
+}
+
+/**
+ * Moves the tax lock: nothing dated on or before `through` may touch a tax account. Null takes it away. For the tax app,
+ * when it files a return or undoes one.
+ */
+export async function lockTaxThrough(tx: StoreTx, through: string | null) {
+  await booksFor(tx, 'update');
+  await tx.update(books).set({ taxLockedThrough: through }).where(eq(books.storeId, tx.storeId));
+}
+
+/** The day tax is locked through, if any. Null too while the books are not set up. */
+export async function taxLockOf(tx: StoreTx) {
+  const [found] = await tx.select({ through: books.taxLockedThrough }).from(books).where(eq(books.storeId, tx.storeId));
+  return found?.through ?? null;
+}
+
 /** The account the platform uses for `role` (such as `receivable`), whatever staff have called it. */
 export async function accountFor(tx: StoreTx, role: string) {
   const [found] = await tx
@@ -91,6 +121,11 @@ export async function postEntry(tx: StoreTx, posting: Posting): Promise<{ id: st
     throw conflict('ENTRY_UNBALANCED', 'The entry for this document does not balance.');
   }
   await afterLock(tx, posting.date);
+  await afterTaxLock(
+    tx,
+    posting.date,
+    kept.map((line) => line.accountId),
+  );
   const found = await accountsById(
     tx,
     kept.map((line) => line.accountId),
@@ -132,6 +167,11 @@ export async function reverseEntry(
   if (undo.date < entry.date) throw invalid({ date: 'Choose the day of the document or a day after it' });
   await afterLock(tx, undo.date);
   const original = await tx.select().from(lines).where(eq(lines.entryId, entryId)).orderBy(asc(lines.position));
+  await afterTaxLock(
+    tx,
+    undo.date,
+    original.map((line) => line.accountId),
+  );
   const [made] = await tx
     .insert(entries)
     .values({

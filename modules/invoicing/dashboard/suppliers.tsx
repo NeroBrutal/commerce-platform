@@ -11,13 +11,15 @@ import {
   Panel,
   queryOf,
   SearchBox,
+  Select,
   Switch,
+  useApi,
   useDashboard,
   useList,
   type Text,
 } from '@commerce/ui';
 import { useState } from 'react';
-import { text, type Supplier } from './shared.js';
+import { text, type Registration, type Supplier } from './shared.js';
 
 const words = {
   add: { en: 'Add supplier', ar: 'إضافة مورد' },
@@ -31,6 +33,12 @@ const words = {
   noMatch: { en: 'No supplier matches', ar: 'لا يوجد مورد مطابق' },
   noMatchNote: { en: 'Try another word.', ar: 'جرّب كلمة أخرى.' },
   added: { en: 'Supplier added', ar: 'تمت إضافة المورد' },
+  state: { en: 'State', ar: 'الولاية' },
+  stateHint: {
+    en: 'Where the supplier is: the same state as the store means CGST and SGST, another means IGST. Taken from the GSTIN when there is one.',
+    ar: 'مكان المورد: الولاية نفسها تعني CGST وSGST، وولاية أخرى تعني IGST. يؤخذ من رقم GSTIN إن وُجد.',
+  },
+  noState: { en: 'Not chosen', ar: 'غير محددة' },
   archive: { en: 'Archived: no new bills', ar: 'مؤرشف: بلا فواتير جديدة' },
   countryHint: { en: 'Two letters, such as AE', ar: 'حرفان، مثل AE' },
   bills: { en: 'See bills', ar: 'عرض الفواتير' },
@@ -136,7 +144,10 @@ function SupplierDialog({
   onSaved: () => void;
 }) {
   const { say, at, notify } = useDashboard();
+  const registration = useApi<Registration>(at('/invoicing/tax-registration'));
+  const india = registration.data?.scheme === 'in_gst';
   const [form, setForm] = useState({
+    region: supplier?.region ?? '',
     name: supplier?.name ?? '',
     email: supplier?.email ?? '',
     phone: supplier?.phone ?? '',
@@ -148,7 +159,9 @@ function SupplierDialog({
   const set = (patch: Partial<typeof form>) => setForm((current) => ({ ...current, ...patch }));
   const save = async () => {
     const { archived, ...rest } = form;
-    const body = { ...rest, country: rest.country.trim().toUpperCase() };
+    const country = rest.country.trim().toUpperCase();
+    // A state is kept only for a supplier in India (or with no country), where it is the place of supply.
+    const body = { ...rest, country, region: india && (!country || country === 'IN') ? rest.region || null : null };
     if (supplier) await api('PATCH', at(`/invoicing/suppliers/${supplier.id}`), { ...body, archived });
     else await api('POST', at('/invoicing/suppliers'), body);
     notify(say(supplier ? text.saved : words.added));
@@ -203,6 +216,20 @@ function SupplierDialog({
                   />
                 )}
               </Field>
+              {india && (!form.country || form.country === 'IN') ? (
+                <Field label={say(words.state)} hint={say(words.stateHint)} error={errors['region']}>
+                  {(props) => (
+                    <Select {...props} value={form.region} onChange={(event) => set({ region: event.target.value })}>
+                      <option value="">{say(words.noState)}</option>
+                      {registration.data!.places.map((each) => (
+                        <option key={each.code} value={each.code}>
+                          {`${each.code} · ${say(each.name)}`}
+                        </option>
+                      ))}
+                    </Select>
+                  )}
+                </Field>
+              ) : null}
               {supplier ? (
                 <div className="switch-row">
                   <span className="legend">{say(words.archive)}</span>

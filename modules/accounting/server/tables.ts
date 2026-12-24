@@ -39,6 +39,8 @@ export const books = pgTable('accounting_books', {
   yearStarts: smallint().notNull().default(1),
   /** Nothing dated on or before it can be posted, reversed or changed. */
   lockedThrough: date({ mode: 'string' }),
+  /** Nothing dated on or before it can touch a tax account: a tax return was filed through it (the tax app). */
+  taxLockedThrough: date({ mode: 'string' }),
   createdAt: createdAt(),
 });
 

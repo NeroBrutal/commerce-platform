@@ -2817,6 +2817,12 @@ i.chooser-picture {
 .document-lines .cell-account {
   min-width: 12rem;
 }
+.document-lines .cell-code {
+  width: 6rem;
+}
+.party-place {
+  margin-top: -0.5rem;
+}
 .document-lines .cell-quantity {
   width: 5rem;
   text-align: end;
@@ -2889,6 +2895,43 @@ i.chooser-picture {
 }
 .tax-part > .button {
   justify-self: start;
+}
+
+/* Tax registration, and the usual rates */
+.registration-facts {
+  grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+  gap: 1rem 1.5rem;
+}
+.pre-line {
+  white-space: pre-line;
+}
+.usual-rates {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0;
+  padding-inline-start: 1.25rem;
+}
+.tax-parts + .button {
+  justify-self: start;
+}
+
+/* Tax returns */
+.tax-boxes .tax-box {
+  width: 4.5rem;
+  white-space: nowrap;
+}
+.tax-boxes .tax-total td {
+  font-weight: 650;
+}
+.tax-note {
+  display: block;
+  font-size: 0.75rem;
+}
+.tax-blockers {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0;
+  padding-inline-start: 2.25rem;
 }
 
 /* Small pieces of the invoicing and banking screens */

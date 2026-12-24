@@ -434,8 +434,8 @@ describe('tax rates', () => {
     expect(missing.body.error.fields).toHaveProperty(['parts.0.salesAccountId']);
     const invoice = await postedInvoice(store, gst.body.id);
     expect(invoice.taxes).toEqual([
-      { name: 'CGST', rate: 900, rateText: '9%', amount: 1350 },
-      { name: 'SGST', rate: 900, rateText: '9%', amount: 1350 },
+      { name: 'CGST', rate: 900, rateText: '9%', amount: 1350, reverseCharge: false },
+      { name: 'SGST', rate: 900, rateText: '9%', amount: 1350, reverseCharge: false },
     ]);
     expect((await entry(store, invoice.entry.id)).shape).toEqual([
       ['1100', 22700, 0],

@@ -16,7 +16,7 @@ import { aliasedTable, and, asc, desc, eq, gte, ilike, inArray, lte, max, min, o
 import { z } from 'zod';
 import { CHARTS, type ChartId } from './charts.js';
 import { closingLines, todayIn, yearOf, yearToClose } from './books.js';
-import { booksFor, publish, writeLines } from './posting.js';
+import { afterTaxLock, booksFor, publish, writeLines } from './posting.js';
 import {
   ACCOUNT_TYPES,
   accounts,
@@ -118,6 +118,8 @@ export const booksView = z.object({
   today: z.string(),
   yearStarts: z.number(),
   lockedThrough: z.string().nullable(),
+  /** Tax accounts are locked through this day: a tax return was filed for it. */
+  taxLockedThrough: z.string().nullable(),
   /** The financial year today is in. */
   thisYear: yearView,
   closings: z.array(z.object({ yearEnds: z.string(), entry: numbered.nullable(), closedAt: z.date() })),
@@ -253,6 +255,11 @@ export class EntriesService {
       if (date < entry.date) throw invalid({ date: 'A reversal is dated on or after the entry it reverses' });
       await this.afterLock(tx, date);
       const original = await tx.select().from(lines).where(eq(lines.entryId, id)).orderBy(asc(lines.position));
+      await afterTaxLock(
+        tx,
+        date,
+        original.map((line) => line.accountId),
+      );
       const [made] = await tx
         .insert(entries)
         .values({
@@ -430,6 +437,7 @@ export class EntriesService {
       today,
       yearStarts: current.yearStarts,
       lockedThrough: current.lockedThrough,
+      taxLockedThrough: current.taxLockedThrough,
       thisYear: yearOf(today, current.yearStarts),
       closings: closings.map((row) => ({
         yearEnds: row.yearEnds,
@@ -484,6 +492,7 @@ export class EntriesService {
     });
     if (Object.keys(wrong).length > 0) throw invalid(wrong);
     await this.afterLock(tx, entry.date);
+    await afterTaxLock(tx, entry.date, ids);
   }
 
   private async afterLock(tx: StoreTx, date: string) {

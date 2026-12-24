@@ -24,6 +24,8 @@ const customerView = z.object({
   phone: z.string().nullable(),
   city: z.string().nullable(),
   country: z.string(),
+  taxNumber: z.string().nullable(),
+  region: z.string().nullable(),
   orderCount: z.number(),
   totalSpent: z.number(),
   createdAt: z.date(),
@@ -52,6 +54,16 @@ export class CustomersService {
       return page(rows, limit);
     });
   }
+}
+
+/** For the invoicing app: a customer's tax number and region, as a tax invoice shows them. */
+export async function setCustomerTax(
+  tx: StoreTx,
+  id: string,
+  details: { taxNumber: string | null; region: string | null },
+) {
+  const [changed] = await tx.update(customers).set(details).where(eq(customers.id, id)).returning({ id: customers.id });
+  return !!changed;
 }
 
 /** For the module that knows the orders: records what a customer has bought so far. */

@@ -37,8 +37,20 @@ export interface Document extends DocumentRow {
     city: string | null;
     country: string | null;
     taxNumber: string | null;
+    /** India: the state's GST code. */
+    region: string | null;
   };
   notes: string;
+  /** India: where the supply is made. */
+  place: { code: string; name: string } | null;
+  /** The store's registration on the document's date: it is a tax invoice. */
+  seller: {
+    scheme: Scheme;
+    taxNumber: string;
+    legalName: string;
+    address: string;
+    placeName: Text;
+  } | null;
   lines: {
     id: string;
     description: string;
@@ -46,10 +58,13 @@ export interface Document extends DocumentRow {
     unitPrice: number;
     account: { id: string; code: string; name: Name };
     tax: { id: string; name: Name; rateText: string } | null;
+    kind: TaxKind | null;
+    /** India: the HSN or SAC code. */
+    code: string | null;
     net: number;
     taxAmount: number;
   }[];
-  taxes: { name: string; rate: number; rateText: string; amount: number }[];
+  taxes: { name: string; rate: number; rateText: string; amount: number; reverseCharge: boolean }[];
   credits: Numbered | null;
   entry: Numbered | null;
   cancelEntry: Numbered | null;
@@ -91,15 +106,54 @@ export interface TaxPart {
   purchasesAccountId: string | null;
 }
 
+export type TaxKind = 'standard' | 'zero' | 'exempt' | 'out_of_scope' | 'reverse_charge';
+export type Scheme = 'ae_vat' | 'sa_vat' | 'in_gst';
+
 export interface Tax {
   id: string;
   name: Name;
   applies: 'sales' | 'purchases' | 'both';
+  kind: TaxKind;
   parts: TaxPart[];
+  /** India: the parts on a supply to another state (IGST), in place of `parts`. */
+  interState: TaxPart[] | null;
   rate: number;
   rateText: string;
   archived: boolean;
 }
+
+/** The kinds of rate, as the returns sort them. */
+export const TAX_KIND_WORDS: Record<TaxKind, Text> = {
+  standard: { en: 'Taxed', ar: 'خاضعة للضريبة' },
+  zero: { en: 'Zero-rated', ar: 'نسبة صفر' },
+  exempt: { en: 'Exempt', ar: 'معفاة' },
+  out_of_scope: { en: 'Out of scope', ar: 'خارج النطاق' },
+  reverse_charge: { en: 'Reverse charge', ar: 'احتساب عكسي' },
+};
+
+/** The store's tax registration, as Invoicing gives it. */
+export interface Registration {
+  scheme: Scheme | null;
+  country: string;
+  registered: {
+    taxNumber: string;
+    legalName: string;
+    address: string;
+    place: string | null;
+    placeName: Text;
+    period: 'monthly' | 'quarterly';
+    startsOn: string;
+  } | null;
+  filedThrough: string | null;
+  places: { code: string; name: Text }[];
+}
+
+/** What each country calls the tax number. */
+export const TAX_NUMBER_WORDS: Record<Scheme, Text> = {
+  ae_vat: { en: 'TRN', ar: 'رقم التسجيل الضريبي' },
+  sa_vat: { en: 'VAT number', ar: 'الرقم الضريبي' },
+  in_gst: { en: 'GSTIN', ar: 'GSTIN' },
+};
 
 export interface Supplier {
   id: string;
@@ -109,6 +163,8 @@ export interface Supplier {
   city: string | null;
   country: string | null;
   taxNumber: string | null;
+  /** India: the state's GST code. */
+  region: string | null;
   archived: boolean;
   createdAt: string;
 }

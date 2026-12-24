@@ -307,7 +307,8 @@ question in under a minute.
       ([docs/invoicing.md](docs/invoicing.md))
 - [x] 6.3 Bank accounts: statement import and matching, advances, one payment over many invoices
       ([docs/banking.md](docs/banking.md))
-- [ ] 6.4 Tax: VAT for the Gulf, GST for India, returns ready to file
+- [x] 6.4 Tax: VAT for the Gulf, GST for India, returns ready to file
+      (UAE and Saudi Arabia, India, ZATCA phase 1 QR; [docs/tax.md](docs/tax.md))
 - [ ] 6.5 Many currencies, with exchange rates
 - [ ] 6.6 Profit and loss, balance sheet, cash flow, aged receivables and payables
 - [ ] 6.7 Orders, stock and payments post to the ledger on their own
@@ -423,5 +424,5 @@ Our own payment processing, a drag-and-drop website builder, and running outside
 
 ## Next steps
 
-1. Phase 6 (accounting) goes on with 6.4, tax: VAT for the Gulf, GST for India, returns ready to file.
+1. Phase 6 (accounting) goes on with 6.5, many currencies, with exchange rates.
 2. Settle 0.2 (the name and logo) and 0.3 (the first customer).

@@ -7,7 +7,9 @@ import {
   InvoicesController,
   PartiesController,
   SupplierAdvancesController,
+  TaxRegistrationController,
 } from './server/invoicing.controller.js';
+import { TaxRegistrationService } from './server/registration.js';
 import { AdvancesService } from './server/advances.service.js';
 import { PartiesService } from './server/parties.service.js';
 
@@ -38,7 +40,7 @@ export default defineModule({
     },
     {
       id: 'invoicing.taxes',
-      label: { en: 'Change the tax rates', ar: 'تعديل نسب الضريبة' },
+      label: { en: 'Change the tax registration and rates', ar: 'تعديل التسجيل الضريبي ونسب الضريبة' },
       ownerOnly: true,
     },
   ],
@@ -48,8 +50,9 @@ export default defineModule({
     CustomerAdvancesController,
     SupplierAdvancesController,
     PartiesController,
+    TaxRegistrationController,
   ],
-  providers: [DocumentsService, PartiesService, AdvancesService],
+  providers: [DocumentsService, PartiesService, AdvancesService, TaxRegistrationService],
   figures,
   reports,
 });

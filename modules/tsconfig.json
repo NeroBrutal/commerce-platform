@@ -1,6 +1,6 @@
 {
   "extends": "../tsconfig.base.json",
   "compilerOptions": { "rootDir": ".", "outDir": "dist", "tsBuildInfoFile": "dist/.tsbuildinfo" },
-  "include": ["*/module.ts", "*/public.ts", "*/server/**/*.ts"],
+  "include": ["*/module.ts", "*/public.ts", "*/server/**/*.ts", "*/common/**/*.ts"],
   "references": [{ "path": "../packages/core" }]
 }
