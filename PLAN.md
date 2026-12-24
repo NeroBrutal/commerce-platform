@@ -1,11 +1,12 @@
-# Commerce platform: the plan
+# Counterhouse: the plan
 
 The best business platform in the world: everything Odoo, SAP and Zoho do (sales, accounting, stock, purchasing, CRM,
 people, projects and more) and the online store of Shopify, but far easier to use, built for AI agents from the
 first line, with the best charts and analytics. Open source under the AGPL-3.0: anyone may run it, change it and
 build on it.
 
-"Commerce platform" is a working name.
+The name is Counterhouse (chosen 2026-12-24): the counting house where merchants kept their books, and the shop
+counter.
 
 ## What we are building
 
@@ -33,7 +34,8 @@ a time, each one finished and easy before the next starts.
 - [ ] **0.2 Name, domain and licence.** Licence settled (2026-12-24): the whole platform is open source under the GNU
       Affero General Public License v3.0 ([LICENSE](LICENSE)). Anyone may use, change and share it; whoever runs a
       changed copy as a service for others must offer those users its source. This replaces the earlier closed core.
-      The name and domain are still open.
+      Name settled (2026-12-24): Counterhouse. Its trademark in the UAE, Saudi Arabia, India and the EU, and its
+      domain, are still to check and register.
 - [ ] **0.3 First customer.** One real business to build for, and the ten things it must be able to do on day one.
 - [x] **0.4 How it is offered.** Settled: hosted by us first, and anyone may run it on their own servers from this
       repository (`./setup`). Paid plans are for the hosted service, and for support (11.6).
@@ -434,4 +436,4 @@ Our own payment processing, a drag-and-drop website builder, and running outside
 1. Finish 6.5, many currencies, with exchange rates.
 2. Phase 7, stock and purchasing (7.1 to 7.4), then 6.6 to 6.8.
 3. Plugins: 3.6 and 3.7.
-4. Settle 0.2 (the name and logo) and 0.3 (the first customer).
+4. Settle the rest of 0.2 (Counterhouse's trademark, domain and logo) and 0.3 (the first customer).

@@ -1,4 +1,4 @@
-# Commerce platform
+# Counterhouse
 
 An open-source platform for running a business: online store, orders, customers, invoices, accounting, bank and tax,
 in one dashboard, in English and Arabic. It is built so AI agents can do anything a person can, with the same

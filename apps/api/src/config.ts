@@ -42,7 +42,7 @@ export const prepareConfig = z.object({
 export const bootstrapConfig = apiConfig.extend({
   DATABASE_ADMIN_URL: z.url(),
   DATABASE_NAME: z.string().default('commerce'),
-  BRAND_NAME: z.string().default('Commerce platform'),
+  BRAND_NAME: z.string().default('Counterhouse'),
   BRAND_COLOR: hexColor.default('#1f5f5b'),
   ADMIN_NAME: z.string().default('Admin'),
   ADMIN_EMAIL: z.email().toLowerCase(),
