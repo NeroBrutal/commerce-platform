@@ -103,6 +103,8 @@ interface GroupInfo {
   label: Text;
   time?: 'day' | 'week' | 'month';
   breakdown?: string;
+  /** Its rows come in the order that means something, such as accounts by code, until a column is sorted. */
+  ordered?: boolean;
 }
 export interface ReportSummary {
   id: string;
@@ -246,9 +248,11 @@ function useView(report: ReportSummary) {
   const sort =
     by === 'name' || shown.some((measure) => measure.id === by)
       ? { by: by!, down: way === 'down' }
-      : group.time
-        ? { by: 'name', down: false }
-        : { by: shown[0]!.id, down: true };
+      : group.ordered
+        ? { by: '', down: false }
+        : group.time
+          ? { by: 'name', down: false }
+          : { by: shown[0]!.id, down: true };
   const row = query.get('row') ?? undefined;
   const set = (changes: Record<string, string | undefined>) => {
     const after = new URLSearchParams(query);
@@ -489,6 +493,7 @@ function ReportTable({
   const show = (value: number | null | undefined, measure: MeasureInfo) =>
     value == null ? '–' : formatValue(value, measureOf(measure.measure, data.currency), language);
   const rows = [...data.rows].sort((a, b) => {
+    if (!view.sort.by) return 0;
     const order =
       view.sort.by === 'name'
         ? data.group.time

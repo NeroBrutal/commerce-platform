@@ -30,6 +30,8 @@ export interface ReportGroup {
   time?: TimeUnit;
   /** The breakdown (full id) that splits the same total this way, so a dashboard's breakdown opens this report. */
   breakdown?: string;
+  /** Its rows keep the order the module gives them, such as accounts by code, instead of the biggest first. */
+  ordered?: boolean;
 }
 
 /** A number each row shows, such as sales or orders. */
@@ -121,6 +123,7 @@ const groupView = z.object({
   label: textView,
   time: z.enum(['day', 'week', 'month']).optional(),
   breakdown: z.string().optional(),
+  ordered: z.boolean().optional(),
 });
 const values = z.record(z.string(), z.number().nullable());
 const name = z.partialRecord(z.enum(['en', 'ar']), z.string());
@@ -413,14 +416,14 @@ export class Reports {
     } else {
       const first = report.measures[0]!.id;
       const beforeByKey = new Map(before.map((row) => [row.key, row]));
-      rows = [...found]
-        .sort((a, b) => (b.values[first] ?? -Infinity) - (a.values[first] ?? -Infinity) || a.key.localeCompare(b.key))
-        .map((row) => ({
-          key: row.key,
-          ...(row.name ? { name: row.name } : {}),
-          values: row.values,
-          earlier: earlier ? (beforeByKey.get(row.key)?.values ?? empty) : null,
-        }));
+      const biggestFirst = (a: ReportRow, b: ReportRow) =>
+        (b.values[first] ?? -Infinity) - (a.values[first] ?? -Infinity) || a.key.localeCompare(b.key);
+      rows = (group.ordered ? found : [...found].sort(biggestFirst)).map((row) => ({
+        key: row.key,
+        ...(row.name ? { name: row.name } : {}),
+        values: row.values,
+        earlier: earlier ? (beforeByKey.get(row.key)?.values ?? empty) : null,
+      }));
     }
     const total = {
       values: await report.total(tx, now),
@@ -448,6 +451,7 @@ const summaryOf = (id: string, report: ReportDefinition) => ({
     label: group.label,
     ...(group.time ? { time: group.time } : {}),
     ...(group.breakdown ? { breakdown: group.breakdown } : {}),
+    ...(group.ordered ? { ordered: true } : {}),
   })),
   measures: report.measures.map((measure) => ({
     id: measure.id,

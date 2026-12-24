@@ -83,6 +83,12 @@ export interface ModuleDefinition {
   summaries?: SummaryDefinition[];
   /** Work the worker does again and again, across every store, such as running what is due. */
   tasks?: Task[];
+  /**
+   * Readies a store for this module when it is switched on, and when a store starts with it on, after the modules it
+   * requires: the accounting app makes the store's chart of accounts. It runs again each time the app is switched back
+   * on, so it leaves alone what is already there.
+   */
+  setUp?: (tx: StoreTx) => Promise<void>;
   /** Fills the demo store, after the modules it requires have filled theirs. `get` gives a running service. */
   demo?: (tx: StoreTx, get: <T>(service: Type<T>) => T) => Promise<void>;
 }

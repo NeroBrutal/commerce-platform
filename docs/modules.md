@@ -158,6 +158,10 @@ values are, each tried with a Test button. See [api-services.md](api-services.md
   event twice must give the same result. `modules/sales/module.ts` has examples.
 - List your own events people may act on in `announces`, each with a name ("When an order is placed"): a routine can
   then start when one happens ([agents.md](agents.md#routines)). Events carry ids only, never personal details.
+- A module that needs rows in a store before it can be used makes them in `setUp(tx)`. It runs inside the store when
+  the app is switched on, and when a store starts with it on, after the modules it requires. Switching the app off and
+  on again runs it again, so it leaves alone what is there: the accounting app makes the store's chart of accounts only
+  once.
 - Work that comes round again, across every store, is a `task`: the worker starts it every `seconds`, never while the
   last start is still going. Several workers may run it at once, so it claims each piece of work in its store, checking
   it is still to do, before doing it. `modules/ai/server/routine-runner.ts` is one.

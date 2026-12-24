@@ -30,7 +30,8 @@ The module lists it in `reports` in its `module.ts`. The catalog checks at start
 - **Groups.** The first is the one it opens with. A `time` group (`day`, `week`, `month`) gets a row for every day,
   week (keyed by its Monday) or month of the period in the store's time zone, empty ones included, oldest first. Its
   row key comes from `timeKeyOf(column, zone, unit)`. Any other group gets a row for each key with something in it,
-  biggest first. At most 2,000 rows; `more` says how many were left out.
+  biggest first, or in the module's own order with `ordered: true` (the trial balance lists accounts by code). At most
+  2,000 rows; `more` says how many were left out.
 - **Measures.** Money is in the smallest unit of the store's currency, as everywhere. `missing: 'none'` for a number
   that cannot be zero for an empty row (an average).
 - **Earlier period.** As figures: the same span before, or the same dates last year, or nothing. A date row is set

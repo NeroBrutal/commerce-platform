@@ -138,9 +138,11 @@ export class StoresService {
         .returning();
       const owner = made.find((role) => role.name === 'Owner')!;
       await tx.insert(memberships).values({ storeId: id, userId: by.userId, roleId: owner.id });
-      for (const module of new Set(on.flatMap((each) => this.modules.withRequired(each)))) {
+      const switchedOn = [...new Set(on.flatMap((each) => this.modules.withRequired(each)))];
+      for (const module of switchedOn) {
         await tx.insert(storeModules).values({ storeId: id, module, enabled: true });
       }
+      for (const module of switchedOn) await this.modules.get(module)?.setUp?.(tx);
       await audit(tx, by, { storeId: id, action: 'store.created', subject: store.name });
       await announce(tx, storeCreated, { storeId: id });
       return { ...store, logo: null };
@@ -221,7 +223,10 @@ export class StoresService {
           subject: this.modules.get(each)!.name.en,
         });
       }
-      if (on) await this.refreshBuiltInRoles(tx);
+      if (on) {
+        await this.refreshBuiltInRoles(tx);
+        for (const each of affected) await this.modules.get(each)!.setUp?.(tx);
+      }
     });
   }
 
