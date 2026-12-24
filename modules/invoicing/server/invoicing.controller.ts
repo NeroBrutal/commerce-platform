@@ -3,6 +3,7 @@ import { Controller, Delete, Get, Inject, Param, ParseUUIDPipe, Patch, Post, Res
 import { ApiTags } from '@nestjs/swagger';
 import type { Response } from 'express';
 import { z } from 'zod';
+import { advanceCancel, advanceInput, advanceQuery, AdvancesService, advanceView } from './advances.service.js';
 import {
   billChange,
   billInput,
@@ -226,8 +227,8 @@ function documentsController(side: Side): Type<unknown> {
     @Post(':id/credits')
     @Endpoint({
       summary: sales
-        ? 'Take a posted credit note of the same customer off this invoice'
-        : 'Take a posted supplier credit of the same supplier off this bill',
+        ? 'Take a posted credit note, or money paid in advance, of the same customer off this invoice'
+        : 'Take a posted supplier credit, or money paid in advance, of the same supplier off this bill',
       access: CHANGE,
       risk: 'money',
       body: creditUseInput,
@@ -264,6 +265,87 @@ function documentsController(side: Side): Type<unknown> {
 
 export const InvoicesController = documentsController('sales');
 export const BillsController = documentsController('purchases');
+
+/**
+ * Money paid before there is an invoice or bill: `invoicing/customer-advances` (received from customers) and
+ * `invoicing/supplier-advances` (paid to suppliers).
+ */
+function advancesController(side: Side): Type<unknown> {
+  const sales = side === 'sales';
+  const CHANGE = sales ? SALES : PURCHASES;
+
+  @ApiTags(sales ? 'Invoices' : 'Bills')
+  @Controller(`stores/:storeId/invoicing/${sales ? 'customer' : 'supplier'}-advances`)
+  class AdvancesController {
+    constructor(@Inject(AdvancesService) readonly service: AdvancesService) {}
+
+    @Get()
+    @Endpoint({
+      summary: sales
+        ? 'Money customers paid in advance, newest first; state open for what is left to use'
+        : 'Money paid to suppliers in advance, newest first; state open for what is left to use',
+      access: VIEW,
+      risk: 'read',
+      query: advanceQuery,
+      returns: pageOf(advanceView),
+    })
+    list(@CurrentStaff() staff: Staff, @Input('query') query: z.output<typeof advanceQuery>) {
+      return this.service.list(staff.storeId, side, query);
+    }
+
+    @Get(':id')
+    @Endpoint({
+      summary: sales
+        ? 'One advance a customer paid, with the invoices it was used on'
+        : 'One advance paid to a supplier, with the bills it was used on',
+      access: VIEW,
+      risk: 'read',
+      returns: advanceView,
+    })
+    one(@CurrentStaff() staff: Staff, @Param('id', ParseUUIDPipe) id: string) {
+      return this.service.one(staff.storeId, side, id);
+    }
+
+    @Post()
+    @Endpoint({
+      summary: sales
+        ? 'Record money a customer paid before there is an invoice, through a bank or cash account. It is used on their invoices later'
+        : 'Record money paid to a supplier before there is a bill, through a bank or cash account. It is used on their bills later',
+      access: CHANGE,
+      risk: 'money',
+      body: advanceInput,
+      returns: advanceView,
+      status: 201,
+    })
+    record(@CurrentStaff() staff: Staff, @Input('body') body: z.output<typeof advanceInput>) {
+      return this.service.record(staff, side, body);
+    }
+
+    @Post(':id/cancel')
+    @Endpoint({
+      summary:
+        'Cancel an advance recorded by mistake and not used: its entry is reversed on date (today when left out)',
+      access: CHANGE,
+      risk: 'final',
+      body: advanceCancel,
+      returns: advanceView,
+    })
+    cancel(
+      @CurrentStaff() staff: Staff,
+      @Param('id', ParseUUIDPipe) id: string,
+      @Input('body') body: z.output<typeof advanceCancel>,
+    ) {
+      return this.service.cancel(staff, side, id, body);
+    }
+  }
+  Object.defineProperty(AdvancesController, 'name', {
+    value: sales ? 'CustomerAdvancesController' : 'SupplierAdvancesController',
+  });
+  return AdvancesController;
+}
+
+export const CustomerAdvancesController = advancesController('sales');
+export const SupplierAdvancesController = advancesController('purchases');
 
 @ApiTags('Invoicing')
 @Controller('stores/:storeId/invoicing')

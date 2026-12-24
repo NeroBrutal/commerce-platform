@@ -94,6 +94,12 @@ Apps post through Accounting's `public.ts`, inside the store's transaction, neve
 
 Migration `002_sources.sql` added the `document` kind and the `source` columns, and keeps them fixed once posted.
 
+`AccountsService.addAccountIn(tx, by, input)` adds an account inside another app's transaction (Banking adds a bank
+account's own chart account this way), with the same checks as the endpoint. `journalEntries` and `journalLines` are
+exported for apps that read the ledger lines of their own accounts, such as Banking finding the payments a statement
+line may be; they never write them. Migration `003_line_keys.sql` lets other tables refer to a ledger line within its
+store (`UNIQUE (store_id, id)`).
+
 ## Periods and closing
 
 People with `accounting.close` decide the store's periods.

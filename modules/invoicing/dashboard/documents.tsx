@@ -26,6 +26,7 @@ import {
 } from '@commerce/ui';
 import { Plus, Trash2 } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
+import { AdvanceDialog, AdvanceList, RecordAdvanceDialog, useAdvances, words as advanceWords } from './advances.js';
 import {
   dayAfter,
   filled,
@@ -39,6 +40,7 @@ import {
   useAccountName,
   useDay,
   type Account,
+  type Advance,
   type Document,
   type DocumentRow,
   type Kind,
@@ -106,9 +108,12 @@ const words = {
   creditNote: { en: 'Credit note', ar: 'إشعار دائن' },
   supplierCredit: { en: 'Supplier credit', ar: 'إشعار دائن من المورد' },
   useCredit: { en: 'Use a credit', ar: 'استخدام رصيد دائن' },
-  credit: { en: 'Credit', ar: 'الإشعار الدائن' },
+  credit: { en: 'Credit or advance', ar: 'إشعار دائن أو دفعة مقدمة' },
   usedDone: { en: 'Credit taken off', ar: 'تم خصم الرصيد الدائن' },
-  noCredits: { en: 'No credits left to use.', ar: 'لا توجد أرصدة دائنة متبقية.' },
+  noCredits: {
+    en: 'No credit notes or advances left to use.',
+    ar: 'لا توجد إشعارات دائنة أو دفعات مقدمة متبقية.',
+  },
   left: { en: '{amount} left', ar: 'المتبقي {amount}' },
   putBack: { en: 'Put back', ar: 'إرجاع' },
   putBackDone: { en: 'Credit put back', ar: 'تم إرجاع الرصيد الدائن' },
@@ -149,7 +154,7 @@ const words = {
 
 const LANGUAGE_NAMES = { en: 'English', ar: 'العربية' } as const;
 
-type StateChoice = '' | 'draft' | 'open' | 'overdue' | 'paid' | 'cancelled';
+type StateChoice = '' | 'draft' | 'open' | 'overdue' | 'paid' | 'cancelled' | 'advances';
 
 export function Documents({ side, rest: [id] }: { side: Side; rest: string[] }) {
   if (id === 'new') return <DocumentEditor side={side} />;
@@ -160,19 +165,24 @@ export const Invoices = ({ rest }: { rest: string[] }) => <Documents side="sales
 export const Bills = ({ rest }: { rest: string[] }) => <Documents side="purchases" rest={rest} />;
 
 function DocumentList({ side }: { side: Side }) {
-  const { say, at, go, query, can, money } = useDashboard();
-  const day = useDay();
+  const { say, go, query, can } = useDashboard();
   const info = SIDES[side];
   const search = query.get('search') ?? '';
   const state = (query.get('state') ?? '') as StateChoice;
   const kind = (query.get('kind') ?? '') as Kind | '';
-  const listed = useList<DocumentRow>(at(`${info.api}${queryOf({ search, state, kind })}`));
-  const show = (change: object) => go(`${info.path}${queryOf({ search, state, kind, ...change })}`, { replace: true });
-  const add = can(info.permission) ? (
+  const advances = state === 'advances';
+  const [recording, setRecording] = useState(false);
+  const show = (change: object) =>
+    go(`${info.path}${queryOf({ search, state, kind: advances ? '' : kind, ...change })}`, { replace: true });
+  const add = !can(info.permission) ? undefined : advances ? (
+    <Button look="main" onClick={() => setRecording(true)}>
+      {say(advanceWords.record)}
+    </Button>
+  ) : (
     <Button look="main" onClick={() => go(`${info.path}/new`)}>
       {say(side === 'sales' ? words.newInvoice : words.newBill)}
     </Button>
-  ) : undefined;
+  );
   return (
     <Page title={say(info.title)} actions={add}>
       <Panel>
@@ -180,7 +190,7 @@ function DocumentList({ side }: { side: Side }) {
           <Choices
             label={say(text.status)}
             value={state}
-            onChange={(value) => show({ state: value })}
+            onChange={(value) => show({ state: value, advance: '' })}
             options={[
               { value: '', label: say(text.all) },
               { value: 'draft', label: say({ en: 'Drafts', ar: 'المسودات' }) },
@@ -188,68 +198,162 @@ function DocumentList({ side }: { side: Side }) {
               { value: 'overdue', label: say({ en: 'Overdue', ar: 'متأخرة' }) },
               { value: 'paid', label: say({ en: 'Settled', ar: 'مسددة' }) },
               { value: 'cancelled', label: say({ en: 'Cancelled', ar: 'ملغاة' }) },
+              { value: 'advances', label: say(advanceWords.advances) },
             ]}
           />
           <div className="toolbar-end">
-            <Select aria-label={say(text.kind)} value={kind} onChange={(event) => show({ kind: event.target.value })}>
-              <option value="">{say(words.allKinds)}</option>
-              {info.kinds.map((each) => (
-                <option key={each} value={each}>
-                  {say(KINDS[each].label)}
-                </option>
-              ))}
-            </Select>
-            <SearchBox label={say(words.search)} value={search} onChange={(value) => show({ search: value })} />
+            {advances ? null : (
+              <Select aria-label={say(text.kind)} value={kind} onChange={(event) => show({ kind: event.target.value })}>
+                <option value="">{say(words.allKinds)}</option>
+                {info.kinds.map((each) => (
+                  <option key={each} value={each}>
+                    {say(KINDS[each].label)}
+                  </option>
+                ))}
+              </Select>
+            )}
+            <SearchBox
+              label={say(advances ? advanceWords.search : words.search)}
+              value={search}
+              onChange={(value) => show({ search: value })}
+            />
           </div>
         </div>
-        <List
-          label={say(info.title)}
-          from={listed}
-          open={(document) => `${info.path}/${document.id}`}
-          columns={[
-            {
-              label: say(text.number),
-              show: (document) =>
-                document.number ? <bdi dir="ltr">{document.number}</bdi> : say({ en: 'Draft', ar: 'مسودة' }),
-            },
-            { label: say(info.party), show: (document) => <span className="memo">{document.party.name}</span> },
-            { label: say(text.date), wide: true, show: (document) => day(document.date) },
-            {
-              label: say(text.kind),
-              wide: true,
-              show: (document) =>
-                KINDS[document.kind].credit ? (
-                  <Badge>{say(KINDS[document.kind].label)}</Badge>
-                ) : (
-                  say(KINDS[document.kind].label)
-                ),
-            },
-            { label: say(text.status), show: (document) => <StateBadge document={document} /> },
-            {
-              label: say(text.total),
-              end: true,
-              wide: true,
-              show: (document) => money(document.total, document.currency),
-            },
-            {
-              label: say(text.owed),
-              end: true,
-              show: (document) =>
-                document.open ? money(document.open, document.currency) : <span className="soft">–</span>,
-            },
-          ]}
-          empty={
-            search || state || kind ? (
-              <Empty title={say(words.noMatch)}>{say(words.noMatchNote)}</Empty>
-            ) : (
-              <Empty title={say(side === 'sales' ? words.noneSales : words.nonePurchases)} action={add}>
-                {say(side === 'sales' ? words.noneSalesNote : words.nonePurchasesNote)}
-              </Empty>
-            )
-          }
-        />
+        {advances ? (
+          <AdvanceRows
+            side={side}
+            search={search}
+            recording={recording}
+            stopRecording={() => setRecording(false)}
+            close={() => show({ advance: '' })}
+          />
+        ) : (
+          <DocumentRows side={side} search={search} state={state} kind={kind} add={add} />
+        )}
       </Panel>
     </Page>
+  );
+}
+
+function DocumentRows({
+  side,
+  search,
+  state,
+  kind,
+  add,
+}: {
+  side: Side;
+  search: string;
+  state: StateChoice;
+  kind: Kind | '';
+  add: ReactNode;
+}) {
+  const { say, at, money } = useDashboard();
+  const day = useDay();
+  const info = SIDES[side];
+  const listed = useList<DocumentRow>(at(`${info.api}${queryOf({ search, state, kind })}`));
+  return (
+    <List
+      label={say(info.title)}
+      from={listed}
+      open={(document) => `${info.path}/${document.id}`}
+      columns={[
+        {
+          label: say(text.number),
+          show: (document) =>
+            document.number ? <bdi dir="ltr">{document.number}</bdi> : say({ en: 'Draft', ar: 'مسودة' }),
+        },
+        { label: say(info.party), show: (document) => <span className="memo">{document.party.name}</span> },
+        { label: say(text.date), wide: true, show: (document) => day(document.date) },
+        {
+          label: say(text.kind),
+          wide: true,
+          show: (document) =>
+            KINDS[document.kind].credit ? (
+              <Badge>{say(KINDS[document.kind].label)}</Badge>
+            ) : (
+              say(KINDS[document.kind].label)
+            ),
+        },
+        { label: say(text.status), show: (document) => <StateBadge document={document} /> },
+        {
+          label: say(text.total),
+          end: true,
+          wide: true,
+          show: (document) => money(document.total, document.currency),
+        },
+        {
+          label: say(text.owed),
+          end: true,
+          show: (document) =>
+            document.open ? money(document.open, document.currency) : <span className="soft">–</span>,
+        },
+      ]}
+      empty={
+        search || state || kind ? (
+          <Empty title={say(words.noMatch)}>{say(words.noMatchNote)}</Empty>
+        ) : (
+          <Empty title={say(side === 'sales' ? words.noneSales : words.nonePurchases)} action={add}>
+            {say(side === 'sales' ? words.noneSalesNote : words.nonePurchasesNote)}
+          </Empty>
+        )
+      }
+    />
+  );
+}
+
+/** "Paid in advance": the side's advances, the one open in the address, and recording a new one. */
+function AdvanceRows({
+  side,
+  search,
+  recording,
+  stopRecording,
+  close,
+}: {
+  side: Side;
+  search: string;
+  recording: boolean;
+  stopRecording: () => void;
+  close: () => void;
+}) {
+  const { query } = useDashboard();
+  const info = SIDES[side];
+  const listed = useAdvances(side, search);
+  const advance = query.get('advance');
+  const [picking, setPicking] = useState(false);
+  const [party, setParty] = useState<{ id: string; name: string } | null>(null);
+  return (
+    <>
+      <AdvanceList
+        side={side}
+        search={search}
+        listed={listed}
+        open={(row) => `${info.path}${queryOf({ state: 'advances', search, advance: row.id })}`}
+      />
+      {advance ? <AdvanceDialog side={side} id={advance} onClose={close} onDone={listed.reload} /> : null}
+      {recording ? (
+        <RecordAdvanceDialog
+          side={side}
+          party={party}
+          choose={() => setPicking(true)}
+          onClose={() => {
+            setParty(null);
+            stopRecording();
+          }}
+          onDone={listed.reload}
+        />
+      ) : null}
+      {picking ? (
+        <PartyDialog
+          side={side}
+          onChoose={(chosen) => {
+            setParty(chosen);
+            setPicking(false);
+          }}
+          onClose={() => setPicking(false)}
+        />
+      ) : null}
+    </>
   );
 }
 
@@ -1071,9 +1175,15 @@ function DocumentView({ side, document, reload }: { side: Side; document: Docume
                     {document.creditUses.map((use) => (
                       <tr key={use.id}>
                         <td className="wide">
-                          <Link to={`${info.path}/${use.other.id}`}>
-                            <bdi dir="ltr">{use.other.number}</bdi>
-                          </Link>
+                          {use.other.kind === 'advance' ? (
+                            <Link to={`${info.path}${queryOf({ state: 'advances', advance: use.other.id })}`}>
+                              {say(advanceWords.advance)} <bdi dir="ltr">{use.other.number}</bdi>
+                            </Link>
+                          ) : (
+                            <Link to={`${info.path}/${use.other.id}`}>
+                              <bdi dir="ltr">{use.other.number}</bdi>
+                            </Link>
+                          )}
                         </td>
                         <td className="end">{money(use.amount, currency)}</td>
                         <td className="end">
@@ -1378,25 +1488,52 @@ function UseCreditDialog({
   const credits = useList<DocumentRow>(
     at(`${info.api}${queryOf({ kind: info.kinds[1], party: document.party.id, state: 'open', limit: '50' })}`),
   );
-  const [creditId, setCreditId] = useState('');
+  const advances = useList<Advance>(
+    at(`${info.advances}${queryOf({ party: document.party.id, state: 'open', limit: '50' })}`),
+  );
+  // Credit notes first, then money paid in advance; each kept apart by what it is.
+  const options = [
+    ...(credits.data ?? []).map((row) => ({
+      key: `credit:${row.id}`,
+      body: { creditId: row.id },
+      left: row.open,
+      label: `${row.number} · ${day(row.date)}`,
+    })),
+    ...(advances.data ?? []).map((row) => ({
+      key: `advance:${row.id}`,
+      body: { advanceId: row.id },
+      left: row.left,
+      label: `${say(advanceWords.advance)} ${row.entry.number} · ${day(row.date)}`,
+    })),
+  ];
+  const [key, setKey] = useState('');
   const [amount, setAmount] = useState('');
-  const options = credits.data ?? [];
-  const chosen = options.find((each) => each.id === creditId) ?? options[0];
-  const most = chosen ? Math.min(chosen.open, document.open) : 0;
+  const chosen = options.find((each) => each.key === key) ?? options[0];
+  const most = chosen ? Math.min(chosen.left, document.open) : 0;
   const typed = amount || (chosen ? moneyToInput(most, document.currency) : '');
   const use = async () => {
     const value = moneyFromInput(typed, document.currency);
     if (value === null || value <= 0)
       throw new ApiError(422, 'INVALID_INPUT', say(words.badAmount), { amount: say(words.badAmount) });
-    await api<Document>('POST', at(`${info.api}/${document.id}/credits`), { creditId: chosen!.id, amount: value });
+    await api<Document>('POST', at(`${info.api}/${document.id}/credits`), { ...chosen!.body, amount: value });
     notify(say(words.usedDone));
     onClose();
     onDone();
   };
+  const loading = {
+    data: credits.data && advances.data ? options : undefined,
+    error: credits.error ?? advances.error,
+    loading: credits.loading || advances.loading,
+    reload: () => {
+      credits.reload();
+      advances.reload();
+    },
+    set: () => undefined,
+  };
   return (
     <Dialog title={say(words.useCredit)} onClose={onClose}>
       <div className="dialog-body">
-        <Ready from={{ ...credits, set: () => undefined }}>
+        <Ready from={loading}>
           {(rows) =>
             rows.length === 0 ? (
               <p className="soft">{say(words.noCredits)}</p>
@@ -1404,19 +1541,19 @@ function UseCreditDialog({
               <Form save={use} saveLabel={say(words.useCredit)} onCancel={onClose}>
                 {(errors) => (
                   <>
-                    <Field label={say(words.credit)} error={errors['creditId']}>
+                    <Field label={say(words.credit)} error={errors['creditId'] ?? errors['advanceId']}>
                       {(props) => (
                         <Select
                           {...props}
-                          value={chosen?.id ?? ''}
+                          value={chosen?.key ?? ''}
                           onChange={(event) => {
-                            setCreditId(event.target.value);
+                            setKey(event.target.value);
                             setAmount('');
                           }}
                         >
                           {rows.map((row) => (
-                            <option key={row.id} value={row.id}>
-                              {`${row.number} · ${day(row.date)} · ${filled(say(words.left), { amount: money(row.open, row.currency) })}`}
+                            <option key={row.key} value={row.key}>
+                              {`${row.label} · ${filled(say(words.left), { amount: money(row.left, document.currency) })}`}
                             </option>
                           ))}
                         </Select>

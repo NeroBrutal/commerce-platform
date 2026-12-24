@@ -66,7 +66,8 @@ export interface Document extends DocumentRow {
     id: string;
     amount: number;
     createdAt: string;
-    other: { id: string; number: string | null; kind: Kind };
+    /** What it was taken from: a credit, or an advance (whose number is its ledger entry's). */
+    other: { id: string; number: string | null; kind: Kind | 'advance' };
   }[];
   createdAt: string;
   postedAt: string | null;
@@ -112,12 +113,30 @@ export interface Supplier {
   createdAt: string;
 }
 
+/** Money paid before an invoice or bill, kept to be used on one later. */
+export interface Advance {
+  id: string;
+  side: Side;
+  party: { id: string; name: string };
+  date: string;
+  amount: number;
+  used: number;
+  left: number;
+  account: Pick<Account, 'id' | 'code' | 'name'>;
+  entry: { id: string; number: string };
+  cancelEntry: { id: string; number: string } | null;
+  cancelled: boolean;
+  uses: { id: string; amount: number; document: { id: string; number: string | null } }[];
+}
+
 /** What each side is called and where it lives. */
 export const SIDES: Record<
   Side,
   {
     path: string;
     api: string;
+    /** Where its advances are kept. */
+    advances: string;
     permission: string;
     title: Text;
     kinds: [Kind, Kind];
@@ -129,6 +148,7 @@ export const SIDES: Record<
   sales: {
     path: '/invoices',
     api: '/invoicing/invoices',
+    advances: '/invoicing/customer-advances',
     permission: 'invoicing.sales',
     title: { en: 'Invoices', ar: 'الفواتير' },
     kinds: ['invoice', 'credit_note'],
@@ -139,6 +159,7 @@ export const SIDES: Record<
   purchases: {
     path: '/bills',
     api: '/invoicing/bills',
+    advances: '/invoicing/supplier-advances',
     permission: 'invoicing.purchases',
     title: { en: 'Bills', ar: 'فواتير الموردين' },
     kinds: ['bill', 'supplier_credit'],

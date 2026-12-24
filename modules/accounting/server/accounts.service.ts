@@ -78,22 +78,24 @@ export class AccountsService {
   }
 
   addAccount(by: Staff, input: z.output<typeof accountInput>) {
-    return this.db.inStore(by.storeId, async (tx) => {
-      const [{ n } = { n: 0 }] = await tx.select({ n: sql<number>`count(*)::int` }).from(accounts);
-      if (n >= MOST_ACCOUNTS)
-        throw conflict('TOO_MANY_ACCOUNTS', `A store can have at most ${MOST_ACCOUNTS} accounts.`);
-      await this.codeIsFree(tx, input.code);
-      const [made] = await tx
-        .insert(accounts)
-        .values({ ...input, storeId: by.storeId })
-        .returning();
-      await audit(tx, by, {
-        storeId: by.storeId,
-        action: 'account.added',
-        subject: `${made!.code} ${nameOf(made!.name)}`,
-      });
-      return (await this.allAccounts(tx, made!.id))[0]!;
+    return this.db.inStore(by.storeId, (tx) => this.addAccountIn(tx, by, input));
+  }
+
+  /** Adds an account inside a transaction another app holds, such as a bank account's own ledger account. */
+  async addAccountIn(tx: StoreTx, by: Staff, input: z.output<typeof accountInput>) {
+    const [{ n } = { n: 0 }] = await tx.select({ n: sql<number>`count(*)::int` }).from(accounts);
+    if (n >= MOST_ACCOUNTS) throw conflict('TOO_MANY_ACCOUNTS', `A store can have at most ${MOST_ACCOUNTS} accounts.`);
+    await this.codeIsFree(tx, input.code);
+    const [made] = await tx
+      .insert(accounts)
+      .values({ ...input, storeId: by.storeId })
+      .returning();
+    await audit(tx, by, {
+      storeId: by.storeId,
+      action: 'account.added',
+      subject: `${made!.code} ${nameOf(made!.name)}`,
     });
+    return (await this.allAccounts(tx, made!.id))[0]!;
   }
 
   changeAccount(by: Staff, id: string, input: z.output<typeof accountChange>) {

@@ -42,6 +42,8 @@ import {
   thousandthsOf,
 } from './amounts.js';
 import {
+  advances,
+  advanceUses,
   creditUses,
   documentLines as lines,
   documentNumbers,
@@ -127,11 +129,18 @@ export const paymentInput = z.object({
   /** The bank or cash account it went through. */
   accountId: z.uuid({ error: 'Choose a bank or cash account' }),
 });
-export const creditUseInput = z.object({
-  /** The credit note or supplier credit to take off. */
-  creditId: z.uuid({ error: 'Choose a credit' }),
-  amount,
-});
+export const creditUseInput = z
+  .object({
+    /** The credit note or supplier credit to take off. */
+    creditId: z.uuid({ error: 'Choose a credit' }).optional(),
+    /** Or the money paid in advance to take off. */
+    advanceId: z.uuid({ error: 'Choose an advance' }).optional(),
+    amount,
+  })
+  .refine((input) => !input.creditId !== !input.advanceId, {
+    path: ['creditId'],
+    message: 'Choose a credit or an advance',
+  });
 
 const name = z.record(z.string(), z.string());
 const numbered = z.object({ id: z.string(), number: z.string().nullable() });
@@ -199,7 +208,8 @@ export const documentView = documentRow.extend({
       id: z.string(),
       amount: z.number(),
       createdAt: z.date(),
-      other: z.object({ id: z.string(), number: z.string().nullable(), kind: z.enum(KINDS) }),
+      /** For money paid in advance, its kind is `advance` and its number its entry's. */
+      other: z.object({ id: z.string(), number: z.string().nullable(), kind: z.enum([...KINDS, 'advance']) }),
     }),
   ),
   createdAt: z.date(),
@@ -487,114 +497,194 @@ export class DocumentsService {
   /** Money in or out against a posted document, up to what is still owed on it. Against a credit, it is a refund. */
   pay(by: Staff, side: Side, id: string, input: z.output<typeof paymentInput>) {
     return this.db.inStore(by.storeId, async (tx) => {
-      const current = await this.postedFor(tx, side, id);
-      const open = current.total - current.settled;
-      if (open <= 0) throw conflict('DOCUMENT_PAID', 'Nothing is owed on it any more.');
-      if (input.amount > open) throw invalid({ amount: 'This is more than is owed on it' });
-      const date = input.date ?? (await bookDays(tx)).today;
-      if (date < current.date) throw invalid({ date: 'Choose the day of the document or a day after it' });
-      const account = (await accountsById(tx, [input.accountId])).get(input.accountId);
-      if (!account || account.type !== 'bank_cash') throw invalid({ accountId: 'Choose a bank or cash account' });
-      if (account.archived) throw invalid({ accountId: 'This account is archived' });
-      const refund = KIND_INFO[current.kind].credit;
-      const entry = await postEntry(tx, {
-        journal: account.role === 'cash' ? 'cash' : 'bank',
-        date,
-        memo: `${refund ? 'Refund for' : 'Payment for'} ${current.number}`,
-        source: sourceOf(
-          current,
-          refund ? { en: 'Refund for', ar: 'استرداد عن' } : { en: 'Payment for', ar: 'دفعة عن' },
-        ),
-        lines: paymentLines(current.kind, await accountFor(tx, SIDE_INFO[side].role), account.id, input.amount),
-      });
-      await tx.insert(payments).values({
+      await this.payIn(tx, by, side, id, input);
+      return this.find(tx, side, id);
+    });
+  }
+
+  /**
+   * Records a payment inside a transaction another app holds, such as a bank statement line being matched. Returns the
+   * payment and its entry, whose line on `input.accountId` is the money that moved.
+   */
+  async payIn(tx: StoreTx, by: Staff, side: Side, id: string, input: z.output<typeof paymentInput>) {
+    const current = await this.postedFor(tx, side, id);
+    const open = current.total - current.settled;
+    if (open <= 0) throw conflict('DOCUMENT_PAID', `Nothing is owed on ${current.number} any more.`);
+    if (input.amount > open) throw invalid({ amount: `This is more than is owed on ${current.number}` });
+    const date = input.date ?? (await bookDays(tx)).today;
+    if (date < current.date) throw invalid({ date: `Choose the day of ${current.number} or a day after it` });
+    const account = await moneyAccount(tx, input.accountId);
+    const refund = KIND_INFO[current.kind].credit;
+    const entry = await postEntry(tx, {
+      journal: account.role === 'cash' ? 'cash' : 'bank',
+      date,
+      memo: `${refund ? 'Refund for' : 'Payment for'} ${current.number}`,
+      source: sourceOf(current, refund ? { en: 'Refund for', ar: 'استرداد عن' } : { en: 'Payment for', ar: 'دفعة عن' }),
+      lines: paymentLines(current.kind, await accountFor(tx, SIDE_INFO[side].role), account.id, input.amount),
+    });
+    const [made] = await tx
+      .insert(payments)
+      .values({
         storeId: by.storeId,
         documentId: id,
         date,
         amount: input.amount,
         accountId: account.id,
         entryId: entry.id,
-      });
-      await resettle(tx, [id]);
-      await audit(tx, by, {
-        storeId: by.storeId,
-        action: refund ? 'refund.recorded' : 'payment.recorded',
-        subject: current.number!,
-        details: { amount: input.amount, currency: current.currency, entry: entry.number },
-      });
-      return this.find(tx, side, id);
+      })
+      .returning({ id: payments.id });
+    await resettle(tx, [id]);
+    await audit(tx, by, {
+      storeId: by.storeId,
+      action: refund ? 'refund.recorded' : 'payment.recorded',
+      subject: current.number!,
+      details: { amount: input.amount, currency: current.currency, entry: entry.number },
     });
+    return { id: made!.id, entry };
   }
 
   /** Undoes a payment recorded by mistake: its entry is reversed on `date`, and the document is owed again. */
   cancelPayment(by: Staff, side: Side, id: string, paymentId: string, input: z.output<typeof dateInput>) {
     return this.db.inStore(by.storeId, async (tx) => {
-      const current = await this.postedFor(tx, side, id);
-      const [payment] = await tx
-        .select()
-        .from(payments)
-        .where(and(eq(payments.id, paymentId), eq(payments.documentId, id)))
-        .for('update');
-      if (!payment) throw notFound('payment');
-      if (payment.cancelledAt) throw conflict('PAYMENT_CANCELLED', 'This payment has been cancelled already.');
-      const date = input.date ?? (await bookDays(tx)).today;
-      const reversal = await reverseEntry(tx, payment.entryId, {
-        date,
-        memo: `Cancels the payment for ${current.number}`,
-        source: sourceOf(current, { en: 'Cancelled payment for', ar: 'دفعة ملغاة عن' }),
-      });
-      await tx
-        .update(payments)
-        .set({ cancelEntryId: reversal.id, cancelledAt: new Date() })
-        .where(eq(payments.id, paymentId));
-      await resettle(tx, [id]);
-      await audit(tx, by, {
-        storeId: by.storeId,
-        action: 'payment.cancelled',
-        subject: current.number!,
-        details: { amount: payment.amount, currency: current.currency, entry: reversal.number },
-      });
+      await this.cancelPaymentIn(tx, by, side, id, paymentId, input);
       return this.find(tx, side, id);
     });
   }
 
-  /** Takes a credit of the same customer or supplier off an invoice or bill. Nothing moves in the ledger. */
+  /** Cancels a payment inside a transaction another app holds. */
+  async cancelPaymentIn(
+    tx: StoreTx,
+    by: Staff,
+    side: Side,
+    id: string,
+    paymentId: string,
+    input: z.output<typeof dateInput>,
+  ) {
+    const current = await this.postedFor(tx, side, id);
+    const [payment] = await tx
+      .select()
+      .from(payments)
+      .where(and(eq(payments.id, paymentId), eq(payments.documentId, id)))
+      .for('update');
+    if (!payment) throw notFound('payment');
+    if (payment.cancelledAt) throw conflict('PAYMENT_CANCELLED', 'This payment has been cancelled already.');
+    const date = input.date ?? (await bookDays(tx)).today;
+    const reversal = await reverseEntry(tx, payment.entryId, {
+      date,
+      memo: `Cancels the payment for ${current.number}`,
+      source: sourceOf(current, { en: 'Cancelled payment for', ar: 'دفعة ملغاة عن' }),
+    });
+    await tx
+      .update(payments)
+      .set({ cancelEntryId: reversal.id, cancelledAt: new Date() })
+      .where(eq(payments.id, paymentId));
+    await resettle(tx, [id]);
+    await audit(tx, by, {
+      storeId: by.storeId,
+      action: 'payment.cancelled',
+      subject: current.number!,
+      details: { amount: payment.amount, currency: current.currency, entry: reversal.number },
+    });
+  }
+
+  /** The document a payment was made against, for cancelling it from somewhere else. */
+  async paymentOf(tx: StoreTx, paymentId: string) {
+    const [found] = await tx
+      .select({ documentId: payments.documentId, kind: documents.kind })
+      .from(payments)
+      .innerJoin(documents, eq(documents.id, payments.documentId))
+      .where(eq(payments.id, paymentId));
+    if (!found) throw notFound('payment');
+    return { documentId: found.documentId, side: KIND_INFO[found.kind].side };
+  }
+
+  /**
+   * Takes a credit, or money paid in advance, of the same customer or supplier off an invoice or bill. Nothing moves in
+   * the ledger: both already sit on what the customer or supplier owes.
+   */
   useCredit(by: Staff, side: Side, id: string, input: z.output<typeof creditUseInput>) {
     return this.db.inStore(by.storeId, async (tx) => {
-      const current = await this.postedFor(tx, side, id);
-      if (KIND_INFO[current.kind].credit) throw conflict('DOCUMENT_IS_CREDIT', 'Take a credit off an invoice or bill.');
-      const [credit] = await tx
-        .select()
-        .from(documents)
-        .where(and(eq(documents.id, input.creditId), eq(documents.kind, SIDE_INFO[side].kinds[1])))
-        .for('update');
-      if (!credit || credit.status !== 'posted') throw invalid({ creditId: 'Choose a posted credit' });
-      if (credit.customerId !== current.customerId || credit.supplierId !== current.supplierId) {
-        throw invalid({ creditId: `This credit is for another ${side === 'sales' ? 'customer' : 'supplier'}` });
-      }
-      if (input.amount > current.total - current.settled) {
-        throw invalid({ amount: 'This is more than is owed on it' });
-      }
-      if (input.amount > credit.total - credit.settled)
-        throw invalid({ amount: 'This is more than is left of the credit' });
-      await tx
-        .insert(creditUses)
-        .values({ storeId: by.storeId, creditId: credit.id, documentId: id, amount: input.amount });
-      await resettle(tx, [id, credit.id]);
-      await audit(tx, by, {
-        storeId: by.storeId,
-        action: 'credit.used',
-        subject: current.number!,
-        details: { credit: credit.number, amount: input.amount, currency: current.currency },
-      });
+      await this.useCreditIn(tx, by, side, id, input);
       return this.find(tx, side, id);
     });
   }
 
-  /** Puts a credit back: the invoice or bill is owed again, and the credit can be used elsewhere. */
+  async useCreditIn(tx: StoreTx, by: Staff, side: Side, id: string, input: z.output<typeof creditUseInput>) {
+    const current = await this.postedFor(tx, side, id);
+    if (KIND_INFO[current.kind].credit) throw conflict('DOCUMENT_IS_CREDIT', 'Take a credit off an invoice or bill.');
+    const party = side === 'sales' ? 'customer' : 'supplier';
+    if (input.amount > current.total - current.settled) {
+      throw invalid({ amount: 'This is more than is owed on it' });
+    }
+    if (input.advanceId) {
+      const [advance] = await tx
+        .select()
+        .from(advances)
+        .where(and(eq(advances.id, input.advanceId), eq(advances.side, side)))
+        .for('update');
+      if (!advance || advance.cancelledAt) throw invalid({ creditId: 'Choose money paid in advance' });
+      if (advance.customerId !== current.customerId || advance.supplierId !== current.supplierId) {
+        throw invalid({ creditId: `This advance is from another ${party}` });
+      }
+      if (input.amount > advance.amount - advance.used) {
+        throw invalid({ amount: 'This is more than is left of the advance' });
+      }
+      await tx
+        .insert(advanceUses)
+        .values({ storeId: by.storeId, advanceId: advance.id, documentId: id, amount: input.amount });
+      await resettle(tx, [id], [advance.id]);
+      await audit(tx, by, {
+        storeId: by.storeId,
+        action: 'advance.used',
+        subject: current.number!,
+        details: { amount: input.amount, currency: current.currency },
+      });
+      return;
+    }
+    const [credit] = await tx
+      .select()
+      .from(documents)
+      .where(and(eq(documents.id, input.creditId!), eq(documents.kind, SIDE_INFO[side].kinds[1])))
+      .for('update');
+    if (!credit || credit.status !== 'posted') throw invalid({ creditId: 'Choose a posted credit' });
+    if (credit.customerId !== current.customerId || credit.supplierId !== current.supplierId) {
+      throw invalid({ creditId: `This credit is for another ${party}` });
+    }
+    if (input.amount > credit.total - credit.settled) {
+      throw invalid({ amount: 'This is more than is left of the credit' });
+    }
+    await tx
+      .insert(creditUses)
+      .values({ storeId: by.storeId, creditId: credit.id, documentId: id, amount: input.amount });
+    await resettle(tx, [id, credit.id]);
+    await audit(tx, by, {
+      storeId: by.storeId,
+      action: 'credit.used',
+      subject: current.number!,
+      details: { credit: credit.number, amount: input.amount, currency: current.currency },
+    });
+  }
+
+  /** Puts a credit or an advance back: the invoice or bill is owed again, and it can be used elsewhere. */
   removeCreditUse(by: Staff, side: Side, id: string, useId: string) {
     return this.db.inStore(by.storeId, async (tx) => {
       const current = await this.postedFor(tx, side, id);
+      const [advanceUse] = await tx
+        .select()
+        .from(advanceUses)
+        .where(and(eq(advanceUses.id, useId), eq(advanceUses.documentId, id)));
+      if (advanceUse) {
+        await tx.select({ id: advances.id }).from(advances).where(eq(advances.id, advanceUse.advanceId)).for('update');
+        await tx.delete(advanceUses).where(eq(advanceUses.id, useId));
+        await resettle(tx, [id], [advanceUse.advanceId]);
+        await audit(tx, by, {
+          storeId: by.storeId,
+          action: 'advance.removed',
+          subject: current.number!,
+          details: { amount: advanceUse.amount, currency: current.currency },
+        });
+        return this.find(tx, side, id);
+      }
       const [use] = await tx
         .select()
         .from(creditUses)
@@ -904,6 +994,24 @@ export class DocumentsService {
       .innerJoin(other, eq(other.id, credit ? creditUses.documentId : creditUses.creditId))
       .where(eq(credit ? creditUses.creditId : creditUses.documentId, id))
       .orderBy(asc(creditUses.createdAt));
+    const fromAdvances = credit
+      ? []
+      : await tx
+          .select({
+            id: advanceUses.id,
+            amount: advanceUses.amount,
+            createdAt: advanceUses.createdAt,
+            otherId: advances.id,
+            entryId: advances.entryId,
+          })
+          .from(advanceUses)
+          .innerJoin(advances, eq(advances.id, advanceUses.advanceId))
+          .where(eq(advanceUses.documentId, id))
+          .orderBy(asc(advanceUses.createdAt));
+    const advanceNumbers = await numbersOf(
+      tx,
+      fromAdvances.map((use) => use.entryId),
+    );
     const [credits] = document!.creditsId
       ? await tx
           .select({ id: documents.id, number: documents.number })
@@ -946,12 +1054,24 @@ export class DocumentsService {
         cancelEntry: numberOf(payment.cancelEntryId),
         cancelled: !!payment.cancelledAt,
       })),
-      creditUses: uses.map((use) => ({
-        id: use.id,
-        amount: use.amount,
-        createdAt: use.createdAt,
-        other: { id: use.otherId, number: use.otherNumber, kind: use.otherKind },
-      })),
+      creditUses: [
+        ...uses.map((use) => ({
+          id: use.id,
+          amount: use.amount,
+          createdAt: use.createdAt,
+          other: { id: use.otherId, number: use.otherNumber, kind: use.otherKind } as {
+            id: string;
+            number: string | null;
+            kind: Kind | 'advance';
+          },
+        })),
+        ...fromAdvances.map((use) => ({
+          id: use.id,
+          amount: use.amount,
+          createdAt: use.createdAt,
+          other: { id: use.otherId, number: advanceNumbers.get(use.entryId) ?? null, kind: 'advance' as const },
+        })),
+      ].sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime()),
       createdAt: document!.createdAt,
       postedAt: document!.postedAt,
       cancelledAt: document!.cancelledAt,
@@ -1036,8 +1156,8 @@ async function nextNumber(tx: StoreTx, kind: Kind, date: string) {
   return `${KIND_INFO[kind].prefix}/${year}/${String(counter!.last).padStart(4, '0')}`;
 }
 
-/** Works out again what payments and credits have taken off each document. */
-async function resettle(tx: StoreTx, ids: string[]) {
+/** Works out again what payments, credits and advances have taken off each document, and how much of each advance is used. */
+export async function resettle(tx: StoreTx, ids: string[], advanceIds: string[] = []) {
   for (const id of new Set(ids)) {
     await tx
       .update(documents)
@@ -1046,8 +1166,23 @@ async function resettle(tx: StoreTx, ids: string[]) {
         settled: sql`(
           coalesce((select sum(p.amount) from payments p where p.document_id = ${id}::uuid and p.cancelled_at is null), 0)
           + coalesce((select sum(u.amount) from credit_uses u where u.document_id = ${id}::uuid or u.credit_id = ${id}::uuid), 0)
+          + coalesce((select sum(a.amount) from advance_uses a where a.document_id = ${id}::uuid), 0)
         )`,
       })
       .where(eq(documents.id, id));
   }
+  for (const id of new Set(advanceIds)) {
+    await tx
+      .update(advances)
+      .set({ used: sql`coalesce((select sum(a.amount) from advance_uses a where a.advance_id = ${id}::uuid), 0)` })
+      .where(eq(advances.id, id));
+  }
+}
+
+/** A bank or cash account that is open, for money to move through. */
+export async function moneyAccount(tx: StoreTx, accountId: string) {
+  const account = (await accountsById(tx, [accountId])).get(accountId);
+  if (!account || account.type !== 'bank_cash') throw invalid({ accountId: 'Choose a bank or cash account' });
+  if (account.archived) throw invalid({ accountId: 'This account is archived' });
+  return account;
 }

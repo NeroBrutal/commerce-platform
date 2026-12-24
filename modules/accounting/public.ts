@@ -11,4 +11,12 @@ export {
   type EntryLine,
   type Posting,
 } from './server/posting.js';
-export { ACCOUNT_TYPES, accounts, type AccountType, type JournalKind } from './server/tables.js';
+export { accountInput } from './server/accounts.service.js';
+export {
+  ACCOUNT_TYPES,
+  accounts,
+  entries as journalEntries,
+  lines as journalLines,
+  type AccountType,
+  type JournalKind,
+} from './server/tables.js';

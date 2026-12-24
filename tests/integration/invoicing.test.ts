@@ -457,6 +457,67 @@ describe('tax rates', () => {
 });
 
 describe('who may do what', () => {
+  it('records money paid to a supplier in advance, uses it on a bill, and cancels it only once put back', async () => {
+    const store = await openStore('inv-advance');
+    const supplier = await admin('POST', `${store.path}/invoicing/suppliers`, { name: 'Paper Co' });
+    const paid = await admin('POST', `${store.path}/invoicing/supplier-advances`, {
+      partyId: supplier.body.id,
+      date: '2026-11-01',
+      amount: 5000,
+      accountId: store.role('bank'),
+    });
+    expect(paid.status).toBe(201);
+    expect(paid.body).toMatchObject({ side: 'purchases', amount: 5000, used: 0, left: 5000, cancelled: false });
+    expect((await entry(store, paid.body.entry.id)).shape).toEqual([
+      ['1010', 0, 5000],
+      ['2000', 5000, 0],
+    ]);
+    // A customer is not a supplier.
+    expect(
+      (
+        await admin('POST', `${store.path}/invoicing/supplier-advances`, {
+          partyId: store.customer,
+          amount: 100,
+          accountId: store.role('bank'),
+        })
+      ).body.error.fields.partyId,
+    ).toBe('Choose a supplier');
+    const bill = await admin('POST', `${store.path}/invoicing/bills`, {
+      supplierId: supplier.body.id,
+      date: '2026-11-05',
+      lines: [{ description: 'Boxes', quantity: 1, unitPrice: 3000, accountId: store.account('6600') }],
+    });
+    await admin('POST', `${store.path}/invoicing/bills/${bill.body.id}/post`);
+    const both = await admin('POST', `${store.path}/invoicing/bills/${bill.body.id}/credits`, {
+      creditId: bill.body.id,
+      advanceId: paid.body.id,
+      amount: 100,
+    });
+    expect(both.body.error.fields.creditId).toBe('Choose a credit or an advance');
+    const used = await admin('POST', `${store.path}/invoicing/bills/${bill.body.id}/credits`, {
+      advanceId: paid.body.id,
+      amount: 3000,
+    });
+    expect(used.body).toMatchObject({ state: 'paid', creditUses: [{ amount: 3000, other: { kind: 'advance' } }] });
+    const open = await admin('GET', `${store.path}/invoicing/supplier-advances?state=open`);
+    expect(open.body.items).toEqual([
+      expect.objectContaining({ used: 3000, left: 2000, uses: [expect.objectContaining({ amount: 3000 })] }),
+    ]);
+    const refused = await admin('POST', `${store.path}/invoicing/supplier-advances/${paid.body.id}/cancel`, {});
+    expect(refused.body.error.code).toBe('ADVANCE_USED');
+    await admin('DELETE', `${store.path}/invoicing/bills/${bill.body.id}/credits/${used.body.creditUses[0].id}`);
+    const cancelled = await admin('POST', `${store.path}/invoicing/supplier-advances/${paid.body.id}/cancel`, {
+      date: '2026-11-10',
+    });
+    expect(cancelled.body).toMatchObject({ cancelled: true, left: 0, cancelEntry: { number: 'BNK/2026/0002' } });
+    expect((await admin('GET', `${store.path}/invoicing/supplier-advances?search=paper`)).body.items).toHaveLength(1);
+    expect((await admin('GET', `${store.path}/invoicing/supplier-advances?search=nobody`)).body.items).toEqual([]);
+    expect((await admin('GET', `${store.path}/invoicing/supplier-advances/${paid.body.id}`)).body.cancelled).toBe(true);
+    expect((await admin('GET', `${store.path}/invoicing/customer-advances/${paid.body.id}`)).status).toBe(404);
+    // The other side's list does not have it.
+    expect((await admin('GET', `${store.path}/invoicing/customer-advances`)).body.items).toEqual([]);
+  });
+
   it('lets a manager invoice but not change tax rates, and a viewer only look', async () => {
     const store = await openStore('inv-people');
     const vat = await addVat(store);

@@ -76,7 +76,15 @@ Lines on the same account are kept apart; tax on the same account is added up in
 - **Payment state.** Unpaid, partly paid, paid, or overdue once the due date has passed. A credit reads Not used,
   Partly used or Used.
 
-One payment spread over many invoices, and payments received before an invoice, come with bank matching (6.3).
+- **An advance** is money paid before there is an invoice or bill: a customer's deposit, or a payment to a supplier
+  ahead of their bill. It is recorded under **Paid in advance** (Invoices or Bills), or by matching a bank line to it
+  (6.3, [banking.md](banking.md)). It posts like a payment, onto Receivable or Payable, and is then the party's to use:
+  **Use a credit** lists advances beside credit notes and takes one off an invoice or bill, posting nothing more. An
+  advance not used yet can be cancelled (its entry is reversed); one that is used is put back first. **Owed to you**
+  and **You owe** subtract what is left of advances.
+
+One payment spread over many invoices comes from bank matching: one statement line pays several invoices or bills at
+once ([banking.md](banking.md)).
 
 ## The PDF
 
@@ -92,7 +100,8 @@ requires, a QR code) come with tax (6.4), and emailing it with invoices and rece
 
 Figures for Home and dashboards ([figures.md](figures.md)):
 
-- **Owed to you** (`invoicing.owed-to-you`): what customers still owe on posted invoices, less credits not used.
+- **Owed to you** (`invoicing.owed-to-you`): what customers still owe on posted invoices, less credits and advances
+  not used.
 - **You owe** (`invoicing.you-owe`): the same for suppliers.
 - **Overdue** (`invoicing.overdue`): what customers owe on invoices past their due date.
 
@@ -115,32 +124,36 @@ Drafts and cancelled documents count in neither.
 
 People who invoice choose from the store's customers without needing `customers.view`.
 
-For agents, posting, recording or cancelling a payment or refund, and using or putting back a credit are `money`
-actions and wait for a person's approval; cancelling a document and deleting a draft are `final`.
+For agents, posting, recording or cancelling a payment or refund, recording an advance, and using or putting back a
+credit or advance are `money` actions and wait for a person's approval; cancelling a document or an advance and
+deleting a draft are `final`.
 
 ## Endpoints
 
 All under `/v1/stores/:storeId/invoicing`. `invoices` serves invoices and credit notes (`kind`), `bills` serves bills
 and supplier credits; both have the same endpoints.
 
-| Endpoint                                              | Does                                                                             |
-| ----------------------------------------------------- | -------------------------------------------------------------------------------- |
-| `GET invoices`                                        | Newest first; `kind`, `state` (`draft`, `open`, `overdue`, …), `party`, `search` |
-| `GET invoices/:id`                                    | One, with its lines, tax, entry, payments and credits                            |
-| `GET invoices/:id/pdf`                                | The PDF, `language` `en` or `ar`                                                 |
-| `POST invoices`                                       | Writes a draft                                                                   |
-| `PATCH invoices/:id`                                  | Changes a draft; `lines` replaces all its lines                                  |
-| `DELETE invoices/:id`                                 | Deletes a draft                                                                  |
-| `POST invoices/:id/post`                              | Posts a draft                                                                    |
-| `POST invoices/:id/cancel`                            | Cancels a posted one with nothing paid or credited, on `date`                    |
-| `POST invoices/:id/credit`                            | A draft credit note with the invoice's lines                                     |
-| `POST invoices/:id/payments`                          | Records a payment (a refund, on a credit note)                                   |
-| `POST invoices/:id/payments/:paymentId/cancel`        | Cancels a payment, on `date`                                                     |
-| `POST invoices/:id/credits`                           | Uses a credit (`creditId`, `amount`) on this invoice                             |
-| `DELETE invoices/:id/credits/:useId`                  | Puts a credit back                                                               |
-| `GET`, `POST suppliers`; `GET`, `PATCH suppliers/:id` | Suppliers; archived with `archived`                                              |
-| `GET customers`                                       | Customers an invoice can be made out to                                          |
-| `GET`, `POST taxes`; `PATCH taxes/:id`                | Tax rates                                                                        |
+| Endpoint                                              | Does                                                                              |
+| ----------------------------------------------------- | --------------------------------------------------------------------------------- |
+| `GET invoices`                                        | Newest first; `kind`, `state` (`draft`, `open`, `overdue`, …), `party`, `search`  |
+| `GET invoices/:id`                                    | One, with its lines, tax, entry, payments and credits                             |
+| `GET invoices/:id/pdf`                                | The PDF, `language` `en` or `ar`                                                  |
+| `POST invoices`                                       | Writes a draft                                                                    |
+| `PATCH invoices/:id`                                  | Changes a draft; `lines` replaces all its lines                                   |
+| `DELETE invoices/:id`                                 | Deletes a draft                                                                   |
+| `POST invoices/:id/post`                              | Posts a draft                                                                     |
+| `POST invoices/:id/cancel`                            | Cancels a posted one with nothing paid or credited, on `date`                     |
+| `POST invoices/:id/credit`                            | A draft credit note with the invoice's lines                                      |
+| `POST invoices/:id/payments`                          | Records a payment (a refund, on a credit note)                                    |
+| `POST invoices/:id/payments/:paymentId/cancel`        | Cancels a payment, on `date`                                                      |
+| `POST invoices/:id/credits`                           | Uses a credit (`creditId`) or an advance (`advanceId`), `amount`, on this one     |
+| `DELETE invoices/:id/credits/:useId`                  | Puts a credit or advance back                                                     |
+| `GET`, `POST customer-advances`; `GET …/:id`          | Advances from customers; `party`, `state` (`open`, `used`, `cancelled`), `search` |
+| `POST customer-advances/:id/cancel`                   | Cancels an advance not used, on `date`                                            |
+| `supplier-advances`                                   | The same for advances paid to suppliers                                           |
+| `GET`, `POST suppliers`; `GET`, `PATCH suppliers/:id` | Suppliers; archived with `archived`                                               |
+| `GET customers`                                       | Customers an invoice can be made out to                                           |
+| `GET`, `POST taxes`; `PATCH taxes/:id`                | Tax rates                                                                         |
 
 ## For other apps
 
@@ -148,7 +161,15 @@ Apps that post to the books (sales orders, stock, payroll later) use Accounting'
 as Invoicing does: `postEntry` (a balanced entry with its source, posted at once), `reverseEntry`, `accountFor` (an
 account by role), `bookDays` (today and the lock date) and `afterLock`. See [accounting.md](accounting.md#posting-from-other-apps).
 
+Banking (6.3) records payments and advances inside its own transaction, as part of matching a statement line, through
+the `…In(tx, by, …)` forms of the services Invoicing exports: `DocumentsService.payIn`, `cancelPaymentIn` and
+`useCreditIn`, and `AdvancesService.recordIn` and `cancelIn`. They check and audit exactly as the endpoints do.
+
 ## Screens
 
-Under Finance: **Invoices** and **Bills** (lists by state and kind; a new one with its lines grid and totals; each one
-with its PDF, payments, credits and the actions above), **Suppliers**, and **Tax rates**.
+Under Finance: **Invoices** and **Bills** (lists by state and kind, and **Paid in advance** with Record advance; a new
+one with its lines grid and totals; each one with its PDF, payments, credits and advances used, and the actions above),
+**Suppliers**, and **Tax rates**.
+
+Migration `002_advances.sql` added `advances` and `advance_uses`; a trigger keeps a cancelled advance as it is and its
+party, side, amount and entry fixed.

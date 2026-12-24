@@ -5,6 +5,9 @@ const BIGGEST_BODY = 256 * 1024;
 /** A picture sent to the API's upload, which checks it again: as large as the API takes. */
 const BIGGEST_PICTURE = 20 * 1024 * 1024;
 const PICTURE_UPLOAD = /^stores\/[\w-]+\/pictures$/;
+/** A bank statement file, which the API reads and checks again: as large as the API takes. */
+const BIGGEST_STATEMENT = 2 * 1024 * 1024;
+const STATEMENT_UPLOAD = /^stores\/[\w-]+\/banking\/accounts\/[\w-]+\/uploads$/;
 /** Drafting a service from its documentation: the AI reading it and trying each step takes longer. */
 const API_DRAFT = /^stores\/[\w-]+\/ai\/api-draft$/;
 
@@ -19,10 +22,13 @@ export const ALL: APIRoute = async ({ request, params, url, locals }) => {
   }
   const type = request.headers.get('content-type');
   const drafting = request.method === 'POST' && API_DRAFT.test(params.path!);
+  const posting = request.method === 'POST';
   const limit =
-    request.method === 'POST' && PICTURE_UPLOAD.test(params.path!) && /^image\//i.test(type ?? '')
+    posting && PICTURE_UPLOAD.test(params.path!) && /^image\//i.test(type ?? '')
       ? BIGGEST_PICTURE
-      : BIGGEST_BODY;
+      : posting && STATEMENT_UPLOAD.test(params.path!) && !/json/i.test(type ?? '')
+        ? BIGGEST_STATEMENT
+        : BIGGEST_BODY;
   const tooLarge = () => refuse(413, 'TOO_LARGE', 'This is too large to send.');
   // Refused before it is read when it says it is too large.
   if (Number(request.headers.get('content-length') ?? 0) > limit) return tooLarge();

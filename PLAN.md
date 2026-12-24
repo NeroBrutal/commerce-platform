@@ -305,7 +305,8 @@ question in under a minute.
       ([docs/accounting.md](docs/accounting.md))
 - [x] 6.2 Customer invoices and supplier bills, payments, credit notes
       ([docs/invoicing.md](docs/invoicing.md))
-- [ ] 6.3 Bank accounts: statement import and matching
+- [x] 6.3 Bank accounts: statement import and matching, advances, one payment over many invoices
+      ([docs/banking.md](docs/banking.md))
 - [ ] 6.4 Tax: VAT for the Gulf, GST for India, returns ready to file
 - [ ] 6.5 Many currencies, with exchange rates
 - [ ] 6.6 Profit and loss, balance sheet, cash flow, aged receivables and payables
@@ -422,6 +423,5 @@ Our own payment processing, a drag-and-drop website builder, and running outside
 
 ## Next steps
 
-1. Phase 6 (accounting) goes on with 6.3, bank accounts: statement import and matching, with one payment spread over
-   many invoices and payments received before an invoice.
+1. Phase 6 (accounting) goes on with 6.4, tax: VAT for the Gulf, GST for India, returns ready to file.
 2. Settle 0.2 (the name and logo) and 0.3 (the first customer).

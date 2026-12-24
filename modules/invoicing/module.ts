@@ -1,7 +1,14 @@
 import { defineModule } from '@commerce/core';
 import { DocumentsService } from './server/documents.service.js';
 import { figures, reports } from './server/figures.js';
-import { BillsController, InvoicesController, PartiesController } from './server/invoicing.controller.js';
+import {
+  BillsController,
+  CustomerAdvancesController,
+  InvoicesController,
+  PartiesController,
+  SupplierAdvancesController,
+} from './server/invoicing.controller.js';
+import { AdvancesService } from './server/advances.service.js';
 import { PartiesService } from './server/parties.service.js';
 
 export default defineModule({
@@ -35,8 +42,14 @@ export default defineModule({
       ownerOnly: true,
     },
   ],
-  controllers: [InvoicesController, BillsController, PartiesController],
-  providers: [DocumentsService, PartiesService],
+  controllers: [
+    InvoicesController,
+    BillsController,
+    CustomerAdvancesController,
+    SupplierAdvancesController,
+    PartiesController,
+  ],
+  providers: [DocumentsService, PartiesService, AdvancesService],
   figures,
   reports,
 });

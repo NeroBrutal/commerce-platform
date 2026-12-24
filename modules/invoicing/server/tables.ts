@@ -130,3 +130,29 @@ export const creditUses = pgTable('credit_uses', {
   amount: money().notNull(),
   createdAt: createdAt(),
 });
+
+/** Money paid before there is an invoice or bill to put it against, kept as the customer's or supplier's credit. */
+export const advances = pgTable('advances', {
+  id: id(),
+  storeId: storeId(),
+  side: text({ enum: SIDES }).notNull(),
+  customerId: uuid(),
+  supplierId: uuid(),
+  date: date({ mode: 'string' }).notNull(),
+  amount: money().notNull(),
+  used: money().notNull().default(0),
+  accountId: uuid().notNull(),
+  entryId: uuid().notNull(),
+  cancelEntryId: uuid(),
+  createdAt: createdAt(),
+  cancelledAt: at(),
+});
+
+export const advanceUses = pgTable('advance_uses', {
+  id: id(),
+  storeId: storeId(),
+  advanceId: uuid().notNull(),
+  documentId: uuid().notNull(),
+  amount: money().notNull(),
+  createdAt: createdAt(),
+});

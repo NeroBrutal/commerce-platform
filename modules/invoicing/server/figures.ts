@@ -11,11 +11,11 @@ import {
   type StoreTx,
   type Window,
 } from '@commerce/core';
-import { and, desc, eq, inArray, lt, ne, sql, type SQL } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull, lt, ne, sql, type SQL } from 'drizzle-orm';
 import type { AnyPgColumn } from 'drizzle-orm/pg-core';
 import { customers } from '../../customers/public.js';
 import { KIND_INFO, SIDE_INFO } from './amounts.js';
-import { documents, suppliers, type Side } from './tables.js';
+import { advances, documents, suppliers, type Side } from './tables.js';
 
 const VIEW = 'invoicing.view';
 
@@ -38,7 +38,13 @@ async function owed(tx: StoreTx, side: Side, overdueOn?: string) {
           : inArray(documents.kind, SIDE_INFO[side].kinds),
       ),
     );
-  return Number(row?.value ?? 0);
+  if (overdueOn) return Number(row?.value ?? 0);
+  // Money paid in advance and not used yet is taken off, like a credit.
+  const [ahead] = await tx
+    .select({ value: sql<string>`coalesce(sum(${advances.amount} - ${advances.used}), 0)` })
+    .from(advances)
+    .where(and(eq(advances.side, side), isNull(advances.cancelledAt)));
+  return Number(row?.value ?? 0) - Number(ahead?.value ?? 0);
 }
 
 export const figures = [
@@ -46,8 +52,8 @@ export const figures = [
     id: 'owed-to-you',
     label: { en: 'Owed to you', ar: 'المستحق لك' },
     about: {
-      en: 'What customers still owe on posted invoices, less the credit notes not yet used or refunded',
-      ar: 'ما يدين به العملاء على الفواتير المرحّلة، مطروحاً منه الإشعارات الدائنة غير المستخدمة أو المستردة',
+      en: 'What customers still owe on posted invoices, less the credit notes and advances not yet used or refunded',
+      ar: 'ما يدين به العملاء على الفواتير المرحّلة، مطروحاً منه الإشعارات الدائنة والدفعات المقدمة غير المستخدمة أو المستردة',
     },
     measure: 'money',
     goodWhen: 'either',
@@ -59,8 +65,8 @@ export const figures = [
     id: 'you-owe',
     label: { en: 'You owe', ar: 'المستحق عليك' },
     about: {
-      en: 'What the store still owes suppliers on posted bills, less their credits not yet used or paid back',
-      ar: 'ما يدين به المتجر للموردين على الفواتير المرحّلة، مطروحاً منه إشعاراتهم الدائنة غير المستخدمة أو المستردة',
+      en: 'What the store still owes suppliers on posted bills, less their credits and advances not yet used or paid back',
+      ar: 'ما يدين به المتجر للموردين على الفواتير المرحّلة، مطروحاً منه إشعاراتهم الدائنة والدفعات المقدمة غير المستخدمة أو المستردة',
     },
     measure: 'money',
     goodWhen: 'either',

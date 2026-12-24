@@ -63,8 +63,8 @@ export async function pictureSizes(input: Uint8Array): Promise<{ width: number; 
 }
 
 /** Reads a request's body as it arrives, refusing it as soon as it is larger than allowed. */
-export async function readUpload(request: CommerceRequest, maxBytes: number): Promise<Uint8Array> {
-  const tooBig = () => new AppError(413, 'FILE_TOO_BIG', `A picture can be at most ${maxBytes / 1024 / 1024} MB.`);
+export async function readUpload(request: CommerceRequest, maxBytes: number, what = 'A picture'): Promise<Uint8Array> {
+  const tooBig = () => new AppError(413, 'FILE_TOO_BIG', `${what} can be at most ${maxBytes / 1024 / 1024} MB.`);
   if (Number(request.header('content-length') ?? 0) > maxBytes) throw tooBig();
   const chunks: Buffer[] = [];
   let size = 0;
