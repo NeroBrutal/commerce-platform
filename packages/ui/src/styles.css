@@ -81,7 +81,7 @@
   --frame-edge: light-dark(rgb(26 26 26 / 5%), rgb(255 255 255 / 5%));
   --frame-below: light-dark(rgb(26 26 26 / 6%), transparent);
   /* Shape and type */
-  /* Corners as in the Ghori dashboard: cards, menus, buttons, fields and badges 12px; small inner pieces (tags, icon
+  /* Corners: cards, menus, buttons, fields and badges 12px; small inner pieces (tags, icon
      buttons) 10px; dialogs 18px. */
   --radius: 12px;
   --radius-small: 10px;

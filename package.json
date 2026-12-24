@@ -2,7 +2,7 @@
   "name": "commerce-platform",
   "private": true,
   "type": "module",
-  "license": "UNLICENSED",
+  "license": "AGPL-3.0-only",
   "engines": {
     "node": ">=24"
   },

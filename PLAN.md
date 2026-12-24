@@ -2,7 +2,8 @@
 
 The best business platform in the world: everything Odoo, SAP and Zoho do (sales, accounting, stock, purchasing, CRM,
 people, projects and more) and the online store of Shopify, but far easier to use, built for AI agents from the
-first line, with the best charts and analytics. Ready to run and open for others to build on.
+first line, with the best charts and analytics. Open source under the AGPL-3.0: anyone may run it, change it and
+build on it.
 
 "Commerce platform" is a working name.
 
@@ -29,11 +30,13 @@ a time, each one finished and easy before the next starts.
 - [x] **0.1 Where the code comes from.** Settled: everything here is written new. No code, data, documents or designs from an employer or client enter this
       repository without their written permission, covering both keeping a copy and building a product from it.
       With permission: import it, and record the permission. Without it: write everything new.
-- [ ] **0.2 Name, domain and licence.** Licence settled: the core is closed and all rights reserved; the module kit
-      (3.6) has an open licence, such as MIT, so anyone may write modules with it. The name and domain are still open.
+- [ ] **0.2 Name, domain and licence.** Licence settled (2026-12-24): the whole platform is open source under the GNU
+      Affero General Public License v3.0 ([LICENSE](LICENSE)). Anyone may use, change and share it; whoever runs a
+      changed copy as a service for others must offer those users its source. This replaces the earlier closed core.
+      The name and domain are still open.
 - [ ] **0.3 First customer.** One real business to build for, and the ten things it must be able to do on day one.
-- [x] **0.4 How it is offered.** Settled: hosted by us first. Later, for large businesses that must run it on their
-      own servers, a closed Docker image with a licence key (11.6). The core's source code is never handed out.
+- [x] **0.4 How it is offered.** Settled: hosted by us first, and anyone may run it on their own servers from this
+      repository (`./setup`). Paid plans are for the hosted service, and for support (11.6).
 
 ## Proposed stack
 
@@ -61,7 +64,7 @@ commerce-platform/
 ├── packages/
 │   ├── core/           stores, users, permissions, events, database access
 │   ├── sdk/            the typed client for storefronts and apps, generated from the API (Phase 5)
-│   ├── module-kit/     what a module is written against, published on npm with an open licence (3.6)
+│   ├── module-kit/     what a module (a plugin) is written against, published on npm (3.6)
 │   └── ui/             the dashboard's building blocks, used by every module's screens
 ├── infra/              the Docker image and the sign-in service's settings
 ├── docs/
@@ -115,18 +118,18 @@ Rules for modules:
 - Payment gateways, couriers and message providers register themselves the same way.
 - A module is written against the module kit only (3.6), never against the core's source.
 
-### The core stays closed
+### Open source, and plugins
 
-Anything that runs on someone else's computer can be read and changed in the end, so the core is protected by where it
-runs, with the licence on top:
+The whole platform is open source (AGPL-3.0), so anyone can read it, run it and send changes. A business adds what it
+needs as plugins, without changing the core:
 
-- **Hosted by us (first).** The core runs only on our servers. Outside developers build apps (way 2) and never get the
-  core. Modules on our servers are our own, or a developer's that we have reviewed.
-- **A closed Docker image (later, 11.6).** For a business that must run it on its own servers: the core ships already
-  built, with no source, and runs with a licence key. The business's own modules go in a plugins folder that the core
-  loads at start.
-- **The module kit is the only part on npm** (3.6): `defineModule`, the types, the screen building blocks and a test
-  helper. Developers build anything with it, but never hold the engine.
+- **Modules as plugins (3.6, 3.7).** A module written against the module kit can live outside this repository, as an
+  npm package or a folder in `plugins/`, and is loaded when the platform starts. Whoever runs the platform chooses the
+  plugins they trust: a plugin runs inside the backend with full access, like the core.
+- **Apps (Phase 12).** For code nobody has to trust: it runs on its developer's own server and works through the API
+  with the permissions a store approves, so it can be offered to every store.
+- **On our hosted service** only our own modules and ones we have reviewed run inside the backend; everyone else's
+  work comes in as an app.
 
 So that a developer never needs to change the core, every module gets proper places to plug in: settings (3.3), actions
 (4.1), events such as "an order is paid", extra fields on products, customers and orders (12.4), and its own screens
@@ -198,10 +201,11 @@ folded, in English and Arabic.
 - [x] 3.4 The check on imports between modules (done in Phase 1)
 - [x] 3.5 Provider registration for payments, couriers and messaging: services a module brings, set up and put in
       order by each store, with test ones to try
-- [ ] 3.6 The module kit on npm, open licence: `defineModule`, the types, the screen building blocks and a test
-      helper, plus `npm create` to start a new module with it. Never the core. Needs the product's name (0.2) first
-- [ ] 3.7 Modules loaded into the closed core: from a plugins folder at start, or from npm, each one checked
-      against the kit's version before it loads
+- [ ] 3.6 The module kit on npm: `defineModule`, the types, the screen building blocks and a test helper, plus
+      `npm create` to start a new module (a plugin) outside this repository. Needs the product's name (0.2) first
+- [ ] 3.7 Plugins: modules loaded when the platform starts, from a `plugins/` folder or from npm packages named in the
+      settings, each one checked against the kit's version before it loads, with its migrations and its screens.
+      Installed, listed and switched on per store like the modules here; documented for plugin authors
 - [x] 3.8 A store adds services of its own without code, from templates its apps bring: its own delivery prices by
       country, city and weight with a tracking link, and its own ways to pay (cash on delivery, bank transfer, pay at
       pickup), each as many times as it needs, under its own name
@@ -318,6 +322,9 @@ question in under a minute.
 
 ### Phase 7: stock and purchasing
 
+Comes straight after 6.5 (2026-12-24): every trading business needs it, and 6.7 posts its stock to the ledger. 6.6 and
+6.8 follow it.
+
 - [ ] 7.1 Warehouses, locations, stock moves, transfers between warehouses
 - [ ] 7.2 Stock counts, reorder points, batches and expiry dates
 - [ ] 7.3 Suppliers, requests for prices, purchase orders, goods received, supplier bills (6.2)
@@ -363,8 +370,8 @@ Free at first. Every account has a plan from the start (Free), so paid plans are
 - [ ] 11.3 Paid plans, trial, billing, and what happens when a payment fails (when we start charging)
 - [ ] 11.4 Import from Odoo, Zoho, Shopify, WooCommerce and CSV, and export of all of a business's data
 - [ ] 11.5 Help pages, a status page and support access that is recorded
-- [ ] 11.6 The closed Docker image for businesses on their own servers: built core with no source, a licence key
-      checked at start, and their own modules loaded from a plugins folder (3.7)
+- [ ] 11.6 A ready-made Docker image for businesses on their own servers, with their plugins loaded from a plugins
+      folder (3.7), and paid support for it
 
 **Done when** a business starts without speaking to us.
 
@@ -408,7 +415,7 @@ business's data is on the platform.
 
 ## Left out for now
 
-Our own payment processing, a drag-and-drop website builder, and running outside developers' code inside our backend.
+Our own payment processing, a drag-and-drop website builder, and running outside developers' code inside our hosted backend (they build apps instead).
 
 ## Done, for every feature
 
@@ -424,5 +431,7 @@ Our own payment processing, a drag-and-drop website builder, and running outside
 
 ## Next steps
 
-1. Phase 6 (accounting) goes on with 6.5, many currencies, with exchange rates.
-2. Settle 0.2 (the name and logo) and 0.3 (the first customer).
+1. Finish 6.5, many currencies, with exchange rates.
+2. Phase 7, stock and purchasing (7.1 to 7.4), then 6.6 to 6.8.
+3. Plugins: 3.6 and 3.7.
+4. Settle 0.2 (the name and logo) and 0.3 (the first customer).
