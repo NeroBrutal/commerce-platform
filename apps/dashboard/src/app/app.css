@@ -326,6 +326,18 @@ main.narrow .page {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* A second line under an item's name, such as the WhatsApp number. */
+.popup-body button > span > small {
+  display: block;
+  overflow: hidden;
+  color: var(--ink-soft);
+  font-size: 0.75rem;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+}
+[dir='rtl'] .popup-body button > span > small {
+  text-align: right;
+}
 .popup-choice {
   display: flex;
   flex-wrap: wrap;
