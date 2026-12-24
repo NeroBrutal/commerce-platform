@@ -22,7 +22,8 @@ server holds the tokens; the browser only has a random id in a cookie that scrip
 token's signature, issuer, audience and time.
 
 The sign-in page's name comes from `BRAND_NAME` at the first start. To change it later, open Keycloak and edit the display
-name of the `commerce` realm. Its look is in `infra/identity/theme`.
+name of the `commerce` realm. Its look is in `infra/identity/theme`; after changing it, `docker compose restart identity`
+(Keycloak's compressed copies of theme files are kept in memory, so they go with the restart).
 
 Someone new gets a one-time password, shown once to the person who adds them, and must choose their own at first sign-in.
 

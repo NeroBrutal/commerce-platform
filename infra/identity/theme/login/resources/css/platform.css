@@ -15,6 +15,7 @@
   --platform-primary-hover: #1a1a1a;
   --platform-on-primary: #ffffff;
   --platform-link: #005bd3;
+  --platform-input-line: #8a8a8a;
   --platform-primary-shadow:
     inset 0 -1px 0 1px rgb(0 0 0 / 80%), inset 0 0 0 1px #303030, inset 0 0.5px 0 1.5px rgb(255 255 255 / 25%);
 }
@@ -58,11 +59,41 @@
   font-size: 1rem;
   font-weight: 650;
 }
+/* Fields as in the dashboard: one rounded outline. PatternFly draws three sides and an underline instead. */
 .pf-v5-c-form-control {
-  border-radius: 8px;
+  border-radius: 12px;
+}
+.pf-v5-c-form-control::before {
+  border: 1px solid var(--platform-input-line);
+  border-radius: inherit;
+}
+.pf-v5-c-form-control::after {
+  border: 0;
+  border-radius: inherit;
+}
+.pf-v5-c-form-control:focus-within::after {
+  box-shadow: 0 0 0 2px var(--platform-link);
+}
+.pf-v5-c-form-control > :is(input, select):focus-visible {
+  outline: none;
+}
+/* The password and its show button make one box, rounded at its outer corners. */
+.pf-v5-c-input-group > .pf-v5-c-input-group__item:not(:last-child) .pf-v5-c-form-control {
+  border-start-end-radius: 0;
+  border-end-end-radius: 0;
+}
+.pf-v5-c-input-group > .pf-v5-c-input-group__item:last-child .pf-v5-c-button.pf-m-control {
+  border-radius: 0;
+  border-start-end-radius: 12px;
+  border-end-end-radius: 12px;
+}
+.pf-v5-c-input-group .pf-v5-c-button.pf-m-control::after {
+  border: 1px solid var(--platform-input-line);
+  border-inline-start: 0;
+  border-radius: inherit;
 }
 .pf-v5-c-button.pf-m-primary {
-  border-radius: 8px;
+  border-radius: 12px;
   background: var(--platform-primary);
   color: var(--platform-on-primary);
   font-weight: 600;

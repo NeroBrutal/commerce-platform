@@ -136,6 +136,9 @@ services:
     volumes:
       - ./infra/identity/realm.json:/opt/keycloak/data/import/realm.json:ro
       - ./infra/identity/theme:/opt/keycloak/themes/platform:ro
+    # Keycloak keeps compressed copies of theme files here. Held in memory, they go with each restart, so a changed
+    # theme shows after `docker compose restart identity`.
+    tmpfs: ['/opt/keycloak/data/tmp']
     ports: ['127.0.0.1:${AUTH_PORT:-5180}:8080']
     healthcheck:
       # The image has no curl. A ready server answers 200 on its management port.
