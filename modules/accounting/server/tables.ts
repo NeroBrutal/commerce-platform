@@ -25,7 +25,8 @@ export type JournalKind = (typeof JOURNAL_KINDS)[number];
 
 export const ENTRY_STATUSES = ['draft', 'posted'] as const;
 export type EntryStatus = (typeof ENTRY_STATUSES)[number];
-export const ENTRY_KINDS = ['manual', 'reversal', 'closing'] as const;
+/** `document`: posted by another app for one of its documents, such as an invoice. Cancelled there, not reversed here. */
+export const ENTRY_KINDS = ['manual', 'reversal', 'closing', 'document'] as const;
 export type EntryKind = (typeof ENTRY_KINDS)[number];
 
 export const books = pgTable('accounting_books', {
@@ -77,6 +78,10 @@ export const entries = pgTable('journal_entries', {
   currency: text().notNull(),
   reverses: uuid(),
   reversedBy: uuid(),
+  /** What another app posted it for, in each language: "Invoice INV/2026/0001". */
+  source: jsonb().$type<Translated>(),
+  /** That document's dashboard address, such as `/invoices/<id>`. */
+  sourcePath: text(),
   createdAt: createdAt(),
   postedAt: at(),
 });

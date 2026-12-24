@@ -79,7 +79,8 @@ most 50,000 records.
   heading row, column widths, the total row in bold, and right to left in Arabic.
 
 **PDF** is made on the server (`packages/core/src/figures/report-pdf.ts`, with pdfkit), so the button, a scheduled
-email and any later use give the same file. On A4, turned to landscape when the table has more than five columns of
+email and any later use give the same file. Its page, fonts, right-to-left text and store logo are in
+`packages/core/src/files/pdf.ts`, which modules use for their own documents (an invoice's PDF, [invoicing.md](invoicing.md#the-pdf)). On A4, turned to landscape when the table has more than five columns of
 numbers:
 
 - the store's logo (from the media library, made into a PNG) and name, the report's name, the period, the grouping and

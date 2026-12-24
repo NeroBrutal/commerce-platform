@@ -16,6 +16,7 @@ import { aliasedTable, and, asc, desc, eq, gte, ilike, inArray, lte, max, min, o
 import { z } from 'zod';
 import { CHARTS, type ChartId } from './charts.js';
 import { closingLines, todayIn, yearOf, yearToClose } from './books.js';
+import { booksFor, publish, writeLines } from './posting.js';
 import {
   ACCOUNT_TYPES,
   accounts,
@@ -23,7 +24,6 @@ import {
   ENTRY_KINDS,
   ENTRY_STATUSES,
   entries,
-  entryNumbers,
   journals,
   lines,
   PROFIT_AND_LOSS,
@@ -99,6 +99,8 @@ export const entryView = entryRow.extend({
   ),
   reverses: numbered.nullable(),
   reversedBy: numbered.nullable(),
+  /** The document another app posted it for, and its dashboard address. */
+  source: z.object({ label: name, path: z.string() }).nullable(),
   createdAt: z.date(),
   postedAt: z.date().nullable(),
   /** On or before the lock date: it can no longer be posted or reversed. */
@@ -171,7 +173,7 @@ export class EntriesService {
           currency: store.currency,
         })
         .returning({ id: entries.id });
-      await this.writeLines(tx, entry!.id, input.lines);
+      await writeLines(tx, entry!.id, input.lines);
       await audit(tx, by, { storeId: by.storeId, action: 'entry.drafted', subject: draftName(input.memo) });
       return this.find(tx, entry!.id);
     });
@@ -194,7 +196,7 @@ export class EntriesService {
         .where(eq(entries.id, id));
       if (input.lines) {
         await tx.delete(lines).where(eq(lines.entryId, id));
-        await this.writeLines(tx, id, input.lines);
+        await writeLines(tx, id, input.lines);
       }
       await audit(tx, by, { storeId: by.storeId, action: 'entry.changed', subject: draftName(next.memo) });
       return this.find(tx, id);
@@ -222,7 +224,7 @@ export class EntriesService {
       if (debits !== credits) {
         throw invalid({ lines: 'The debits and credits must be equal' });
       }
-      const number = await this.publish(tx, id);
+      const number = await publish(tx, id);
       await audit(tx, by, {
         storeId: by.storeId,
         action: 'entry.posted',
@@ -239,6 +241,9 @@ export class EntriesService {
       const [entry] = await tx.select().from(entries).where(eq(entries.id, id)).for('update');
       if (!entry) throw notFound('entry');
       if (entry.status !== 'posted') throw conflict('ENTRY_NOT_POSTED', 'Only a posted entry can be reversed.');
+      if (entry.kind === 'document') {
+        throw conflict('ENTRY_CANNOT_REVERSE', 'This entry belongs to a document. Cancel the document instead.');
+      }
       if (entry.kind !== 'manual') {
         throw conflict('ENTRY_CANNOT_REVERSE', `A ${entry.kind} entry cannot be reversed.`);
       }
@@ -260,12 +265,12 @@ export class EntriesService {
           reverses: entry.id,
         })
         .returning({ id: entries.id });
-      await this.writeLines(
+      await writeLines(
         tx,
         made!.id,
         original.map((line) => ({ ...line, debit: line.credit, credit: line.debit })),
       );
-      const number = await this.publish(tx, made!.id);
+      const number = await publish(tx, made!.id);
       await tx.update(entries).set({ reversedBy: made!.id }).where(eq(entries.id, id));
       await audit(tx, by, {
         storeId: by.storeId,
@@ -381,12 +386,12 @@ export class EntriesService {
           })
           .returning({ id: entries.id });
         entryId = made!.id;
-        await this.writeLines(
+        await writeLines(
           tx,
           entryId,
           closing.map((line) => ({ ...line, description: '' })),
         );
-        number = await this.publish(tx, entryId);
+        number = await publish(tx, entryId);
       }
       await tx.insert(yearClosings).values({ storeId: by.storeId, yearEnds: year.ends, entryId });
       if (!current.lockedThrough || current.lockedThrough < year.ends) {
@@ -497,45 +502,6 @@ export class EntriesService {
     return entry;
   }
 
-  private async writeLines(
-    tx: StoreTx,
-    entryId: string,
-    input: Pick<Line, 'accountId' | 'debit' | 'credit' | 'description'>[],
-  ) {
-    await tx.insert(lines).values(
-      input.map((line, position) => ({
-        storeId: tx.storeId,
-        entryId,
-        position,
-        accountId: line.accountId,
-        debit: line.debit,
-        credit: line.credit,
-        description: line.description,
-      })),
-    );
-  }
-
-  /** Numbers a draft and posts it: the next number of its journal in its year, with no gaps. */
-  private async publish(tx: StoreTx, id: string): Promise<string> {
-    const [entry] = await tx
-      .select({ date: entries.date, journalId: entries.journalId, code: journals.code })
-      .from(entries)
-      .innerJoin(journals, eq(journals.id, entries.journalId))
-      .where(eq(entries.id, id));
-    const year = Number(entry!.date.slice(0, 4));
-    const [counter] = await tx
-      .insert(entryNumbers)
-      .values({ storeId: tx.storeId, journalId: entry!.journalId, year, last: 1 })
-      .onConflictDoUpdate({
-        target: [entryNumbers.storeId, entryNumbers.journalId, entryNumbers.year],
-        set: { last: sql`${entryNumbers.last} + 1` },
-      })
-      .returning({ last: entryNumbers.last });
-    const number = `${entry!.code}/${year}/${String(counter!.last).padStart(4, '0')}`;
-    await tx.update(entries).set({ status: 'posted', number, postedAt: new Date() }).where(eq(entries.id, id));
-    return number;
-  }
-
   private rows(tx: StoreTx) {
     return tx
       .select({
@@ -591,6 +557,7 @@ export class EntriesService {
       lines: shown,
       reverses: numberOf(entry!.reverses),
       reversedBy: numberOf(entry!.reversedBy),
+      source: entry!.source && entry!.sourcePath ? { label: entry!.source, path: entry!.sourcePath } : null,
       createdAt: entry!.createdAt,
       postedAt: entry!.postedAt,
       locked: !!lockedThrough && entry!.date <= lockedThrough,
@@ -624,15 +591,4 @@ async function storeOf(tx: StoreTx) {
     .from(stores)
     .where(eq(stores.id, tx.storeId));
   return store!;
-}
-
-/**
- * The store's books, which exist once the app has been switched on. Posting holds them `share`, so the lock date
- * cannot move under it; moving the lock date and closing a year hold them for `update`.
- */
-export async function booksFor(tx: StoreTx, hold?: 'share' | 'update') {
-  const query = tx.select().from(books).where(eq(books.storeId, tx.storeId));
-  const [found] = await (hold ? query.for(hold) : query);
-  if (!found) throw conflict('BOOKS_NOT_READY', 'Switch the Accounting app on first.');
-  return found;
 }

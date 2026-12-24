@@ -303,7 +303,8 @@ question in under a minute.
 
 - [x] 6.1 Chart of accounts per country, double-entry ledger, journals, periods and closing
       ([docs/accounting.md](docs/accounting.md))
-- [ ] 6.2 Customer invoices and supplier bills, payments, credit notes
+- [x] 6.2 Customer invoices and supplier bills, payments, credit notes
+      ([docs/invoicing.md](docs/invoicing.md))
 - [ ] 6.3 Bank accounts: statement import and matching
 - [ ] 6.4 Tax: VAT for the Gulf, GST for India, returns ready to file
 - [ ] 6.5 Many currencies, with exchange rates
@@ -421,5 +422,6 @@ Our own payment processing, a drag-and-drop website builder, and running outside
 
 ## Next steps
 
-1. Phase 6 (accounting) goes on with 6.2, customer invoices and supplier bills, posting to the ledger 6.1 made.
+1. Phase 6 (accounting) goes on with 6.3, bank accounts: statement import and matching, with one payment spread over
+   many invoices and payments received before an invoice.
 2. Settle 0.2 (the name and logo) and 0.3 (the first customer).

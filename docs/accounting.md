@@ -4,8 +4,8 @@ The Accounting app (`modules/accounting`, under Finance) keeps a store's books: 
 the journal entries posted in them, the lock date and the years closed. Everything is double entry: every posted entry
 has at least two lines, and its debits equal its credits.
 
-Switch it on under Apps. Nothing else uses it yet; sales, purchases and payments will post to it on their own later
-(6.7).
+Switch it on under Apps. Invoices, bills and their payments post to it ([invoicing.md](invoicing.md)); orders, stock
+and payments will post to it on their own later (6.7).
 
 ## The chart of accounts
 
@@ -72,7 +72,27 @@ neither) and a description. Amounts are whole numbers in the smallest unit of th
 
 The database holds to this as well, whatever the code does: a posted entry or its lines cannot be changed or deleted,
 an unbalanced entry cannot be posted (checked when the transaction ends), and nothing but a year-end close is posted on
-or before the lock date. The services check first, and say what is wrong.
+or before the lock date. The services check first, and say what is wrong. The one exception is deleting a whole store,
+which takes its books with it.
+
+**Entries from documents.** An entry another app posted for one of its documents (kind `document`, such as an
+invoice's) shows where it came from: "From INV/2026/0001", linked to the document (`source`, with its label and
+path). It cannot be reversed from Journal entries: the document is cancelled instead, which reverses it.
+
+## Posting from other apps
+
+Apps post through Accounting's `public.ts`, inside the store's transaction, never by writing the tables:
+
+| Function                                            | Does                                                                                                                                                       |
+| --------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `postEntry(tx, posting)`                            | Posts at once: journal kind, date, memo, `source` (label and path), lines. Zero lines are dropped; it must balance, keep to the lock and use open accounts |
+| `reverseEntry(tx, entryId, { date, memo, source })` | Reverses a posted entry, on a day not before it and after the lock                                                                                         |
+| `accountFor(tx, role)`                              | The account with a role, such as `receivable`; 409 if the store removed it                                                                                 |
+| `accountsById(tx, ids)`                             | Type, role and archived for each account                                                                                                                   |
+| `bookDays(tx)` and `afterLock(tx, date)`            | Today on the store's clock and the lock date; refuses a day not after the lock                                                                             |
+| `numbersOf(tx, ids)`                                | Entry numbers, to show beside a document                                                                                                                   |
+
+Migration `002_sources.sql` added the `document` kind and the `source` columns, and keeps them fixed once posted.
 
 ## Periods and closing
 

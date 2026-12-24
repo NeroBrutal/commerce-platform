@@ -89,6 +89,11 @@ const words = {
     ar: 'مؤرخ في تاريخ القفل أو قبله، لذا لا يمكن عكسه.',
   },
   reversal: { en: 'Reversal', ar: 'قيد عكسي' },
+  from: { en: 'From', ar: 'المصدر' },
+  documentNote: {
+    en: 'Posted for a document. To undo it, cancel the document there.',
+    ar: 'رُحّل لمستند. لإلغائه، ألغِ المستند من هناك.',
+  },
   closing: { en: 'Year-end close', ar: 'إقفال السنة' },
   readOnly: {
     en: 'This draft can be changed by people who may post entries.',
@@ -668,6 +673,16 @@ function EntryView({ entry }: { entry: Entry }) {
               items={[
                 [say(text.journal), own(entry.journal.name)],
                 [say(text.date), day(entry.date)],
+                ...(entry.source
+                  ? [
+                      [
+                        say(words.from),
+                        <Link key="s" to={entry.source.path}>
+                          <bdi>{own(entry.source.label)}</bdi>
+                        </Link>,
+                      ] as [string, ReactNode],
+                    ]
+                  : []),
                 [say(text.memo), entry.memo || '–'],
                 ...(entry.postedAt ? [[say(words.postedAt), time(entry.postedAt)] as [string, ReactNode]] : []),
                 ...(entry.reverses
@@ -679,6 +694,7 @@ function EntryView({ entry }: { entry: Entry }) {
               ]}
             />
             {entry.status === 'draft' ? <p className="soft">{say(words.readOnly)}</p> : null}
+            {entry.kind === 'document' && !entry.reversedBy ? <p className="soft">{say(words.documentNote)}</p> : null}
             {entry.locked && entry.kind === 'manual' && !entry.reversedBy ? (
               <p className="soft">{say(words.lockedNote)}</p>
             ) : null}

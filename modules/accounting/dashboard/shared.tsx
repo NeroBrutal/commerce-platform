@@ -41,7 +41,7 @@ export interface EntryRow {
   id: string;
   number: string | null;
   status: 'draft' | 'posted';
-  kind: 'manual' | 'reversal' | 'closing';
+  kind: 'manual' | 'reversal' | 'closing' | 'document';
   date: string;
   memo: string;
   currency: string;
@@ -61,6 +61,8 @@ export interface Entry extends EntryRow {
   }[];
   reverses: { id: string; number: string | null } | null;
   reversedBy: { id: string; number: string | null } | null;
+  /** The document another app posted it for, such as an invoice. */
+  source: { label: Partial<Record<string, string>>; path: string } | null;
   createdAt: string;
   postedAt: string | null;
   locked: boolean;

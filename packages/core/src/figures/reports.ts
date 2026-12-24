@@ -6,11 +6,10 @@ import type { Staff } from '../access/callers.js';
 import { can } from '../access/permissions.js';
 import { audit } from '../audit/audit.js';
 import { eq } from 'drizzle-orm';
-import sharp from 'sharp';
 import { Database, type StoreTx } from '../db/database.js';
 import { stores } from '../db/schema.js';
 import { invalid, notFound } from '../errors.js';
-import { MediaLibrary, STORE_LOGO } from '../files/media-library.js';
+import { MediaLibrary } from '../files/media-library.js';
 import { MOST_ROWS, toCsv, toXlsx, type SheetCell, type CellKind, type Sheet } from '../files/spreadsheets.js';
 import { CurrentStaff, Endpoint, Input } from '../http/endpoint.js';
 import { PublicAddress } from '../http/public-address.js';
@@ -18,7 +17,8 @@ import { ModuleCatalog } from '../modules/catalog.js';
 import type { FigureMeasure } from './figures.js';
 import { Figures, narrowed, periodOf, periodView, rangeFields, textView } from './figures.service.js';
 import { timeKeys, type TimeUnit, type Window } from './periods.js';
-import { reportPdf, type StoreLogo } from './report-pdf.js';
+import { storeLogo, type StoreLogo } from '../files/pdf.js';
+import { reportPdf } from './report-pdf.js';
 
 type Text = Record<'en' | 'ar', string>;
 type Language = 'en' | 'ar';
@@ -290,17 +290,8 @@ export class Reports {
   }
 
   /** The store's logo for a PDF, or undefined without one, or when its file cannot be read now. */
-  async logo(tx: StoreTx): Promise<StoreLogo | undefined> {
-    if (!this.library) return undefined;
-    try {
-      const file = await this.library.fileAt(tx, STORE_LOGO, 480);
-      if (!file) return undefined;
-      const { data, info } = await sharp(file.body).png().toBuffer({ resolveWithObject: true });
-      return { png: data, width: info.width, height: info.height };
-    } catch {
-      // A store whose own storage is down still gets its report, with its name alone.
-      return undefined;
-    }
+  logo(tx: StoreTx): Promise<StoreLogo | undefined> {
+    return storeLogo(this.library, tx);
   }
 
   /** The filters a report used, in words: "Country: United Arab Emirates, Oman". */

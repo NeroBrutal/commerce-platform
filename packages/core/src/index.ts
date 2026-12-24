@@ -30,6 +30,7 @@ export * from './figures/report-sender.js';
 export * from './figures/reports.js';
 export * from './figures/summaries.js';
 export * from './files/media-library.js';
+export * from './files/pdf.js';
 export * from './files/pictures.js';
 export * from './files/s3-storage.js';
 export * from './files/spreadsheets.js';
