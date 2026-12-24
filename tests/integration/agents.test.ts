@@ -237,6 +237,7 @@ describe("the store's MCP address", () => {
       'delete_dashboards_by_id',
       'patch_dashboards_by_id',
       'post_dashboards',
+      'post_dashboards_by_id_parts',
       'put_apps_by_id_settings',
     ]);
     const refused = await viewer.callTool({ name: 'put_apps_by_id_settings', arguments: { id: 'sales', body: {} } });

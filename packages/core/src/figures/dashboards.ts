@@ -36,6 +36,21 @@ export const dashboardPart = z.discriminatedUnion('kind', [
     as: z.enum(['bars', 'donut', 'table']).default('bars'),
     limit: z.number().int().min(3).max(20).default(8),
   }),
+  /**
+   * A report's view, such as a chart pinned from the assistant's answer: its group, the numbers to show (the first is
+   * drawn), and filters of its own. It follows the dashboard's period; its own filters win over the dashboard's.
+   */
+  z.object({
+    key,
+    kind: z.literal('report'),
+    width,
+    id: figureId,
+    group: z.string().max(40),
+    measures: z.array(z.string().max(40)).min(1).max(4),
+    filters: z.record(z.string().max(80), z.array(z.string().max(100)).min(1).max(50)).default({}),
+    /** chart: the totals and a chart of the first number. numbers: the totals alone. */
+    show: z.enum(['chart', 'numbers']).default('chart'),
+  }),
 ]);
 export type DashboardPart = z.output<typeof dashboardPart>;
 
@@ -74,6 +89,9 @@ export const dashboardChange = z.object({
   parts: z.array(dashboardPart).max(MOST_PARTS).optional(),
   view: dashboardView.optional(),
 });
+
+/** One part to add at the end. */
+export const newPart = z.object({ part: dashboardPart });
 
 const summary = {
   id: z.string(),
@@ -156,6 +174,28 @@ export class Dashboards {
     });
   }
 
+  /** Adds one part at the end, such as a chart pinned from the assistant, without sending the whole dashboard. */
+  addPart(staff: Staff, id: string, part: DashboardPart) {
+    this.check([part]);
+    return this.db.inStore(staff.storeId, async (tx) => {
+      const before = await this.find(tx, staff, id, true);
+      if (!this.mayEdit(staff, before)) throw forbidden('Only people who may change shared dashboards can change it.');
+      if (before.parts.length >= MOST_PARTS) {
+        throw invalid({ part: `A dashboard holds at most ${MOST_PARTS} parts. Take one off first.` });
+      }
+      if (before.parts.some((each) => each.key === part.key)) throw invalid({ 'part.key': 'A part has this key' });
+      const [row] = await tx
+        .update(dashboards)
+        .set({ parts: [...before.parts, part], updatedAt: new Date() })
+        .where(eq(dashboards.id, id))
+        .returning();
+      if (row!.shared) {
+        await audit(tx, staff, { storeId: tx.storeId, action: 'dashboard.changed', subject: row!.name });
+      }
+      return this.detailOf(staff, row!);
+    });
+  }
+
   remove(staff: Staff, id: string) {
     return this.db.inStore(staff.storeId, async (tx) => {
       const row = await this.find(tx, staff, id, true);
@@ -181,6 +221,9 @@ export class Dashboards {
         else if ((figure.kind ?? 'period') !== 'period' || !figure.points) {
           fields[`parts.${index}.id`] = `"${part.id}" cannot be drawn over time`;
         }
+      } else if (part.kind === 'report') {
+        const problem = this.reportProblem(part);
+        if (problem) fields[`parts.${index}.${problem.field}`] = problem.message;
       } else if (!this.modules.breakdowns.has(part.id)) {
         fields[`parts.${index}.id`] = `There is no breakdown "${part.id}"`;
       }
@@ -188,6 +231,24 @@ export class Dashboards {
     const filter = Object.keys(view?.filters ?? {}).find((id) => !this.modules.filters.has(id));
     if (filter) fields['view.filters'] = `There is no filter "${filter}"`;
     if (Object.keys(fields).length > 0) throw invalid(fields);
+  }
+
+  /** What is wrong with a report part: a report, group, number or filter its report does not have. */
+  private reportProblem(part: Extract<DashboardPart, { kind: 'report' }>) {
+    const report = this.modules.reports.get(part.id)?.report;
+    if (!report) return { field: 'id', message: `There is no report "${part.id}"` };
+    if (!report.groups.some((group) => group.id === part.group)) {
+      const groups = report.groups.map((group) => group.id).join(', ');
+      return { field: 'group', message: `The report has no group "${part.group}". Its groups are: ${groups}` };
+    }
+    const measure = part.measures.find((id) => !report.measures.some((each) => each.id === id));
+    if (measure) {
+      const measures = report.measures.map((each) => each.id).join(', ');
+      return { field: 'measures', message: `The report has no number "${measure}". Its numbers are: ${measures}` };
+    }
+    const filter = Object.keys(part.filters).find((id) => !(report.filters ?? []).includes(id));
+    if (filter) return { field: 'filters', message: `The report cannot be narrowed by "${filter}"` };
+    return undefined;
   }
 
   private async find(tx: StoreTx, staff: Staff, id: string, hold = false): Promise<Row> {
@@ -254,7 +315,7 @@ export class DashboardsController {
   @Post()
   @Endpoint({
     summary:
-      'Make a dashboard from figures and breakdowns (see figures/catalog): only for you, or shared with the store with `dashboards.edit`',
+      'Make a dashboard from figures, breakdowns (see figures/catalog) and report views (see reports): only for you, or shared with the store with `dashboards.edit`',
     access: 'store-member',
     risk: 'change',
     status: 201,
@@ -279,6 +340,24 @@ export class DashboardsController {
     @Input('body') input: z.output<typeof dashboardChange>,
   ) {
     return this.dashboards.change(staff, id, input);
+  }
+
+  @Post(':id/parts')
+  @Endpoint({
+    summary:
+      'Add one part at the end of a dashboard, such as a report view (`kind: report`) pinned from a chart: it follows the dashboard’s period',
+    access: 'store-member',
+    risk: 'change',
+    status: 201,
+    body: newPart,
+    returns: dashboardDetail,
+  })
+  addPart(
+    @CurrentStaff() staff: Staff,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Input('body') input: z.output<typeof newPart>,
+  ) {
+    return this.dashboards.addPart(staff, id, input.part);
   }
 
   @Delete(':id')

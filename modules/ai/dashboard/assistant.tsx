@@ -5,6 +5,7 @@ import {
   Button,
   Figures,
   Link,
+  PinToDashboard,
   Ready,
   ReportChart,
   reportMeasure,
@@ -123,7 +124,8 @@ interface Chart {
   compare: 'earlier' | 'last-year' | 'none';
   earlierFrom: string | null;
   earlierTo: string | null;
-  filters: { id: string; label: Text; values: Text[] }[];
+  /** `keys` is left out by charts kept in the tab from before charts could be pinned. */
+  filters: { id: string; label: Text; keys?: string[]; values: Text[] }[];
   rows: ReportRowData[];
   more: number;
   total: { values: Record<string, number | null>; earlier: Record<string, number | null> | null };
@@ -664,6 +666,8 @@ function ChartCard({ chart, onLink }: { chart: Chart; onLink: () => void }) {
   const first = chart.measures[0]!;
   const title = `${say(first.label)} ${say(text.by)} ${say(chart.group.label)}`;
   const note = !chart.group.time && chart.more > 0 ? `${say(text.biggest)} ${chart.rows.length}` : undefined;
+  // Kept on a dashboard by its view, so its filters' keys are needed; charts from before they were sent have none.
+  const pinnable = chart.filters.every((filter) => filter.keys && filter.keys.length > 0);
   return (
     <section className="assistant-chart">
       <header>
@@ -695,10 +699,25 @@ function ChartCard({ chart, onLink }: { chart: Chart; onLink: () => void }) {
       {chart.show === 'chart' ? (
         <ReportChart data={chart} measure={first} title={title} {...(note ? { note } : {})} />
       ) : null}
-      <Link to={chart.link} className="assistant-chart-link" onClick={onLink}>
-        {say(text.openReport)}
-        <ArrowUpRight aria-hidden size={14} className="flip" />
-      </Link>
+      <footer className="assistant-chart-foot">
+        <Link to={chart.link} className="assistant-chart-link" onClick={onLink}>
+          {say(text.openReport)}
+          <ArrowUpRight aria-hidden size={14} className="flip" />
+        </Link>
+        {pinnable ? (
+          <PinToDashboard
+            look="quiet"
+            name={chart.show === 'chart' ? title : say(chart.report.label)}
+            report={{
+              id: chart.report.id,
+              group: chart.group.id,
+              measures: chart.measures.map((measure) => measure.id),
+              filters: Object.fromEntries(chart.filters.map((filter) => [filter.id, filter.keys ?? []])),
+              show: chart.show,
+            }}
+          />
+        ) : null}
+      </footer>
     </section>
   );
 }

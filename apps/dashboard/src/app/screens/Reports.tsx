@@ -10,6 +10,7 @@ import {
   List,
   Page,
   Panel,
+  PinToDashboard,
   Problem,
   RangeDefaults,
   RangePicker,
@@ -59,6 +60,7 @@ const text = {
   groupBy: { en: 'Group by', ar: 'التجميع حسب' },
   show: { en: 'Show', ar: 'عرض' },
   chart: { en: 'Chart', ar: 'الرسم' },
+  by: { en: 'by', ar: 'حسب' },
   csv: { en: 'CSV', ar: 'CSV' },
   excel: { en: 'Excel', ar: 'Excel' },
   pdf: { en: 'PDF', ar: 'PDF' },
@@ -311,6 +313,23 @@ function Viewing({ report, filters }: { report: ReportSummary; filters: Catalog[
               {say(text.schedule)}
             </Button>
           ) : null}
+          <PinToDashboard
+            name={`${say(view.charted.label)} ${say(text.by)} ${say(view.group.label)}`}
+            report={{
+              id: report.id,
+              group: view.group.id,
+              // The number drawn first, as on this page; then the others shown.
+              measures: [view.charted, ...view.shown.filter((measure) => measure.id !== view.charted.id)]
+                .slice(0, 4)
+                .map((measure) => measure.id),
+              filters: Object.fromEntries(
+                Object.entries(range.filters).filter(
+                  ([id, values]) => report.filters.includes(id) && values.length > 0,
+                ),
+              ),
+              show: 'chart',
+            }}
+          />
         </div>
       }
     >

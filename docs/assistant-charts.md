@@ -9,7 +9,8 @@ The chart says what it is about (the days, the period it is set beside, and the 
 the totals of the numbers asked for with their change, then draws the first number: over time for a date group, the
 biggest 12 rows as bars for any other group. Its **Table** switch shows the same numbers as a table, and **Open the
 report** opens the report page on the same view (the same days, fixed, so it shows the same later; the same group,
-numbers and filters), to see the orders behind it or export it. A question about one number ("how much did we sell
+numbers and filters), to see the orders behind it or export it. **Pin to dashboard** keeps it on a dashboard, following
+that dashboard's period with its own filters ([dashboards.md](dashboards.md#pinning-a-chart)). A question about one number ("how much did we sell
 yesterday?") is answered with the totals alone.
 
 ## The numbers never come from the AI
@@ -48,12 +49,12 @@ The dashboard is told each chart as one line, before the answer:
 {"type":"chart","id":"…","report":{"id":"sales.sales","label":{"en":"Sales","ar":"المبيعات"}},
  "measures":[…],"show":"chart","group":{"id":"product",…},"currency":"AED","timeZone":"Asia/Dubai",
  "from":"…","to":"…","compare":"earlier","earlierFrom":"…","earlierTo":"…",
- "filters":[{"id":"customers.city","label":{…},"values":[{"en":"Dubai","ar":"Dubai"}]}],
+ "filters":[{"id":"customers.city","label":{…},"keys":["dubai"],"values":[{"en":"Dubai","ar":"Dubai"}]}],
  "rows":[…],"more":0,"total":{"values":{…},"earlier":{…}},"link":"/reports/sales.sales?period=custom&…"}
 ```
 
 `rows` are the rows drawn (every date, or the biggest 12) with only the numbers asked for; `more` says how many were
-left out.
+left out. A filter's `keys` are the choices as the report took them, which a pinned chart keeps.
 
 ## Agents outside the dashboard
 

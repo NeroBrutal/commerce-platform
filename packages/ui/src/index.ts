@@ -6,3 +6,4 @@ export * from './format.js';
 export * from './module.js';
 export * from './media.js';
 export * from './charts/index.js';
+export * from './pin.js';

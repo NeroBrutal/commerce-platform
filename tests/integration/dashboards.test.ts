@@ -121,6 +121,77 @@ describe('dashboards', () => {
     expect((await admin('GET', `${other}/dashboards/${mine.id}`)).status).toBe(404);
     expect((await admin('PATCH', `${other}/dashboards/${mine.id}`, { name: 'x' })).status).toBe(404);
     expect((await admin('DELETE', `${other}/dashboards/${mine.id}`)).status).toBe(404);
+    expect((await admin('POST', `${other}/dashboards/${mine.id}/parts`, { part: PINNED })).status).toBe(404);
     expect((await admin('GET', `${store}/dashboards/${mine.id}`)).body.name).toBe('Only here');
+  });
+});
+
+/** "What sold best in Dubai?", as the assistant's chart pins it. */
+const PINNED = {
+  key: 'pin-dubai',
+  kind: 'report',
+  width: 'half',
+  id: 'sales.sales',
+  group: 'product',
+  measures: ['sales', 'orders'],
+  filters: { 'customers.city': ['dubai'] },
+};
+
+describe('pinned report views', () => {
+  it('keeps a report view as a part, checked against what the report offers', async () => {
+    const made = await admin('POST', `${store}/dashboards`, { name: 'Pinned', parts: [PINNED] });
+    expect(made.status).toBe(201);
+    expect(made.body.parts[0]).toEqual({ ...PINNED, show: 'chart' });
+    const refused = async (part: object) =>
+      (await admin('POST', `${store}/dashboards`, { name: 'x', parts: [{ ...PINNED, ...part }] })).body;
+    expect((await refused({ id: 'sales.nope' })).error.fields).toEqual({
+      'parts.0.id': 'There is no report "sales.nope"',
+    });
+    expect((await refused({ group: 'colour' })).error.fields['parts.0.group']).toMatch(
+      /^The report has no group "colour"/,
+    );
+    expect((await refused({ measures: ['sales', 'profit'] })).error.fields['parts.0.measures']).toMatch(
+      /^The report has no number "profit"/,
+    );
+    // New customers cannot be narrowed by how they paid.
+    expect(
+      (
+        await refused({
+          id: 'customers.new',
+          group: 'day',
+          measures: ['customers'],
+          filters: { 'sales.payment': ['cash'] },
+        })
+      ).error.fields,
+    ).toEqual({ 'parts.0.filters': 'The report cannot be narrowed by "sales.payment"' });
+  });
+
+  it('adds one part at the end, for whoever may change the dashboard', async () => {
+    const board = (await admin('POST', `${store}/dashboards`, { name: 'Pins', shared: true, parts: [PARTS[0]] })).body;
+    const added = await admin('POST', `${store}/dashboards/${board.id}/parts`, { part: PINNED });
+    expect(added.status).toBe(201);
+    expect(added.body.parts.map((part: { key: string }) => part.key)).toEqual(['tiles', 'pin-dubai']);
+    // The same key twice is refused; the same view under a new key is not.
+    const twice = await admin('POST', `${store}/dashboards/${board.id}/parts`, { part: PINNED });
+    expect(twice.status).toBe(422);
+    expect(twice.body.error.fields).toEqual({ 'part.key': 'A part has this key' });
+    const again = await admin('POST', `${store}/dashboards/${board.id}/parts`, { part: { ...PINNED, key: 'pin-2' } });
+    expect(again.status).toBe(201);
+    const activity = (await admin('GET', `${store}/activity`)).body.items;
+    expect(activity[0]).toMatchObject({ action: 'dashboard.changed', subject: 'Pins' });
+    // Someone without dashboards.edit may pin to their own dashboards only.
+    const rami = await addPerson(store.slice(8), 'rami@example.com', ['orders.view']);
+    expect((await rami('POST', `${store}/dashboards/${board.id}/parts`, { part: PINNED })).status).toBe(403);
+    const own = (await rami('POST', `${store}/dashboards`, { name: 'Rami’s' })).body;
+    expect((await rami('POST', `${store}/dashboards/${own.id}/parts`, { part: PINNED })).status).toBe(201);
+    expect((await admin('POST', `${store}/dashboards/${own.id}/parts`, { part: PINNED })).status).toBe(404);
+  });
+
+  it('holds at most 30 parts', async () => {
+    const parts = Array.from({ length: 30 }, (_, index) => ({ ...PINNED, key: `p${index}` }));
+    const full = (await admin('POST', `${store}/dashboards`, { name: 'Full', parts })).body;
+    const more = await admin('POST', `${store}/dashboards/${full.id}/parts`, { part: { ...PINNED, key: 'p30' } });
+    expect(more.status).toBe(422);
+    expect(more.body.error.fields.part).toMatch(/at most 30 parts/);
   });
 });

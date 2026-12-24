@@ -500,7 +500,7 @@ describe('charts in the assistant', () => {
       show: 'chart',
       group: { id: 'product' },
       // "Dubai" and "dubai " are one city, named as most wrote it.
-      filters: [{ id: 'customers.city', label: { en: 'City' }, values: [{ en: 'Dubai' }] }],
+      filters: [{ id: 'customers.city', label: { en: 'City' }, keys: ['Dubai'], values: [{ en: 'Dubai' }] }],
       total: { values: { sales: 13000, orders: 2 }, earlier: { sales: 4000, orders: 1 } },
       more: 0,
     });

@@ -16,6 +16,7 @@ import {
   Problem,
   RangeDefaults,
   RangePicker,
+  ReportPart,
   Select,
   Switch,
   useApi,
@@ -101,6 +102,8 @@ const text = {
     ar: 'تطبيقه متوقف، أو أن دورك لا يشمله.',
   },
   report: { en: 'Open the report', ar: 'فتح التقرير' },
+  by: { en: 'by', ar: 'حسب' },
+  ownFilter: { en: 'its own', ar: 'خاص به' },
   nothingToAdd: {
     en: 'There is nothing of this kind you can see yet.',
     ar: 'لا يوجد من هذا النوع ما يمكنك رؤيته بعد.',
@@ -111,7 +114,17 @@ type Width = 'third' | 'half' | 'full';
 type Part =
   | { key: string; kind: 'figures'; width: Width; ids: string[] }
   | { key: string; kind: 'chart'; width: Width; id: string; look: 'line' | 'area' }
-  | { key: string; kind: 'breakdown'; width: Width; id: string; as: 'bars' | 'donut' | 'table'; limit: number };
+  | { key: string; kind: 'breakdown'; width: Width; id: string; as: 'bars' | 'donut' | 'table'; limit: number }
+  | {
+      key: string;
+      kind: 'report';
+      width: Width;
+      id: string;
+      group: string;
+      measures: string[];
+      filters: Record<string, string[]>;
+      show: 'chart' | 'numbers';
+    };
 
 interface Summary {
   id: string;
@@ -130,6 +143,8 @@ interface Catalog {
   breakdowns: { id: string; label: Text; about: Text; filters: string[] }[];
   filters: { id: string; label: Text; choices: { key: string; name: Partial<Text> }[] }[];
 }
+/** The catalog with the reports the person may read, which report parts (pinned charts) show. */
+type Known = Catalog & { reports: ReportSummary[] };
 
 const WIDTHS: Width[] = ['third', 'half', 'full'];
 /** The keys of the address that say the range; cleared once the range shown is the one saved. */
@@ -238,7 +253,14 @@ function OneDashboard({ id }: { id: string }) {
   const { say, at, query, path, go } = useDashboard();
   const detail = useApi<Detail>(at(`/dashboards/${id}`));
   const asked = useApi<Catalog>(at('/figures/catalog'));
-  const catalog = useInMenuOrder(asked);
+  const sorted = useInMenuOrder(asked);
+  const reports = useApi<ReportSummary[]>(at('/reports'));
+  const catalog = {
+    ...sorted,
+    data: sorted.data && reports.data ? { ...sorted.data, reports: reports.data } : undefined,
+    error: sorted.error ?? reports.error,
+    reload: () => (sorted.error ? sorted.reload() : reports.reload()),
+  };
   const filterNames = useMemo(
     () => Object.fromEntries((catalog.data?.filters ?? []).map((filter) => [filter.id, filter.label])),
     [catalog.data],
@@ -307,28 +329,28 @@ function useInMenuOrder(asked: Loaded<Catalog>): Loaded<Catalog> {
 }
 
 /** The filters any part on the dashboard can be narrowed by. */
-function filtersFor(parts: Part[], catalog: Catalog) {
+function filtersFor(parts: Part[], catalog: Known) {
   const taken = new Set(
     parts.flatMap((part) =>
       part.kind === 'figures'
         ? part.ids.flatMap((id) => catalog.figures.find((each) => each.id === id)?.filters ?? [])
         : part.kind === 'chart'
           ? (catalog.figures.find((each) => each.id === part.id)?.filters ?? [])
-          : (catalog.breakdowns.find((each) => each.id === part.id)?.filters ?? []),
+          : part.kind === 'report'
+            ? (catalog.reports.find((each) => each.id === part.id)?.filters ?? [])
+            : (catalog.breakdowns.find((each) => each.id === part.id)?.filters ?? []),
     ),
   );
   return catalog.filters.filter((filter) => taken.has(filter.id));
 }
 
 /** Where each figure and breakdown has its detail: the report, grouped the same way, over the same range. */
-function useReportLinks() {
-  const { at } = useDashboard();
-  const reports = useApi<ReportSummary[]>(at('/reports'));
+function useReportLinks(reports: ReportSummary[]) {
   const [range] = useRange();
   return useMemo(() => {
     const figures: Record<string, string> = {};
     const breakdowns: Record<string, string> = {};
-    for (const report of reports.data ?? []) {
+    for (const report of reports) {
       for (const measure of report.measures) {
         if (measure.figure && !figures[measure.figure]) {
           figures[measure.figure] = reportLink(
@@ -345,12 +367,12 @@ function useReportLinks() {
       }
     }
     return { figures, breakdowns };
-  }, [reports.data, range]);
+  }, [reports, range]);
 }
 
-function Viewing({ dashboard, catalog }: { dashboard: Detail; catalog: Catalog }) {
+function Viewing({ dashboard, catalog }: { dashboard: Detail; catalog: Known }) {
   const { say, query, path, go } = useDashboard();
-  const links = useReportLinks();
+  const links = useReportLinks(catalog.reports);
   const edit = () => {
     const after = new URLSearchParams(query);
     after.set('edit', '1');
@@ -404,12 +426,14 @@ function PartView({
   links = { figures: {}, breakdowns: {} },
 }: {
   part: Part;
-  catalog: Catalog;
+  catalog: Known;
   links?: ReturnType<typeof useReportLinks>;
 }) {
-  const { say } = useDashboard();
+  const { say, language } = useDashboard();
+  const [range] = useRange();
   const ids = part.kind === 'figures' ? part.ids : [part.id];
-  const known = part.kind === 'breakdown' ? catalog.breakdowns : catalog.figures;
+  const known =
+    part.kind === 'breakdown' ? catalog.breakdowns : part.kind === 'report' ? catalog.reports : catalog.figures;
   const seen = ids.filter((id) => known.some((each) => each.id === id));
   if (seen.length === 0) {
     return (
@@ -425,6 +449,33 @@ function PartView({
       </Panel>
     );
   }
+  if (part.kind === 'report') {
+    // Its own filters, named; one the dashboard also sets is this part's own, and says so.
+    const own = Object.entries(part.filters).map(([id, keys]) => {
+      const filter = catalog.filters.find((each) => each.id === id);
+      const names = keys.map((key) => {
+        const choice = filter?.choices.find((each) => each.key === key);
+        return choice ? choice.name[language] || choice.name.en || choice.name.ar || key : key;
+      });
+      const clash = range.filters[id] !== undefined;
+      return `${filter ? say(filter.label) : id}: ${names.join(language === 'ar' ? '، ' : ', ')}${clash ? ` (${say(text.ownFilter)})` : ''}`;
+    });
+    const view = { ...range, filters: { ...range.filters, ...part.filters } };
+    return (
+      <ReportPart
+        id={part.id}
+        group={part.group}
+        measures={part.measures}
+        filters={part.filters}
+        show={part.show}
+        {...(own.length > 0 ? { filterNote: own.join(' · ') } : {})}
+        more={{
+          to: reportLink(part.id, view, { group: part.group, show: part.measures.join(',') }),
+          label: say(text.report),
+        }}
+      />
+    );
+  }
   const report = part.kind === 'chart' ? links.figures[part.id] : links.breakdowns[part.id];
   const more = report ? { more: { to: report, label: say(text.report) } } : {};
   if (part.kind === 'chart') return <FigureChart id={part.id} area={part.look === 'area'} {...more} />;
@@ -432,23 +483,21 @@ function PartView({
 }
 
 /** The name of a part, as the edit bar shows it. */
-function partName(part: Part, catalog: Catalog, say: (text: Text) => string) {
+function partName(part: Part, catalog: Known, say: (text: Text) => string) {
   const label = (id: string) => {
     const found = [...catalog.figures, ...catalog.breakdowns].find((each) => each.id === id);
     return found ? say(found.label) : say(text.locked);
   };
+  if (part.kind === 'report') {
+    const report = catalog.reports.find((each) => each.id === part.id);
+    if (!report) return say(text.locked);
+    const group = report.groups.find((each) => each.id === part.group);
+    return group ? `${say(report.label)} ${say(text.by)} ${say(group.label)}` : say(report.label);
+  }
   return part.kind === 'figures' ? part.ids.map(label).join(', ') : label(part.id);
 }
 
-function Editing({
-  dashboard,
-  catalog,
-  done,
-}: {
-  dashboard: Detail;
-  catalog: Catalog;
-  done: (saved?: Detail) => void;
-}) {
+function Editing({ dashboard, catalog, done }: { dashboard: Detail; catalog: Known; done: (saved?: Detail) => void }) {
   const { say, at, can, go, notify } = useDashboard();
   const [range] = useRange();
   const [name, setName] = useState(dashboard.name);
@@ -620,14 +669,14 @@ function Editing({
 function AddPart({ catalog, close, add }: { catalog: Catalog; close: () => void; add: (part: Part) => void }) {
   const { say } = useDashboard();
   const charts = catalog.figures.filter((figure) => figure.chart);
-  const [kind, setKind] = useState<Part['kind']>('figures');
+  const [kind, setKind] = useState<Exclude<Part['kind'], 'report'>>('figures');
   const [ids, setIds] = useState<string[]>([]);
   const [chart, setChart] = useState(charts[0]?.id ?? '');
   const [look, setLook] = useState<'area' | 'line'>('area');
   const [breakdown, setBreakdown] = useState(catalog.breakdowns[0]?.id ?? '');
   const [as, setAs] = useState<'bars' | 'donut' | 'table'>('bars');
   const [width, setWidth] = useState<Width>('full');
-  const choose = (next: Part['kind']) => {
+  const choose = (next: Exclude<Part['kind'], 'report'>) => {
     setKind(next);
     setWidth(next === 'figures' ? 'full' : 'half');
   };

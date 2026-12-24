@@ -100,8 +100,8 @@ export interface Chart {
   compare: ReportReply['compare'];
   earlierFrom: string | null;
   earlierTo: string | null;
-  /** The filters used, named, in the order they were given. */
-  filters: { id: string; label: Text; values: Text[] }[];
+  /** The filters used, named, in the order they were given, with the keys they were given as (to pin the chart). */
+  filters: { id: string; label: Text; keys: string[]; values: Text[] }[];
   rows: ReportReply['rows'];
   /** Rows not drawn: past the biggest bars, or past the most dates. */
   more: number;
@@ -137,6 +137,7 @@ export function chartOf(asked: ChartInput, reply: ReportReply, names: FilterName
       return {
         id,
         label: named?.label ?? { en: id, ar: id },
+        keys,
         values: keys.map((key) => named?.choices[key.toLowerCase()] ?? named?.choices[key] ?? { en: key, ar: key }),
       };
     });

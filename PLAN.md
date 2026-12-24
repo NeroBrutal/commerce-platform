@@ -293,7 +293,8 @@ and every change shows in the audit log.
       ([docs/summaries.md](docs/summaries.md))
 - [x] 5.8 Reports as PDF made on the server, with Arabic text shaped right, attached to scheduled emails
       ([docs/reports.md](docs/reports.md#the-files)). With `pdfkit` and `bidi-js` (approved 2026-12-23)
-- [ ] 5.9 Pin a chart from the assistant's answer to a dashboard
+- [x] 5.9 Pin a chart from the assistant's answer to a dashboard
+      ([docs/dashboards.md](docs/dashboards.md#pinning-a-chart))
 
 **Done when** a business owner sees how the business is doing on Home without asking anyone, and can answer a new
 question in under a minute.
@@ -419,5 +420,5 @@ Our own payment processing, a drag-and-drop website builder, and running outside
 
 ## Next steps
 
-1. Phase 5: 5.9, pinning an assistant's chart to a dashboard.
+1. Phase 5 is done. Phase 6 (accounting) starts with 6.1, the chart of accounts and the double-entry ledger.
 2. Settle 0.2 (the name and logo) and 0.3 (the first customer).

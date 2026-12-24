@@ -34,6 +34,7 @@ export {
   RangeDefaults,
   RangePicker,
   rangeQuery,
+  ReportPart,
   useFigures,
   useRange,
   vsOf,

@@ -90,7 +90,12 @@ describe('charts the assistant shows', () => {
     const chart = chartOf(asked({ measures: ['sales', 'orders'] }), reply(), names);
     if ('wrong' in chart) throw new Error(chart.wrong);
     expect(chart.filters).toEqual([
-      { id: 'customers.city', label: { en: 'City', ar: 'المدينة' }, values: [{ en: 'Dubai', ar: 'Dubai' }] },
+      {
+        id: 'customers.city',
+        label: { en: 'City', ar: 'المدينة' },
+        keys: ['dubai'],
+        values: [{ en: 'Dubai', ar: 'Dubai' }],
+      },
     ]);
     // The days in the store's time zone, fixed, so the link shows the same later.
     expect(chart.link).toBe(

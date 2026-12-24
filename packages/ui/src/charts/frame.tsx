@@ -45,6 +45,8 @@ export interface ChartBase {
   startAsTable?: boolean;
   /** A screen with the detail behind it, such as its report, linked from the chart's head. */
   more?: { to: string; label: string };
+  /** Above the drawing, inside the same panel: such as the totals of a pinned report. */
+  top?: ReactNode;
 }
 
 /** The dashboard's language, and how to write a value of this chart in it. */
@@ -131,6 +133,7 @@ export function ChartFrame({
         ) : null}
       </header>
       <div className="chart-body">
+        {base.top}
         {state === 'chart' && legend ? legend : null}
         <div
           ref={ref}

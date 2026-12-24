@@ -2,14 +2,22 @@
  * Charts of a store's own figures, read from the API: the period row, headline figures, a figure over time and a
  * breakdown. A module names the figures it declared (`sales.sales`); the rest is the same on every screen.
  */
+import { ArrowUpRight } from 'lucide-react';
 import { createContext, useContext } from 'react';
 import { useApi, type Loaded } from '../api.js';
-import { Choices, Field, Problem, Select } from '../components.js';
+import { Choices, Field, Link, Problem, Select } from '../components.js';
 import { useDashboard } from '../context.js';
 import { inLanguage, type Text } from '../format.js';
 import { BarChart } from './bars.js';
 import { DonutChart } from './donut.js';
 import { Figures } from './figures.js';
+import {
+  ReportChart,
+  reportMeasure,
+  type ReportGroupInfo,
+  type ReportMeasureInfo,
+  type ReportRowData,
+} from './report.js';
 import type { Measure, Step } from './maths.js';
 import { TimeChart } from './time.js';
 
@@ -51,6 +59,7 @@ const words = {
   unfiltered: { en: 'Not narrowed by', ar: 'غير مقيّد بـ' },
   now: { en: 'Right now', ar: 'الآن' },
   rest: { en: 'Everything else', ar: 'كل ما عدا ذلك' },
+  by: { en: 'by', ar: 'حسب' },
 } satisfies Record<string, Text | Record<Exclude<Period, never>, Text>>;
 
 /** The answer of `GET /figures`. */
@@ -478,6 +487,109 @@ export function BreakdownChart({
       {...(categoryName ? { categoryName } : {})}
       categories={parts.map((part) => part.name)}
       series={parts.length > 0 ? [{ id, name: base.title, values: parts.map((part) => part.value) }] : []}
+    />
+  );
+}
+
+/** The answer of `GET /reports/:id`, as much as a dashboard part reads of it. */
+interface ReportPartAnswer {
+  report: { id: string; label: Text; measures: ReportMeasureInfo[] };
+  currency: string;
+  compare: Compare;
+  group: ReportGroupInfo;
+  rows: ReportRowData[];
+  total: { values: Record<string, number | null>; earlier: Record<string, number | null> | null };
+  unfiltered: string[];
+}
+
+/**
+ * A report's view on a dashboard, such as a chart pinned from the assistant: the totals of its numbers, and the first
+ * drawn. It follows the dashboard's period; its own filters are added to the dashboard's, and win over them.
+ */
+export function ReportPart({
+  id,
+  group,
+  measures,
+  filters,
+  show,
+  filterNote,
+  more,
+}: {
+  id: string;
+  group: string;
+  measures: string[];
+  filters: Record<string, string[]>;
+  show: 'chart' | 'numbers';
+  /** Its own filters in words, such as "City: Dubai". */
+  filterNote?: string;
+  more?: { to: string; label: string };
+}) {
+  const { at, say, date } = useDashboard();
+  const [range] = useRange();
+  const query = rangeQuery({ ...range, filters: { ...range.filters, ...filters } });
+  query?.set('group', group);
+  const answer = useApi<ReportPartAnswer>(query ? at(`/reports/${encodeURIComponent(id)}?${query}`) : null);
+  const data = answer.data;
+  const shown = data ? measures.flatMap((measure) => data.report.measures.filter((each) => each.id === measure)) : [];
+  const left = useUnfiltered(data?.unfiltered);
+  const vs = vsOf(range);
+  const note = [vs ? say(vs) : periodName(range, say, date), filterNote, left].filter(Boolean).join(' · ');
+  const first = shown[0];
+  const title = data && first ? `${say(first.label)} ${say(words.by)} ${say(data.group.label)}` : '';
+  if (answer.error && !data) return <Problem error={answer.error} retry={answer.reload} />;
+  const totals = (
+    <div className="report-totals">
+      <Figures
+        loading={answer.loading}
+        {...(vs ? { earlierLabel: say(vs) } : {})}
+        items={
+          data
+            ? shown.map((measure) => ({
+                id: measure.id,
+                label: say(measure.label),
+                value: data.total.values[measure.id] ?? null,
+                measure: reportMeasure(measure.measure, data.currency),
+                goodWhen: measure.goodWhen,
+                ...(data.compare === 'none' ? {} : { earlier: data.total.earlier?.[measure.id] ?? null }),
+              }))
+            : measures.map((measure) => ({
+                id: measure,
+                label: '',
+                value: null,
+                measure: { kind: 'number' } as Measure,
+              }))
+        }
+      />
+    </div>
+  );
+  if (show === 'numbers' || !first) {
+    return (
+      <section className="panel chart">
+        <header className="panel-head">
+          <div className="chart-title">
+            <h2>{data ? say(data.report.label) : ''}</h2>
+            {note ? <p>{note}</p> : null}
+          </div>
+          {more ? (
+            <Link to={more.to} className="chart-more" title={more.label}>
+              <ArrowUpRight aria-hidden size={16} className="flip" />
+              <span>{more.label}</span>
+            </Link>
+          ) : null}
+        </header>
+        <div className="chart-body">{totals}</div>
+      </section>
+    );
+  }
+  return (
+    <ReportChart
+      data={data}
+      measure={first}
+      title={title}
+      note={note}
+      loading={answer.loading}
+      top={totals}
+      {...(more ? { more } : {})}
     />
   );
 }

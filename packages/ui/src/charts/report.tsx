@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import type { ApiError } from '../api.js';
 import { useDashboard } from '../context.js';
 import type { Language, Text } from '../format.js';
@@ -61,6 +62,8 @@ export function ReportChart({
   loading = false,
   error,
   retry,
+  more,
+  top,
 }: {
   data: { currency: string; compare: string; group: ReportGroupInfo; rows: ReportRowData[] } | undefined;
   measure: ReportMeasureInfo;
@@ -70,6 +73,8 @@ export function ReportChart({
   loading?: boolean;
   error?: ApiError;
   retry?: () => void;
+  more?: { to: string; label: string };
+  top?: ReactNode;
 }) {
   const { say, language } = useDashboard();
   const base = {
@@ -79,6 +84,8 @@ export function ReportChart({
     loading,
     ...(error ? { error, ...(retry ? { retry } : {}) } : {}),
     empty: { title: say(words.nothing), note: say(words.nothingNote) },
+    ...(more ? { more } : {}),
+    ...(top ? { top } : {}),
   };
   const rows = data?.rows ?? [];
   if (data?.group.time) {
